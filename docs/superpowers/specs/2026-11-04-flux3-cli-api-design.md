@@ -90,13 +90,13 @@ Edit path:
 ```
 flux3 generate "PROMPT" [-o out.png] [--size 1024x1024] [--seed N] [--steps N] [--verbose]
 flux3 edit "PROMPT" --image dog.png [--image mug.png ...] [-o out.png] [--size WxH] [--seed N] [--steps N] [--verbose]
-flux3 serve [--port 8000]
+flux3 serve [--port 3333]
 ```
 
 - `-o` defaults to `out.png`.
 - `--image` is repeatable, max 10, required on `edit`.
 - `generate` / `edit` call the server when it is reachable; otherwise they load the engine in-process (slow cold start).
-- Server URL: `FLUX3_BASE_URL` if set, else `http://<tailscale-ipv4>:<port>` (port from `--port` / `FLUX3_PORT`, default 8000).
+- Server URL: `FLUX3_BASE_URL` if set, else `http://<tailscale-ipv4>:<port>` (port from `--port` / `FLUX3_PORT`, default 3333).
 - Reachable means `GET /health` returns 200. 503 (still loading) is not ready: poll every 2 seconds for up to 10 minutes, then fail. Connection refused → skip the server and use in-process one-shot.
 - `serve` resolves Tailscale IPv4 with `tailscale ip -4` (first line). Bind that address only. If Tailscale is down or has no IPv4, exit 1 with a message to bring Tailscale up.
 - No `--host`. No bind to `0.0.0.0` or `127.0.0.1`.
@@ -106,7 +106,7 @@ flux3 serve [--port 8000]
 
 No authentication. If a client sends `Authorization`, ignore it (OpenAI SDKs always send a Bearer token).
 
-Listen: Tailscale IPv4, default port 8000.
+Listen: Tailscale IPv4, default port 3333.
 
 ### `POST /v1/images/generations`
 
@@ -191,7 +191,7 @@ OpenAI-shaped envelope:
 |---|---|---|
 | `HF_TOKEN` / `HUGGING_FACE_HUB_TOKEN` | unset | Hugging Face access for gated Klein weights |
 | `HF_HOME` | HF default cache | where weights land |
-| `FLUX3_PORT` | `8000` | serve port and CLI health check port |
+| `FLUX3_PORT` | `3333` | serve port and CLI health check port |
 | `FLUX3_BASE_URL` | `http://<tailscale-ip>:<port>` | CLI override for the API |
 | `FLUX3_DEVICE` | `cuda` | must be CUDA in v1 |
 
