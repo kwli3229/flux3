@@ -1,0 +1,36 @@
+[project]
+name = "flux3"
+version = "0.1.0"
+description = "CLI and OpenAI-compatible API for local FLUX 3 Image Klein"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "diffusers>=0.42.0",
+  "transformers>=4.51.0",
+  "accelerate>=1.0.0",
+  "huggingface-hub>=0.26.0",
+  "torch>=2.5.0",
+  "torchvision>=0.20.0",
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.32.0",
+  "typer>=0.15.0",
+  "httpx>=0.27.0",
+  "pillow>=11.0.0",
+  "python-multipart>=0.0.18",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[project.scripts]
+flux3 = "flux3.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+markers = [
+  "gpu: needs CUDA and downloaded Klein weights",
+]
