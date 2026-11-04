@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+from io import BytesIO
+
+from PIL import Image
+
+from flux3.engine import EngineResult
+from flux3.errors import ServerError
+
+
+def tiny_png_bytes() -> bytes:
+    buf = BytesIO()
+    Image.new("RGB", (1, 1), (255, 0, 0)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+class FakeEngine:
+    def __init__(self) -> None:
+        self.generate_calls: list[dict] = []
+        self.edit_calls: list[dict] = []
+
+    def is_ready(self) -> bool:
+        return True
+
+    def generate(
+        self,
+        prompt: str,
+        *,
+        width: int,
+        height: int,
+        seed: int | None,
+        steps: int,
+    ) -> EngineResult:
+        self.generate_calls.append(
+            {"prompt": prompt, "width": width, "height": height, "seed": seed, "steps": steps}
+        )
+        return EngineResult(
+            png=tiny_png_bytes(),
+            revised_prompt=f"upsampled: {prompt}",
+            width=width,
+            height=height,
+        )
+
+    def edit(
+        self,
+        prompt: str,
+        images: list[Image.Image],
+        *,
+        width: int | None,
+        height: int | None,
+        seed: int | None,
+        steps: int,
+    ) -> EngineResult:
+        self.edit_calls.append(
+            {
+                "prompt": prompt,
+                "n_images": len(images),
+                "width": width,
+                "height": height,
+                "seed": seed,
+                "steps": steps,
+            }
+        )
+        if width is None or height is None:
+            width, height = images[0].size
+        return EngineResult(
+            png=tiny_png_bytes(),
+            revised_prompt=f"upsampled: {prompt}",
+            width=width,
+            height=height,
+        )
+
+
+class LoadingEngine(FakeEngine):
+    def is_ready(self) -> bool:
+        return False
+
+    def generate(self, *args, **kwargs) -> EngineResult:
+        raise ServerError("model is still loading", status_code=503)
+
+    def edit(self, *args, **kwargs) -> EngineResult:
+        raise ServerError("model is still loading", status_code=503)
+
+
+class BoomEngine(FakeEngine):
+    def generate(self, *args, **kwargs) -> EngineResult:
+        raise ServerError("pipeline crashed", status_code=500)
+
+    def edit(self, *args, **kwargs) -> EngineResult:
+        raise ServerError("pipeline crashed", status_code=500)
