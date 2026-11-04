@@ -152,3 +152,15 @@ def test_edit_requires_image():
     response = client.post("/v1/images/edits", data={"prompt": "x"})
     assert response.status_code == 400
     assert response.json()["error"]["param"] == "image"
+
+
+def test_edit_rejects_unreadable_image():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "x"},
+        files=[("image", ("a.png", b"not-an-image", "image/png"))],
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "image"
+    assert response.json()["error"]["type"] == "invalid_request_error"

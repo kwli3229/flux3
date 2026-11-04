@@ -99,7 +99,13 @@ def create_app(engine: Engine) -> FastAPI:
         images: list[Image.Image] = []
         for item in files:
             raw = await item.read()
-            images.append(Image.open(BytesIO(raw)).convert("RGB"))
+            try:
+                images.append(Image.open(BytesIO(raw)).convert("RGB"))
+            except (OSError, Image.UnidentifiedImageError) as exc:
+                raise InvalidRequestError(
+                    "image must be a readable image file",
+                    param="image",
+                ) from exc
         payload = {
             "prompt": form.get("prompt"),
             "model": form.get("model"),
