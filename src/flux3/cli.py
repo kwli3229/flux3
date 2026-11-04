@@ -1,0 +1,269 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import os
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+import typer
+from PIL import Image
+
+from flux3.constants import (
+    DEFAULT_PORT,
+    DEFAULT_SIZE,
+    HEALTH_POLL_SEC,
+    HEALTH_WAIT_SEC,
+    MAX_EDIT_IMAGES,
+)
+from flux3.engine import Engine, EngineResult
+from flux3.errors import Flux3Error, InvalidRequestError, ServerError
+from flux3.schemas import parse_image_request
+from flux3.tailscale import tailscale_ipv4
+
+
+def _port() -> int:
+    return int(os.environ.get("FLUX3_PORT", DEFAULT_PORT))
+
+
+def default_base_url() -> str:
+    if os.environ.get("FLUX3_BASE_URL"):
+        return os.environ["FLUX3_BASE_URL"].rstrip("/")
+    return f"http://{tailscale_ipv4()}:{_port()}"
+
+
+def default_engine() -> Engine:
+    from flux3.engine import DiffusersEngine
+
+    engine = DiffusersEngine()
+    engine.load()
+    return engine
+
+
+def _write_png(path: Path, png: bytes) -> None:
+    path.write_bytes(png)
+    typer.echo(str(path))
+
+
+def _verbose(result: EngineResult, seed: int | None) -> None:
+    typer.echo(f"seed={seed}", err=True)
+    typer.echo(f"size={result.width}x{result.height}", err=True)
+    typer.echo(result.revised_prompt, err=True)
+
+
+def _exit_for(exc: Flux3Error) -> None:
+    typer.echo(exc.message, err=True)
+    raise typer.Exit(2 if isinstance(exc, InvalidRequestError) else 1)
+
+
+class _SyncASGITransport(httpx.BaseTransport):
+    """Adapt httpx.ASGITransport (async-only) for the sync Client the CLI uses."""
+
+    def __init__(self, async_transport: httpx.AsyncBaseTransport) -> None:
+        self._async_transport = async_transport
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        async def _send() -> httpx.Response:
+            response = await self._async_transport.handle_async_request(request)
+            content = await response.aread()
+            return httpx.Response(
+                status_code=response.status_code,
+                headers=response.headers,
+                content=content,
+                request=request,
+            )
+
+        return asyncio.run(_send())
+
+
+def _ensure_sync_http_client(client: httpx.Client) -> httpx.Client:
+    transport = getattr(client, "_transport", None)
+    if (
+        transport is not None
+        and not hasattr(transport, "handle_request")
+        and hasattr(transport, "handle_async_request")
+    ):
+        return httpx.Client(
+            transport=_SyncASGITransport(transport),
+            base_url=str(getattr(client, "base_url", "") or ""),
+        )
+    return client
+
+
+def _health(client: httpx.Client, base: str) -> int | None:
+    try:
+        response = client.get(f"{base}/health", timeout=5.0)
+    except httpx.ConnectError:
+        return None
+    except httpx.HTTPError as exc:
+        raise ServerError(f"health check failed: {exc}", status_code=503) from exc
+    return response.status_code
+
+
+def wait_for_server(
+    client: httpx.Client,
+    base: str,
+    *,
+    wait_s: float = HEALTH_WAIT_SEC,
+    poll_s: float = HEALTH_POLL_SEC,
+) -> bool:
+    """Return True if server became ready. False if nothing is listening."""
+    deadline = time.monotonic() + wait_s
+    saw_loading = False
+    while time.monotonic() <= deadline:
+        status = _health(client, base)
+        if status is None:
+            if saw_loading:
+                time.sleep(poll_s)
+                continue
+            return False
+        if status == 200:
+            return True
+        if status == 503:
+            saw_loading = True
+            time.sleep(poll_s)
+            continue
+        time.sleep(poll_s)
+    raise ServerError("timed out waiting for the model to load", status_code=503)
+
+
+def _result_from_http(response: httpx.Response) -> EngineResult:
+    if response.status_code >= 400:
+        body = response.json()
+        err = body.get("error", {})
+        message = err.get("message", response.text)
+        param = err.get("param")
+        if response.status_code == 400:
+            raise InvalidRequestError(message, param=param)
+        raise ServerError(message, status_code=response.status_code)
+    payload = response.json()
+    png = base64.b64decode(payload["data"][0]["b64_json"])
+    size = payload.get("size", "0x0")
+    width, height = (int(part) for part in size.split("x"))
+    return EngineResult(
+        png=png,
+        revised_prompt=payload["data"][0].get("revised_prompt", ""),
+        width=width,
+        height=height,
+    )
+
+
+def build_app(
+    *,
+    engine_factory: Callable[[], Engine] = default_engine,
+    http_client_factory: Callable[[], httpx.Client | None] | None = None,
+    base_url_factory: Callable[[], str] = default_base_url,
+    wait_s: float = HEALTH_WAIT_SEC,
+    poll_s: float = HEALTH_POLL_SEC,
+) -> typer.Typer:
+    cli = typer.Typer(no_args_is_help=True, add_completion=False)
+
+    def resolve() -> tuple[httpx.Client | None, str | None, Engine | None]:
+        client = http_client_factory() if http_client_factory else httpx.Client()
+        if client is None:
+            return None, None, engine_factory()
+        client = _ensure_sync_http_client(client)
+        try:
+            base = base_url_factory()
+        except Flux3Error:
+            return None, None, engine_factory()
+        if wait_for_server(client, base, wait_s=wait_s, poll_s=poll_s):
+            return client, base, None
+        return None, None, engine_factory()
+
+    @cli.command()
+    def generate(
+        prompt: str = typer.Argument(...),
+        output: Path = typer.Option(Path("out.png"), "--output", "-o"),
+        size: str = typer.Option(DEFAULT_SIZE, "--size"),
+        seed: int | None = typer.Option(None, "--seed"),
+        steps: int | None = typer.Option(None, "--steps"),
+        verbose: bool = typer.Option(False, "--verbose"),
+    ) -> None:
+        try:
+            body = {"prompt": prompt, "size": size, "response_format": "b64_json"}
+            if seed is not None:
+                body["seed"] = seed
+            if steps is not None:
+                body["steps"] = steps
+            req = parse_image_request(body, default_size=DEFAULT_SIZE)
+            client, base, engine = resolve()
+            if client is not None and base is not None:
+                result = _result_from_http(
+                    client.post(f"{base}/v1/images/generations", json=body, timeout=600.0)
+                )
+            else:
+                assert engine is not None
+                result = engine.generate(
+                    req.prompt,
+                    width=req.width or 1024,
+                    height=req.height or 1024,
+                    seed=req.seed,
+                    steps=req.steps,
+                )
+            _write_png(output, result.png)
+            if verbose:
+                _verbose(result, req.seed)
+        except Flux3Error as exc:
+            _exit_for(exc)
+
+    @cli.command()
+    def edit(
+        prompt: str = typer.Argument(...),
+        image: list[Path] = typer.Option([], "--image"),
+        output: Path = typer.Option(Path("out.png"), "--output", "-o"),
+        size: str | None = typer.Option(None, "--size"),
+        seed: int | None = typer.Option(None, "--seed"),
+        steps: int | None = typer.Option(None, "--steps"),
+        verbose: bool = typer.Option(False, "--verbose"),
+    ) -> None:
+        try:
+            if not image:
+                raise InvalidRequestError("at least one --image is required", param="image")
+            if len(image) > MAX_EDIT_IMAGES:
+                raise InvalidRequestError(
+                    f"at most {MAX_EDIT_IMAGES} images are allowed",
+                    param="image",
+                )
+            body: dict = {"prompt": prompt, "response_format": "b64_json"}
+            if size:
+                body["size"] = size
+            if seed is not None:
+                body["seed"] = seed
+            if steps is not None:
+                body["steps"] = steps
+            req = parse_image_request(body, default_size=None)
+            client, base, engine = resolve()
+            if client is not None and base is not None:
+                files = [("image", (path.name, path.read_bytes(), "application/octet-stream")) for path in image]
+                result = _result_from_http(
+                    client.post(
+                        f"{base}/v1/images/edits",
+                        data={k: str(v) for k, v in body.items()},
+                        files=files,
+                        timeout=600.0,
+                    )
+                )
+            else:
+                assert engine is not None
+                images = [Image.open(path).convert("RGB") for path in image]
+                result = engine.edit(
+                    req.prompt,
+                    images,
+                    width=req.width,
+                    height=req.height,
+                    seed=req.seed,
+                    steps=req.steps,
+                )
+            _write_png(output, result.png)
+            if verbose:
+                _verbose(result, req.seed)
+        except Flux3Error as exc:
+            _exit_for(exc)
+
+    return cli
+
+
+app = build_app()
