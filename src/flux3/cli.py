@@ -227,6 +227,17 @@ def build_app(
         except Flux3Error as exc:
             _exit_for(exc)
 
+    @cli.command()
+    def serve(
+        port: int = typer.Option(_port(), "--port"),
+    ) -> None:
+        from flux3.serve import run_serve
+
+        try:
+            run_serve(port=port)
+        except Flux3Error as exc:
+            _exit_for(exc)
+
     return cli
 
 
