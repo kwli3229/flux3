@@ -84,3 +84,71 @@ def test_generate_500_on_pipeline_crash():
         json={"prompt": "x"},
     )
     assert response.status_code == 500
+
+
+def _png_bytes(size=(64, 64)) -> bytes:
+    buf = BytesIO()
+    Image.new("RGB", size, (0, 255, 0)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_edit_accepts_multipart_image():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "make it night"},
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 200
+    assert engine.edit_calls[0]["n_images"] == 1
+    assert engine.edit_calls[0]["width"] is None
+    assert response.json()["data"][0]["revised_prompt"] == "upsampled: make it night"
+
+
+def test_edit_accepts_image_bracket_name_and_two_files():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "combine"},
+        files=[
+            ("image[]", ("a.png", _png_bytes(), "image/png")),
+            ("image[]", ("b.png", _png_bytes((80, 80)), "image/png")),
+        ],
+    )
+    assert response.status_code == 200
+    assert engine.edit_calls[0]["n_images"] == 2
+
+
+def test_edit_rejects_more_than_ten_images():
+    client = TestClient(create_app(FakeEngine()))
+    files = [("image", (f"{i}.png", _png_bytes(), "image/png")) for i in range(11)]
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "x"},
+        files=files,
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "image"
+
+
+def test_edit_rejects_mask():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "x"},
+        files=[
+            ("image", ("a.png", _png_bytes(), "image/png")),
+            ("mask", ("m.png", _png_bytes(), "image/png")),
+        ],
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "mask"
+
+
+def test_edit_requires_image():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post("/v1/images/edits", data={"prompt": "x"})
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "image"

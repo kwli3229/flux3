@@ -3,13 +3,15 @@ from __future__ import annotations
 import asyncio
 import base64
 import time
+from io import BytesIO
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from PIL import Image
 
-from flux3.constants import MODEL_ID
+from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
 from flux3.engine import Engine
-from flux3.errors import Flux3Error, ServerError, error_body
+from flux3.errors import Flux3Error, InvalidRequestError, ServerError, error_body
 from flux3.schemas import parse_image_request
 
 
@@ -68,6 +70,50 @@ def create_app(engine: Engine) -> FastAPI:
         result = await asyncio.to_thread(
             engine.generate,
             req.prompt,
+            width=req.width,
+            height=req.height,
+            seed=req.seed,
+            steps=req.steps,
+        )
+        return _image_payload(result)
+
+    @app.post("/v1/images/edits")
+    async def edits(request: Request) -> dict:
+        _require_ready(engine)
+        form = await request.form()
+        if form.get("mask") is not None:
+            raise InvalidRequestError("mask is not supported", param="mask")
+        files = [
+            item
+            for key in ("image", "image[]")
+            for item in form.getlist(key)
+            if hasattr(item, "read")
+        ]
+        if not files:
+            raise InvalidRequestError("at least one image is required", param="image")
+        if len(files) > MAX_EDIT_IMAGES:
+            raise InvalidRequestError(
+                f"at most {MAX_EDIT_IMAGES} images are allowed",
+                param="image",
+            )
+        images: list[Image.Image] = []
+        for item in files:
+            raw = await item.read()
+            images.append(Image.open(BytesIO(raw)).convert("RGB"))
+        payload = {
+            "prompt": form.get("prompt"),
+            "model": form.get("model"),
+            "n": form.get("n"),
+            "size": form.get("size"),
+            "seed": form.get("seed"),
+            "steps": form.get("steps"),
+            "response_format": form.get("response_format"),
+        }
+        req = parse_image_request(payload, default_size=None)
+        result = await asyncio.to_thread(
+            engine.edit,
+            req.prompt,
+            images,
             width=req.width,
             height=req.height,
             seed=req.seed,
