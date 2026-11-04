@@ -65,19 +65,39 @@ def test_verbose_prints_revised_prompt(tmp_path, monkeypatch):
     assert "upsampled:" in result.stderr
 
 
+class _Resp:
+    def __init__(self, status_code, payload=None, text=""):
+        self.status_code = status_code
+        self._payload = payload if payload is not None else {}
+        self.text = text or str(self._payload)
+
+    def json(self):
+        return self._payload
+
+
 def test_uses_http_when_health_ok(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     server_engine = FakeEngine()
     local_engine = FakeEngine()
     api = create_app(server_engine)
-    import httpx
+    from fastapi.testclient import TestClient
+    from urllib.parse import urlparse
 
-    transport = httpx.ASGITransport(app=api)
-    client = httpx.Client(transport=transport, base_url="http://test")
+    http = TestClient(api)
+
+    class ClientAdapter:
+        def get(self, url, **kwargs):
+            kwargs.pop("timeout", None)
+            return http.get(urlparse(url).path, **kwargs)
+
+        def post(self, url, **kwargs):
+            kwargs.pop("timeout", None)
+            return http.post(urlparse(url).path, **kwargs)
+
     result = runner.invoke(
         build_app(
             engine_factory=lambda: local_engine,
-            http_client_factory=lambda: client,
+            http_client_factory=lambda: ClientAdapter(),
             base_url_factory=lambda: "http://test",
         ),
         ["generate", "via server"],
@@ -85,6 +105,33 @@ def test_uses_http_when_health_ok(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert server_engine.generate_calls
     assert not local_engine.generate_calls
+
+
+def test_loading_503_times_out_without_local_fallback(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    local_engines = []
+
+    class AlwaysLoading:
+        def get(self, *args, **kwargs):
+            return _Resp(503, {"status": "loading"})
+
+        def post(self, *args, **kwargs):
+            raise AssertionError("must not POST while health is 503")
+
+    result = runner.invoke(
+        build_app(
+            engine_factory=lambda: local_engines.append(FakeEngine()) or local_engines[-1],
+            http_client_factory=lambda: AlwaysLoading(),
+            base_url_factory=lambda: "http://test",
+            wait_s=0.05,
+            poll_s=0.01,
+        ),
+        ["generate", "a fox"],
+    )
+    assert result.exit_code == 1, result.output
+    assert not local_engines
+    text = f"{result.stderr}{result.output}".lower()
+    assert "load" in text or "timeout" in text or "loading" in text
 
 
 def test_connection_refused_falls_back_to_local(tmp_path, monkeypatch):

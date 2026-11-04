@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import base64
 import os
 import time
@@ -56,40 +55,6 @@ def _verbose(result: EngineResult, seed: int | None) -> None:
 def _exit_for(exc: Flux3Error) -> None:
     typer.echo(exc.message, err=True)
     raise typer.Exit(2 if isinstance(exc, InvalidRequestError) else 1)
-
-
-class _SyncASGITransport(httpx.BaseTransport):
-    """Adapt httpx.ASGITransport (async-only) for the sync Client the CLI uses."""
-
-    def __init__(self, async_transport: httpx.AsyncBaseTransport) -> None:
-        self._async_transport = async_transport
-
-    def handle_request(self, request: httpx.Request) -> httpx.Response:
-        async def _send() -> httpx.Response:
-            response = await self._async_transport.handle_async_request(request)
-            content = await response.aread()
-            return httpx.Response(
-                status_code=response.status_code,
-                headers=response.headers,
-                content=content,
-                request=request,
-            )
-
-        return asyncio.run(_send())
-
-
-def _ensure_sync_http_client(client: httpx.Client) -> httpx.Client:
-    transport = getattr(client, "_transport", None)
-    if (
-        transport is not None
-        and not hasattr(transport, "handle_request")
-        and hasattr(transport, "handle_async_request")
-    ):
-        return httpx.Client(
-            transport=_SyncASGITransport(transport),
-            base_url=str(getattr(client, "base_url", "") or ""),
-        )
-    return client
 
 
 def _health(client: httpx.Client, base: str) -> int | None:
@@ -164,7 +129,6 @@ def build_app(
         client = http_client_factory() if http_client_factory else httpx.Client()
         if client is None:
             return None, None, engine_factory()
-        client = _ensure_sync_http_client(client)
         try:
             base = base_url_factory()
         except Flux3Error:
