@@ -119,6 +119,11 @@ class GGUFEngine:
         steps: int,
     ) -> EngineResult:
         rgb = [im.convert("RGB") for im in images]
+        ref_w, ref_h = rgb[0].size
+        if width is None:
+            width = ref_w
+        if height is None:
+            height = ref_h
         return self._run(
             prompt,
             images=rgb,

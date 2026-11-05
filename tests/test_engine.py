@@ -1,3 +1,4 @@
+import threading
 from io import BytesIO
 from unittest.mock import MagicMock, patch
 
@@ -76,7 +77,82 @@ def test_edit_passes_images_to_both_clients():
     sd_kwargs = engine._sd.generate.call_args.kwargs
     assert sd_kwargs["prompt"] == "edit caption"
     assert sd_kwargs["images"][0].size == (64, 48)
-    assert sd_kwargs["width"] is None
+    assert sd_kwargs["width"] == 64
+    assert sd_kwargs["height"] == 48
+
+
+def test_edit_fills_only_missing_size_from_first_image():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "edit caption"
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    ref = _png_image(64, 48)
+    engine.edit("night", [ref], width=128, height=None, seed=None, steps=16)
+    sd_kwargs = engine._sd.generate.call_args.kwargs
+    assert sd_kwargs["width"] == 128
+    assert sd_kwargs["height"] == 48
+    engine.edit("night", [ref], width=None, height=96, seed=None, steps=16)
+    sd_kwargs = engine._sd.generate.call_args.kwargs
+    assert sd_kwargs["width"] == 64
+    assert sd_kwargs["height"] == 96
+
+
+def test_overlapping_generate_serializes_on_gpu_lock():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+
+    first_in_upsample = threading.Event()
+    second_tried = threading.Event()
+    second_saw_lock: list[bool] = []
+    order: list[str] = []
+    errors: list[BaseException] = []
+
+    def upsample(prompt, images=None):
+        order.append("upsample")
+        if prompt == "first":
+            first_in_upsample.set()
+            assert second_tried.wait(timeout=2)
+        return f"cap-{prompt}"
+
+    def sd_generate(**kwargs):
+        order.append("sd")
+        return tiny_png_bytes()
+
+    engine._pup.upsample.side_effect = upsample
+    engine._sd.generate.side_effect = sd_generate
+
+    def first():
+        try:
+            engine.generate("first", width=64, height=64, seed=None, steps=16)
+        except BaseException as exc:
+            errors.append(exc)
+
+    def second():
+        try:
+            assert first_in_upsample.wait(timeout=2)
+            second_saw_lock.append(engine._lock.locked())
+            second_tried.set()
+            engine.generate("second", width=64, height=64, seed=None, steps=16)
+        except BaseException as exc:
+            errors.append(exc)
+
+    t1 = threading.Thread(target=first)
+    t2 = threading.Thread(target=second)
+    t1.start()
+    t2.start()
+    t1.join(timeout=5)
+    t2.join(timeout=5)
+    assert not t1.is_alive() and not t2.is_alive()
+    assert errors == []
+    assert second_saw_lock == [True]
+    assert order == ["upsample", "sd", "upsample", "sd"]
 
 
 def test_lock_released_on_crash():
