@@ -188,6 +188,9 @@ try:
         print(body)
         data = json.loads(body)
         sys.exit(0 if r.status == 200 and data.get("status") == "ok" else 1)
+except urllib.error.HTTPError as e:
+    print(e.read().decode(errors="replace"))
+    sys.exit(1)
 except Exception:
     print("health: unreachable")
     sys.exit(1)

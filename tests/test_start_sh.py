@@ -1,6 +1,9 @@
+import json
 import os
 import shutil
 import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -80,3 +83,47 @@ def test_status_stopped_in_empty_tree(tmp_path):
     result = _run("status", script=dest)
     assert result.returncode == 1
     assert "stopped" in result.stdout
+
+
+def test_health_prints_body_on_http_503(tmp_path):
+    body = json.dumps({"status": "loading"}).encode()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(503)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        dest = tmp_path / "start.sh"
+        shutil.copy(SCRIPT, dest)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        ts = bin_dir / "tailscale"
+        ts.write_text("#!/bin/sh\necho 127.0.0.1\n")
+        ts.chmod(0o755)
+        env = os.environ.copy()
+        env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+        env["FLUX3_PORT"] = str(port)
+        result = subprocess.run(
+            ["bash", str(dest), "health"],
+            capture_output=True,
+            text=True,
+            cwd=dest.parent,
+            env=env,
+        )
+        assert result.returncode == 1, result.stderr
+        assert body.decode() in result.stdout
+        assert "health: unreachable" not in result.stdout
+    finally:
+        server.shutdown()
+        server.server_close()
