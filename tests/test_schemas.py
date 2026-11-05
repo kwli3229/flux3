@@ -1,6 +1,7 @@
 import pytest
 
 from flux3.errors import InvalidRequestError
+from flux3.lora import LoraSpec
 from flux3.schemas import ImageRequest, parse_image_request
 
 
@@ -12,6 +13,7 @@ def test_generate_defaults():
         height=1024,
         seed=None,
         steps=16,
+        loras=(),
     )
 
 
@@ -68,3 +70,20 @@ def test_parses_stringy_multipart_numbers():
         default_size="1024x1024",
     )
     assert req.seed == 7 and req.steps == 8
+
+
+def test_parses_lora_list():
+    req = parse_image_request(
+        {"prompt": "x", "lora": ["film:0.6"]},
+        default_size="1024x1024",
+    )
+    assert req.loras == (LoraSpec("film", 0.6),)
+
+
+def test_rejects_unknown_lora_name_in_request():
+    with pytest.raises(InvalidRequestError) as exc:
+        parse_image_request(
+            {"prompt": "x", "lora": ["../x"]},
+            default_size="1024x1024",
+        )
+    assert exc.value.param == "lora"

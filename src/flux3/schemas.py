@@ -9,6 +9,7 @@ from flux3.constants import (
     MODEL_ID,
 )
 from flux3.errors import InvalidRequestError
+from flux3.lora import LoraSpec, parse_lora_field
 from flux3.sizes import SizeError, parse_size
 
 
@@ -19,6 +20,7 @@ class ImageRequest:
     height: int | None
     seed: int | None
     steps: int
+    loras: tuple[LoraSpec, ...] = ()
 
 
 def _as_int(value: object, *, param: str) -> int:
@@ -79,10 +81,12 @@ def parse_image_request(
         except SizeError as exc:
             raise InvalidRequestError(str(exc), param="size") from exc
 
+    loras = parse_lora_field(data.get("lora"))
     return ImageRequest(
         prompt=prompt.strip(),
         width=width,
         height=height,
         seed=seed,
         steps=steps,
+        loras=loras,
     )
