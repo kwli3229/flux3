@@ -6,6 +6,7 @@ from PIL import Image
 
 from flux3.engine import EngineResult
 from flux3.errors import ServerError
+from flux3.lora import LoraSpec
 
 
 def tiny_png_bytes() -> bytes:
@@ -30,9 +31,17 @@ class FakeEngine:
         height: int,
         seed: int | None,
         steps: int,
+        loras: tuple[LoraSpec, ...] = (),
     ) -> EngineResult:
         self.generate_calls.append(
-            {"prompt": prompt, "width": width, "height": height, "seed": seed, "steps": steps}
+            {
+                "prompt": prompt,
+                "width": width,
+                "height": height,
+                "seed": seed,
+                "steps": steps,
+                "loras": loras,
+            }
         )
         return EngineResult(
             png=tiny_png_bytes(),
@@ -50,6 +59,7 @@ class FakeEngine:
         height: int | None,
         seed: int | None,
         steps: int,
+        loras: tuple[LoraSpec, ...] = (),
     ) -> EngineResult:
         self.edit_calls.append(
             {
@@ -59,6 +69,7 @@ class FakeEngine:
                 "height": height,
                 "seed": seed,
                 "steps": steps,
+                "loras": loras,
             }
         )
         if width is None or height is None:

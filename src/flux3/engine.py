@@ -9,6 +9,7 @@ from typing import Protocol
 from PIL import Image
 
 from flux3.errors import ServerError
+from flux3.lora import LoraSpec, append_lora_tags, resolve_loras, strip_lora_tags
 from flux3.pup_client import PupClient, load_system_prompts
 from flux3.sd_client import SdClient
 from flux3.supervisor import ChildServers, start_children
@@ -34,6 +35,7 @@ class Engine(Protocol):
         height: int,
         seed: int | None,
         steps: int,
+        loras: tuple[LoraSpec, ...] = (),
     ) -> EngineResult: ...
 
     def edit(
@@ -45,6 +47,7 @@ class Engine(Protocol):
         height: int | None,
         seed: int | None,
         steps: int,
+        loras: tuple[LoraSpec, ...] = (),
     ) -> EngineResult: ...
 
 
@@ -98,6 +101,7 @@ class GGUFEngine:
         height: int,
         seed: int | None,
         steps: int,
+        loras: tuple[LoraSpec, ...] = (),
     ) -> EngineResult:
         return self._run(
             prompt,
@@ -106,6 +110,7 @@ class GGUFEngine:
             height=height,
             seed=seed,
             steps=steps,
+            loras=loras,
         )
 
     def edit(
@@ -117,6 +122,7 @@ class GGUFEngine:
         height: int | None,
         seed: int | None,
         steps: int,
+        loras: tuple[LoraSpec, ...] = (),
     ) -> EngineResult:
         rgb = [im.convert("RGB") for im in images]
         ref_w, ref_h = rgb[0].size
@@ -131,6 +137,7 @@ class GGUFEngine:
             height=height,
             seed=seed,
             steps=steps,
+            loras=loras,
         )
 
     def _run(
@@ -142,6 +149,7 @@ class GGUFEngine:
         height: int | None,
         seed: int | None,
         steps: int,
+        loras: tuple[LoraSpec, ...] = (),
     ) -> EngineResult:
         if not self.is_ready():
             raise ServerError("model is still loading", status_code=503)
@@ -153,9 +161,11 @@ class GGUFEngine:
             if pup is None or sd is None:
                 raise ServerError("model is still loading", status_code=503)
             try:
-                caption = pup.upsample(prompt, images=images)
+                resolve_loras(loras)
+                clean = strip_lora_tags(prompt)
+                caption = pup.upsample(clean, images=images)
                 png = sd.generate(
-                    prompt=caption,
+                    prompt=append_lora_tags(caption, loras),
                     width=width,
                     height=height,
                     seed=seed,

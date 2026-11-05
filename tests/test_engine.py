@@ -7,6 +7,7 @@ from PIL import Image
 
 from flux3.engine import EngineResult, GGUFEngine
 from flux3.errors import ServerError
+from flux3.lora import LoraSpec
 from flux3.supervisor import ChildServers
 from tests.fake_engine import tiny_png_bytes
 
@@ -59,6 +60,42 @@ def test_generate_upsamples_then_img_gen_and_releases_lock():
     assert kwargs["steps"] == 16
     assert engine._lock.acquire(blocking=False)
     engine._lock.release()
+
+
+def test_generate_strips_tags_and_appends_after_pup(tmp_path, monkeypatch):
+    (tmp_path / "film.safetensors").write_bytes(b"x")
+    monkeypatch.setenv("FLUX3_LORA_DIR", str(tmp_path))
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "long fox caption"
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    result = engine.generate(
+        "a fox<lora:ignored:1>",
+        width=1024,
+        height=1024,
+        seed=4,
+        steps=16,
+        loras=(LoraSpec("film", 0.6),),
+    )
+    assert result.revised_prompt == "long fox caption"
+    engine._pup.upsample.assert_called_once_with("a fox", images=None)
+    assert engine._sd.generate.call_args.kwargs["prompt"] == "long fox caption<lora:film:0.6>"
+
+
+def test_generate_without_lora_prompt_equals_caption():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "long fox caption"
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    engine.generate("a fox", width=1024, height=1024, seed=4, steps=16)
+    engine._pup.upsample.assert_called_once_with("a fox", images=None)
+    assert engine._sd.generate.call_args.kwargs["prompt"] == "long fox caption"
 
 
 def test_edit_passes_images_to_both_clients():
