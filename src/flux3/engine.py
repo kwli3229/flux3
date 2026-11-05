@@ -8,7 +8,7 @@ from typing import Protocol
 
 from PIL import Image
 
-from flux3.errors import ServerError
+from flux3.errors import Flux3Error, ServerError
 from flux3.lora import LoraSpec, append_lora_tags, resolve_loras, strip_lora_tags
 from flux3.pup_client import PupClient, load_system_prompts
 from flux3.sd_client import SdClient
@@ -173,7 +173,7 @@ class GGUFEngine:
                     images=images,
                 )
                 out_w, out_h = _png_size(png)
-            except ServerError:
+            except Flux3Error:
                 raise
             except Exception as exc:
                 raise ServerError(str(exc), status_code=500) from exc

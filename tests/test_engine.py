@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from flux3.engine import EngineResult, GGUFEngine
-from flux3.errors import ServerError
+from flux3.errors import InvalidRequestError, ServerError
 from flux3.lora import LoraSpec
 from flux3.supervisor import ChildServers
 from tests.fake_engine import tiny_png_bytes
@@ -96,6 +96,28 @@ def test_generate_without_lora_prompt_equals_caption():
     engine.generate("a fox", width=1024, height=1024, seed=4, steps=16)
     engine._pup.upsample.assert_called_once_with("a fox", images=None)
     assert engine._sd.generate.call_args.kwargs["prompt"] == "long fox caption"
+
+
+def test_generate_unknown_lora_is_invalid_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLUX3_LORA_DIR", str(tmp_path))
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    with pytest.raises(InvalidRequestError) as exc:
+        engine.generate(
+            "a fox",
+            width=1024,
+            height=1024,
+            seed=4,
+            steps=16,
+            loras=(LoraSpec("missing", 1.0),),
+        )
+    assert exc.value.message == "unknown lora"
+    assert exc.value.status_code == 400
+    engine._pup.upsample.assert_not_called()
+    engine._sd.generate.assert_not_called()
 
 
 def test_edit_passes_images_to_both_clients():
