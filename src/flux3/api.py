@@ -4,9 +4,11 @@ import asyncio
 import base64
 import time
 from io import BytesIO
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
 from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
@@ -37,6 +39,13 @@ def _require_ready(engine: Engine) -> None:
 def create_app(engine: Engine) -> FastAPI:
     app = FastAPI(title="flux3")
     app.state.engine = engine
+    static_dir = Path(__file__).resolve().parent / "static"
+
+    @app.get("/")
+    async def index() -> FileResponse:
+        return FileResponse(static_dir / "index.html", media_type="text/html")
+
+    app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
     @app.exception_handler(Flux3Error)
     async def flux3_error(_, exc: Flux3Error) -> JSONResponse:

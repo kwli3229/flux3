@@ -38,6 +38,16 @@ def test_ignores_authorization_header():
     assert response.status_code == 200
 
 
+def test_root_serves_html_ui():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    body = response.text
+    assert "Generate" in body
+    assert "Edit" in body
+
+
 def test_generate_returns_b64_png_and_revised_prompt():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
