@@ -33,6 +33,8 @@ source .venv/bin/activate
 ./start.sh api
 ```
 
+Browser UI on the same port: `http://<tailscale-ip>:3333/` (Generate and Edit tabs).
+
 zsh completion:
 
 ```zsh
