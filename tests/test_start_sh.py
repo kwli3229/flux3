@@ -63,3 +63,20 @@ def test_api_manual_contains_routes():
     assert "/health" in text
     assert "/v1/images/generations" in text
     assert "/v1/images/edits" in text
+
+
+def test_start_missing_venv(tmp_path):
+    dest = tmp_path / "start.sh"
+    shutil.copy(SCRIPT, dest)
+    result = _run("start", script=dest)
+    assert result.returncode == 1
+    text = result.stderr + result.stdout
+    assert "MISSING" in text
+
+
+def test_status_stopped_in_empty_tree(tmp_path):
+    dest = tmp_path / "start.sh"
+    shutil.copy(SCRIPT, dest)
+    result = _run("status", script=dest)
+    assert result.returncode == 1
+    assert "stopped" in result.stdout

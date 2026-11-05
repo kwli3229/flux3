@@ -97,11 +97,141 @@ compdef _flux3_start ./start.sh
 EOF
 }
 
+parent_pids() {
+  ps -eo pid=,args= | awk -v r="${ROOT}/.venv/bin/flux3" '
+    index($0, r) && $0 ~ /[[:space:]]serve([ [:space:]]|$)/ { print $1 }
+  '
+}
+
+child_pids() {
+  ps -eo pid=,args= | awk -v a="${ROOT}/bin/llama-server" -v b="${ROOT}/bin/sd-server" '
+    index($0, a) || index($0, b) { print $1 }
+  '
+}
+
+stop_children() {
+  local pid
+  for pid in $(child_pids); do
+    kill "$pid" 2>/dev/null || true
+  done
+}
+
+do_stop() {
+  local pids pid i
+  pids="$(parent_pids || true)"
+  if [[ -z "${pids}" ]]; then
+    echo "stopped"
+    stop_children
+    return 0
+  fi
+  for pid in $pids; do
+    kill "$pid" 2>/dev/null || true
+  done
+  for i in $(seq 1 15); do
+    if [[ -z "$(parent_pids || true)" ]]; then
+      stop_children
+      echo "stopped"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "still running pid=$(parent_pids | head -1)" >&2
+  return 1
+}
+
+cmd_stop() {
+  do_stop
+  exit $?
+}
+
+cmd_start() {
+  local pid
+  pid="$(parent_pids | head -1 || true)"
+  if [[ -n "${pid}" ]]; then
+    echo "already running pid=${pid}" >&2
+    exit 1
+  fi
+  if [[ ! -x "$ROOT/.venv/bin/flux3" ]]; then
+    echo "MISSING venv" >&2
+    exit 1
+  fi
+  cd "$ROOT"
+  # shellcheck disable=SC1091
+  source "$ROOT/.venv/bin/activate"
+  export HF_HOME="${HF_HOME:-$ROOT/.hf-cache}"
+  export HF_HUB_DISABLE_XET=1
+  unset HF_ENDPOINT HF_HUB_OFFLINE
+  exec flux3 serve
+}
+
+cmd_restart() {
+  do_stop
+  cmd_start
+}
+
+http_health() {
+  local ts py url
+  ts="$(ts_ip)"
+  if [[ -z "$ts" ]]; then
+    echo "health: unreachable"
+    return 1
+  fi
+  url="http://${ts}:${PORT}/health"
+  py="$ROOT/.venv/bin/python"
+  [[ -x "$py" ]] || py=python3
+  "$py" - "$url" <<'PY'
+import json, sys, urllib.error, urllib.request
+url = sys.argv[1]
+try:
+    with urllib.request.urlopen(url, timeout=5) as r:
+        body = r.read().decode()
+        print(body)
+        data = json.loads(body)
+        sys.exit(0 if r.status == 200 and data.get("status") == "ok" else 1)
+except Exception:
+    print("health: unreachable")
+    sys.exit(1)
+PY
+}
+
+cmd_health() {
+  http_health
+}
+
+cmd_status() {
+  local pid
+  pid="$(parent_pids | head -1 || true)"
+  if [[ -z "${pid}" ]]; then
+    echo "stopped"
+    http_health || true
+    exit 1
+  fi
+  echo "running pid=${pid}"
+  ps -p "$pid" -o args= || true
+  http_health || true
+  exit 0
+}
+
 cmd="${1:-}"
 case "$cmd" in
   ""|-h|--help)
     usage
     exit 0
+    ;;
+  start)
+    cmd_start
+    ;;
+  stop)
+    cmd_stop
+    ;;
+  restart)
+    cmd_restart
+    ;;
+  status)
+    cmd_status
+    ;;
+  health)
+    cmd_health
     ;;
   check)
     cmd_check
