@@ -1,0 +1,28 @@
+:root { color-scheme: dark; }
+body {
+  font: 15px/1.4 system-ui, sans-serif;
+  max-width: 42rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+  background: #111;
+  color: #eee;
+}
+header { display: flex; align-items: center; gap: 1rem; }
+h1 { font-size: 1.25rem; margin: 0; }
+.pill { font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px; }
+.pill.ok { background: #14532d; }
+.pill.loading { background: #713f12; }
+.pill.down { background: #7f1d1d; }
+nav { display: flex; gap: 0.5rem; margin: 1rem 0; }
+.tab { background: #222; color: #eee; border: 1px solid #444; padding: 0.4rem 0.8rem; cursor: pointer; }
+.tab.active { background: #333; border-color: #888; }
+form { display: grid; gap: 0.75rem; }
+label { display: grid; gap: 0.25rem; }
+input, textarea, select, button {
+  font: inherit; background: #1a1a1a; color: #eee; border: 1px solid #444; padding: 0.4rem;
+}
+button[type="submit"] { cursor: pointer; }
+.hidden { display: none; }
+.error { color: #fca5a5; }
+.status { color: #93c5fd; }
+#result img { max-width: 100%; height: auto; }

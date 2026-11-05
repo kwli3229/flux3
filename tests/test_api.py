@@ -48,6 +48,13 @@ def test_root_serves_html_ui():
     assert "Edit" in body
 
 
+def test_static_css_served():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.get("/static/style.css")
+    assert response.status_code == 200
+
+
+
 def test_generate_returns_b64_png_and_revised_prompt():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
