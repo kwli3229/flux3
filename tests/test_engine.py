@@ -32,6 +32,8 @@ def test_load_starts_children_and_becomes_ready():
         engine.load()
     start.assert_called_once()
     assert engine.is_ready()
+    assert engine._pup is not None
+    assert engine._sd is not None
 
 
 def test_generate_upsamples_then_img_gen_and_releases_lock():
@@ -97,3 +99,31 @@ def test_generate_before_ready_is_503():
     with pytest.raises(ServerError) as exc:
         engine.generate("x", width=64, height=64, seed=None, steps=16)
     assert exc.value.status_code == 503
+
+
+def test_generate_when_children_died_is_503():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._children = MagicMock(alive=MagicMock(return_value=False))
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    with pytest.raises(ServerError) as exc:
+        engine.generate("x", width=64, height=64, seed=None, steps=16)
+    assert exc.value.status_code == 503
+    engine._pup.upsample.assert_not_called()
+    engine._sd.generate.assert_not_called()
+
+
+def test_corrupt_png_is_500():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "c"
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = b"not-a-png"
+    with pytest.raises(ServerError) as exc:
+        engine.generate("x", width=64, height=64, seed=None, steps=16)
+    assert exc.value.status_code == 500
+    assert engine._lock.acquire(blocking=False)
+    engine._lock.release()

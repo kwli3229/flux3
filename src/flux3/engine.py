@@ -63,7 +63,8 @@ class GGUFEngine:
         atexit.register(self.close)
 
     def is_ready(self) -> bool:
-        return self._ready and self._children is not None and self._children.alive()
+        children = self._children
+        return self._ready and children is not None and children.alive()
 
     def load(self) -> None:
         try:
@@ -86,6 +87,8 @@ class GGUFEngine:
         if self._children is not None:
             self._children.stop()
             self._children = None
+        self._pup = None
+        self._sd = None
 
     def generate(
         self,
@@ -135,12 +138,18 @@ class GGUFEngine:
         seed: int | None,
         steps: int,
     ) -> EngineResult:
-        if not self.is_ready() or self._pup is None or self._sd is None:
+        if not self.is_ready():
             raise ServerError("model is still loading", status_code=503)
         with self._lock:
+            if not self.is_ready():
+                raise ServerError("model is still loading", status_code=503)
+            pup = self._pup
+            sd = self._sd
+            if pup is None or sd is None:
+                raise ServerError("model is still loading", status_code=503)
             try:
-                caption = self._pup.upsample(prompt, images=images)
-                png = self._sd.generate(
+                caption = pup.upsample(prompt, images=images)
+                png = sd.generate(
                     prompt=caption,
                     width=width,
                     height=height,
@@ -148,11 +157,11 @@ class GGUFEngine:
                     steps=steps,
                     images=images,
                 )
+                out_w, out_h = _png_size(png)
             except ServerError:
                 raise
             except Exception as exc:
                 raise ServerError(str(exc), status_code=500) from exc
-        out_w, out_h = _png_size(png)
         return EngineResult(
             png=png,
             revised_prompt=caption,
