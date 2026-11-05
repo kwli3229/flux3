@@ -46,3 +46,11 @@ def test_check_missing_in_empty_tree(tmp_path):
     assert "MISSING venv" in out
     assert "MISSING llama-server" in out
     assert "MISSING sd-server" in out
+
+
+def test_completion_zsh_lists_commands():
+    result = _run("completion", "zsh")
+    assert result.returncode == 0, result.stderr
+    text = result.stdout
+    for word in ("start", "stop", "restart", "status", "health", "check", "api", "completion"):
+        assert word in text, word

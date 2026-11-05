@@ -40,6 +40,31 @@ cmd_check() {
   exit "$FAIL"
 }
 
+cmd_completion() {
+  if [[ "${1:-}" != "zsh" ]]; then
+    echo "usage: $(basename "$0") completion zsh" >&2
+    exit 1
+  fi
+  cat <<'EOF'
+_flux3_start() {
+  local -a cmds
+  cmds=(start stop restart status health check api completion)
+  if (( CURRENT == 2 )); then
+    _describe 'command' cmds
+    return
+  fi
+  if (( CURRENT == 3 )) && [[ ${words[2]} == completion ]]; then
+    local -a shells
+    shells=(zsh)
+    _describe 'shell' shells
+    return
+  fi
+}
+compdef _flux3_start start.sh
+compdef _flux3_start ./start.sh
+EOF
+}
+
 cmd="${1:-}"
 case "$cmd" in
   ""|-h|--help)
@@ -48,6 +73,10 @@ case "$cmd" in
     ;;
   check)
     cmd_check
+    ;;
+  completion)
+    shift
+    cmd_completion "$@"
     ;;
   *)
     usage >&2
