@@ -164,3 +164,26 @@ def test_edit_rejects_unreadable_image():
     assert response.status_code == 400
     assert response.json()["error"]["param"] == "image"
     assert response.json()["error"]["type"] == "invalid_request_error"
+
+
+def test_generate_passes_lora_to_engine():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/generations",
+        json={"prompt": "a fox", "lora": ["film:0.6"]},
+    )
+    assert response.status_code == 200
+    assert engine.generate_calls[0]["loras"][0].name == "film"
+
+
+def test_edit_form_passes_lora():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "x", "lora": "film:0.6"},
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 200
+    assert engine.edit_calls[0]["loras"][0].name == "film"

@@ -108,6 +108,51 @@ def test_uses_http_when_health_ok(tmp_path, monkeypatch):
     assert not local_engine.generate_calls
 
 
+def test_generate_http_sends_lora_list(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    server_engine = FakeEngine()
+    local_engine = FakeEngine()
+    api = create_app(server_engine)
+    from fastapi.testclient import TestClient
+    from urllib.parse import urlparse
+
+    http = TestClient(api)
+    posted = {}
+
+    class ClientAdapter:
+        def get(self, url, **kwargs):
+            kwargs.pop("timeout", None)
+            return http.get(urlparse(url).path, **kwargs)
+
+        def post(self, url, **kwargs):
+            kwargs.pop("timeout", None)
+            posted["json"] = kwargs.get("json")
+            return http.post(urlparse(url).path, **kwargs)
+
+    result = runner.invoke(
+        build_app(
+            engine_factory=lambda: local_engine,
+            http_client_factory=lambda: ClientAdapter(),
+            base_url_factory=lambda: "http://test",
+        ),
+        ["generate", "a fox", "--lora", "my_style", "--lora", "film:0.6"],
+    )
+    assert result.exit_code == 0, result.output
+    assert posted["json"]["lora"] == ["my_style", "film:0.6"]
+    assert not local_engine.generate_calls
+
+
+def test_generate_local_passes_loras(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    engine = FakeEngine()
+    result = runner.invoke(
+        build_app(engine_factory=lambda: engine, http_client_factory=lambda: None),
+        ["generate", "a fox", "--lora", "film:0.6"],
+    )
+    assert result.exit_code == 0, result.output
+    assert engine.generate_calls[0]["loras"][0].name == "film"
+
+
 def test_loading_503_times_out_without_local_fallback(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     local_engines = []

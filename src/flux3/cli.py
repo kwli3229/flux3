@@ -146,6 +146,7 @@ def build_app(
         size: str = typer.Option(DEFAULT_SIZE, "--size"),
         seed: int | None = typer.Option(None, "--seed"),
         steps: int | None = typer.Option(None, "--steps"),
+        lora: list[str] = typer.Option([], "--lora"),
         verbose: bool = typer.Option(False, "--verbose"),
     ) -> None:
         try:
@@ -154,6 +155,8 @@ def build_app(
                 body["seed"] = seed
             if steps is not None:
                 body["steps"] = steps
+            if lora:
+                body["lora"] = lora
             req = parse_image_request(body, default_size=DEFAULT_SIZE)
             client, base, engine = resolve()
             if client is not None and base is not None:
@@ -168,6 +171,7 @@ def build_app(
                     height=req.height or 1024,
                     seed=req.seed,
                     steps=req.steps,
+                    loras=req.loras,
                 )
             _write_png(output, result.png)
             if verbose:
@@ -183,6 +187,7 @@ def build_app(
         size: str | None = typer.Option(None, "--size"),
         seed: int | None = typer.Option(None, "--seed"),
         steps: int | None = typer.Option(None, "--steps"),
+        lora: list[str] = typer.Option([], "--lora"),
         verbose: bool = typer.Option(False, "--verbose"),
     ) -> None:
         try:
@@ -200,6 +205,8 @@ def build_app(
                 body["seed"] = seed
             if steps is not None:
                 body["steps"] = steps
+            if lora:
+                body["lora"] = lora
             req = parse_image_request(body, default_size=None)
             client, base, engine = resolve()
             if client is not None and base is not None:
@@ -207,7 +214,7 @@ def build_app(
                 result = _result_from_http(
                     client.post(
                         f"{base}/v1/images/edits",
-                        data={k: str(v) for k, v in body.items()},
+                        data={k: (v if k == "lora" else str(v)) for k, v in body.items()},
                         files=files,
                         timeout=600.0,
                     )
@@ -222,6 +229,7 @@ def build_app(
                     height=req.height,
                     seed=req.seed,
                     steps=req.steps,
+                    loras=req.loras,
                 )
             _write_png(output, result.png)
             if verbose:

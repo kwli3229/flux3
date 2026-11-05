@@ -74,6 +74,7 @@ def create_app(engine: Engine) -> FastAPI:
             height=req.height,
             seed=req.seed,
             steps=req.steps,
+            loras=req.loras,
         )
         return _image_payload(result)
 
@@ -115,6 +116,11 @@ def create_app(engine: Engine) -> FastAPI:
             "steps": form.get("steps"),
             "response_format": form.get("response_format"),
         }
+        lora_vals = [str(v) for v in form.getlist("lora") if v]
+        if len(lora_vals) == 1 and "," in lora_vals[0]:
+            payload["lora"] = [p.strip() for p in lora_vals[0].split(",") if p.strip()]
+        else:
+            payload["lora"] = lora_vals
         req = parse_image_request(payload, default_size=None)
         result = await asyncio.to_thread(
             engine.edit,
@@ -124,6 +130,7 @@ def create_app(engine: Engine) -> FastAPI:
             height=req.height,
             seed=req.seed,
             steps=req.steps,
+            loras=req.loras,
         )
         return _image_payload(result)
 
