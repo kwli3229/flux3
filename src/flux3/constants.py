@@ -14,7 +14,6 @@ HF_PUP_ID = "AtomicChat/FLUX-3-Image-Klein-pup-Uncensored-GGUF"
 HF_TE_ID = "AtomicChat/FLUX-3-Image-Klein-TE-Uncensored-GGUF"
 HF_DIT_ID = "AtomicChat/FLUX-3-Image-Klein-GGUF"
 HF_KLEIN_ID = "black-forest-labs/flux-3-image-klein"
-HF_MODEL_ID = HF_KLEIN_ID  # temporary alias for DiffusersEngine until Task 6
 
 PUP_GGUF = "FLUX-3-Image-Klein-pup-Uncensored-AD-Q5_K_M.gguf"
 PUP_MMPROJ = "mmproj-FLUX-3-Image-Klein-pup-Uncensored-F16.gguf"
