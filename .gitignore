@@ -9,4 +9,6 @@ out.png
 .coverage
 bin/
 vendor/
+loras/*.safetensors
+loras/*.ckpt
 

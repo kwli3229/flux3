@@ -4,8 +4,10 @@ from flux3.errors import InvalidRequestError
 from flux3.lora import (
     LoraSpec,
     append_lora_tags,
+    lora_dir,
     parse_lora_field,
     parse_lora_item,
+    resolve_loras,
     strip_lora_tags,
 )
 
@@ -78,3 +80,20 @@ def test_strip_and_append():
     tagged = append_lora_tags("caption", (LoraSpec("film", 0.6),))
     assert tagged == "caption<lora:film:0.6>"
     assert append_lora_tags("caption", ()) == "caption"
+
+
+def test_resolve_missing_file(tmp_path):
+    with pytest.raises(InvalidRequestError) as exc:
+        resolve_loras((LoraSpec("film", 1.0),), directory=tmp_path)
+    assert exc.value.message == "unknown lora"
+
+
+def test_resolve_safetensors_ok(tmp_path):
+    (tmp_path / "film.safetensors").write_bytes(b"x")
+    resolve_loras((LoraSpec("film", 0.6),), directory=tmp_path)
+
+
+def test_lora_dir_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("FLUX3_LORA_DIR", str(tmp_path))
+    assert lora_dir() == tmp_path
+
