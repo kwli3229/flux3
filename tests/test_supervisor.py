@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -61,8 +62,52 @@ def test_start_spawns_llama_and_sd_with_localhost_and_weights():
     assert "--diffusion-model" in sd_argv and "/w/dit.gguf" in sd_argv
     assert "--llm" in sd_argv and "/w/te.gguf" in sd_argv
     assert "--vae" in sd_argv and "/w/ae.safetensors" in sd_argv
+    assert "--lora-model-dir" in sd_argv
+    idx = sd_argv.index("--lora-model-dir")
+    assert Path(sd_argv[idx + 1]).name == "loras" or Path(sd_argv[idx + 1]).exists()
     assert children.llama_url == "http://127.0.0.1:41001"
     assert children.sd_url == "http://127.0.0.1:41002"
+    children.stop()
+
+
+def test_sd_argv_uses_flux3_lora_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLUX3_LORA_DIR", str(tmp_path / "custom"))
+    pops = []
+
+    def fake_popen(argv, **kwargs):
+        pops.append(argv)
+        proc = MagicMock()
+        proc.poll.return_value = None
+        proc.pid = 1
+        return proc
+
+    llama_ok = httpx.Response(200, json={})
+    sd_ok = httpx.Response(200, json={"state": "ready"})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return llama_ok
+        if request.url.path == "/sdcpp/v1/models/status":
+            return sd_ok
+        return httpx.Response(404)
+
+    real_client = httpx.Client
+    with (
+        patch("flux3.supervisor.subprocess.Popen", side_effect=fake_popen),
+        patch("flux3.supervisor.free_localhost_port", side_effect=[41001, 41002]),
+        patch("flux3.supervisor._binary", side_effect=lambda name, env: f"/bin/{name}"),
+        patch(
+            "flux3.supervisor.httpx.Client",
+            side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
+        ),
+    ):
+        children = start_children(WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
+    _llama_argv, sd_argv = pops
+    custom = str(tmp_path / "custom")
+    assert "--lora-model-dir" in sd_argv
+    assert custom in sd_argv
+    assert sd_argv[sd_argv.index("--lora-model-dir") + 1] == custom
+    assert (tmp_path / "custom").is_dir()
     children.stop()
 
 

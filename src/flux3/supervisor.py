@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 
 from flux3.errors import ServerError
+from flux3.lora import lora_dir
 from flux3.weights import WeightPaths
 
 
@@ -123,6 +124,8 @@ def start_children(
         "-ngl", "99",
         "-c", "8192",
     ]
+    lora_path = lora_dir()
+    lora_path.mkdir(parents=True, exist_ok=True)
     sd_cmd = [
         sd_bin,
         "--listen-ip", sd_host,
@@ -132,6 +135,7 @@ def start_children(
         "--vae", weights.vae,
         "--cfg-scale", "1.0",
         "--sampling-method", "euler",
+        "--lora-model-dir", str(lora_path),
     ]
     llama = subprocess.Popen(llama_cmd)
     try:
