@@ -33,6 +33,29 @@ def _binary(name: str, env_key: str) -> str:
     return path
 
 
+def _stop_proc(proc: subprocess.Popen) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+    except ProcessLookupError:
+        return
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            return
+        proc.wait()
+
+
+def _raise_if_exited(name: str, proc: subprocess.Popen) -> None:
+    code = proc.poll()
+    if code is not None:
+        raise ServerError(f"{name} exited before ready (exit {code})", status_code=503)
+
+
 @dataclass
 class ChildServers:
     llama: subprocess.Popen
@@ -42,27 +65,36 @@ class ChildServers:
 
     def stop(self) -> None:
         for proc in (self.llama, self.sd):
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
+            _stop_proc(proc)
 
     def alive(self) -> bool:
         return self.llama.poll() is None and self.sd.poll() is None
 
 
-def _wait_http(url: str, ok, *, timeout_s: float, poll_s: float, name: str) -> None:
+def _wait_http(
+    url: str,
+    ok,
+    *,
+    timeout_s: float,
+    poll_s: float,
+    name: str,
+    procs: tuple[tuple[str, subprocess.Popen], ...] = (),
+) -> None:
     deadline = time.monotonic() + timeout_s
     last = "not contacted"
     with httpx.Client(timeout=2.0) as client:
         while time.monotonic() <= deadline:
+            for proc_name, proc in procs:
+                _raise_if_exited(proc_name, proc)
             try:
                 response = client.get(url)
                 if ok(response):
+                    for proc_name, proc in procs:
+                        _raise_if_exited(proc_name, proc)
                     return
                 last = f"HTTP {response.status_code} {response.text[:200]}"
+            except ServerError:
+                raise
             except Exception as exc:
                 last = str(exc)
             time.sleep(poll_s)
@@ -102,13 +134,18 @@ def start_children(
         "--sampling-method", "euler",
     ]
     llama = subprocess.Popen(llama_cmd)
-    sd = subprocess.Popen(sd_cmd)
+    try:
+        sd = subprocess.Popen(sd_cmd)
+    except Exception:
+        _stop_proc(llama)
+        raise
     children = ChildServers(
         llama=llama,
         sd=sd,
         llama_url=f"http://{llama_host}:{llama_port}",
         sd_url=f"http://{sd_host}:{sd_port}",
     )
+    procs = (("llama-server", llama), ("sd-server", sd))
     try:
         _wait_http(
             f"{children.llama_url}/health",
@@ -116,6 +153,7 @@ def start_children(
             timeout_s=ready_timeout_s,
             poll_s=poll_s,
             name="llama-server",
+            procs=procs,
         )
         _wait_http(
             f"{children.sd_url}/sdcpp/v1/models/status",
@@ -123,7 +161,10 @@ def start_children(
             timeout_s=ready_timeout_s,
             poll_s=poll_s,
             name="sd-server",
+            procs=procs,
         )
+        for proc_name, proc in procs:
+            _raise_if_exited(proc_name, proc)
     except Exception:
         children.stop()
         raise

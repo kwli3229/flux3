@@ -1,3 +1,4 @@
+import time
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -69,3 +70,63 @@ def test_missing_binary_is_503():
     with patch("flux3.supervisor._binary", side_effect=ServerError("missing", status_code=503)):
         with pytest.raises(ServerError, match="missing"):
             start_children(WEIGHTS, ready_timeout_s=0.1)
+
+
+def test_child_exit_during_wait_is_503():
+    llama_proc = MagicMock()
+    sd_proc = MagicMock()
+    llama_proc.pid = 1
+    sd_proc.pid = 2
+    llama_polls = {"n": 0}
+
+    def llama_poll():
+        llama_polls["n"] += 1
+        return None if llama_polls["n"] < 2 else 1
+
+    llama_proc.poll.side_effect = llama_poll
+    sd_proc.poll.return_value = None
+
+    def fake_popen(argv, **kwargs):
+        if argv[0] == "/bin/llama-server":
+            return llama_proc
+        return sd_proc
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503)
+
+    real_client = httpx.Client
+    t0 = time.monotonic()
+    with (
+        patch("flux3.supervisor.subprocess.Popen", side_effect=fake_popen),
+        patch("flux3.supervisor.free_localhost_port", side_effect=[41001, 41002]),
+        patch("flux3.supervisor._binary", side_effect=lambda name, env: f"/bin/{name}"),
+        patch(
+            "flux3.supervisor.httpx.Client",
+            side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
+        ),
+    ):
+        with pytest.raises(ServerError, match=r"llama-server.*exit 1") as excinfo:
+            start_children(WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
+    assert excinfo.value.status_code == 503
+    assert time.monotonic() - t0 < 0.5
+    sd_proc.terminate.assert_called()
+
+
+def test_sd_spawn_failure_stops_llama():
+    llama_proc = MagicMock()
+    llama_proc.poll.return_value = None
+    llama_proc.pid = 1
+
+    def fake_popen(argv, **kwargs):
+        if argv[0] == "/bin/llama-server":
+            return llama_proc
+        raise PermissionError("sd-server")
+
+    with (
+        patch("flux3.supervisor.subprocess.Popen", side_effect=fake_popen),
+        patch("flux3.supervisor.free_localhost_port", side_effect=[41001, 41002]),
+        patch("flux3.supervisor._binary", side_effect=lambda name, env: f"/bin/{name}"),
+    ):
+        with pytest.raises(PermissionError, match="sd-server"):
+            start_children(WEIGHTS, ready_timeout_s=0.1)
+    llama_proc.terminate.assert_called()
