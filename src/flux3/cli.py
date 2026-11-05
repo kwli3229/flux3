@@ -126,6 +126,8 @@ def build_app(
     cli = typer.Typer(no_args_is_help=True, add_completion=False)
 
     def resolve() -> tuple[httpx.Client | None, str | None, Engine | None]:
+        # None factory → production httpx.Client (refuse → ServerError).
+        # Non-None factory returning None → tests use engine_factory(); otherwise use the client.
         if http_client_factory is not None:
             client = http_client_factory()
             if client is None:

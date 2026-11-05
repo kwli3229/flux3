@@ -4,6 +4,7 @@ from typer.testing import CliRunner
 
 from flux3.api import create_app
 from flux3.cli import build_app
+from flux3.errors import ServerError
 from tests.fake_engine import FakeEngine, tiny_png_bytes
 
 runner = CliRunner()
@@ -136,7 +137,7 @@ def test_loading_503_times_out_without_local_fallback(tmp_path, monkeypatch):
 
 def test_connection_refused_exits_1(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    local_engine = FakeEngine()
+    local_engines = []
     import httpx
 
     class Refused:
@@ -148,13 +149,49 @@ def test_connection_refused_exits_1(tmp_path, monkeypatch):
 
     result = runner.invoke(
         build_app(
-            engine_factory=lambda: local_engine,
+            engine_factory=lambda: local_engines.append(FakeEngine()) or local_engines[-1],
             http_client_factory=lambda: Refused(),
             base_url_factory=lambda: "http://100.64.0.1:3333",
         ),
         ["generate", "local"],
     )
     assert result.exit_code == 1, result.output
-    assert not local_engine.generate_calls
+    assert not local_engines
     text = f"{result.stderr}{result.output}".lower()
     assert "flux3 serve" in text
+
+
+def test_production_connection_refused_does_not_call_engine_factory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FLUX3_BASE_URL", "http://127.0.0.1:1")
+    called = []
+    result = runner.invoke(
+        build_app(
+            engine_factory=lambda: called.append(True) or FakeEngine(),
+            wait_s=0.05,
+            poll_s=0.01,
+        ),
+        ["generate", "a fox"],
+    )
+    assert result.exit_code == 1, result.output
+    assert not called
+    assert "flux3 serve" in f"{result.stderr}{result.output}".lower()
+
+
+def test_tailscale_lookup_failure_does_not_call_engine_factory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    called = []
+
+    def raise_tailscale() -> str:
+        raise ServerError("Tailscale has no IPv4 address; run `tailscale up`", status_code=503)
+
+    result = runner.invoke(
+        build_app(
+            engine_factory=lambda: called.append(True) or FakeEngine(),
+            base_url_factory=raise_tailscale,
+        ),
+        ["generate", "a fox"],
+    )
+    assert result.exit_code == 1, result.output
+    assert not called
+    assert "Tailscale" in f"{result.stderr}{result.output}"
