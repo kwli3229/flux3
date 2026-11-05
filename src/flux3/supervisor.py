@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+import os
+import socket
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+
+from flux3.errors import ServerError
+from flux3.weights import WeightPaths
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def free_localhost_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _binary(name: str, env_key: str) -> str:
+    path = os.environ.get(env_key) or str(repo_root() / "bin" / name)
+    if not Path(path).is_file():
+        raise ServerError(
+            f"{name} not found at {path}; run scripts/build-engines.sh",
+            status_code=503,
+        )
+    return path
+
+
+@dataclass
+class ChildServers:
+    llama: subprocess.Popen
+    sd: subprocess.Popen
+    llama_url: str
+    sd_url: str
+
+    def stop(self) -> None:
+        for proc in (self.llama, self.sd):
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+
+    def alive(self) -> bool:
+        return self.llama.poll() is None and self.sd.poll() is None
+
+
+def _wait_http(url: str, ok, *, timeout_s: float, poll_s: float, name: str) -> None:
+    deadline = time.monotonic() + timeout_s
+    last = "not contacted"
+    with httpx.Client(timeout=2.0) as client:
+        while time.monotonic() <= deadline:
+            try:
+                response = client.get(url)
+                if ok(response):
+                    return
+                last = f"HTTP {response.status_code} {response.text[:200]}"
+            except Exception as exc:
+                last = str(exc)
+            time.sleep(poll_s)
+    raise ServerError(f"{name} did not become ready: {last}", status_code=503)
+
+
+def start_children(
+    weights: WeightPaths,
+    *,
+    ready_timeout_s: float = 600.0,
+    poll_s: float = 1.0,
+) -> ChildServers:
+    llama_bin = _binary("llama-server", "FLUX3_LLAMA_SERVER")
+    sd_bin = _binary("sd-server", "FLUX3_SD_SERVER")
+    llama_host = os.environ.get("FLUX3_LLAMA_HOST", "127.0.0.1")
+    sd_host = os.environ.get("FLUX3_SD_HOST", "127.0.0.1")
+    llama_port = free_localhost_port()
+    sd_port = free_localhost_port()
+    llama_cmd = [
+        llama_bin,
+        "--host", llama_host,
+        "--port", str(llama_port),
+        "-m", weights.pup,
+        "--mmproj", weights.mmproj,
+        "--jinja",
+        "-ngl", "99",
+        "-c", "8192",
+    ]
+    sd_cmd = [
+        sd_bin,
+        "--listen-ip", sd_host,
+        "--listen-port", str(sd_port),
+        "--diffusion-model", weights.dit,
+        "--llm", weights.te,
+        "--vae", weights.vae,
+        "--cfg-scale", "1.0",
+        "--sampling-method", "euler",
+    ]
+    llama = subprocess.Popen(llama_cmd)
+    sd = subprocess.Popen(sd_cmd)
+    children = ChildServers(
+        llama=llama,
+        sd=sd,
+        llama_url=f"http://{llama_host}:{llama_port}",
+        sd_url=f"http://{sd_host}:{sd_port}",
+    )
+    try:
+        _wait_http(
+            f"{children.llama_url}/health",
+            lambda r: r.status_code == 200,
+            timeout_s=ready_timeout_s,
+            poll_s=poll_s,
+            name="llama-server",
+        )
+        _wait_http(
+            f"{children.sd_url}/sdcpp/v1/models/status",
+            lambda r: r.status_code == 200 and r.json().get("state") == "ready",
+            timeout_s=ready_timeout_s,
+            poll_s=poll_s,
+            name="sd-server",
+        )
+    except Exception:
+        children.stop()
+        raise
+    return children
