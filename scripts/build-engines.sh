@@ -33,6 +33,7 @@ fi
 fetch_commit "$ROOT/vendor/llama.cpp" "$LLAMA_COMMIT"
 cmake -S "$ROOT/vendor/llama.cpp" -B "$ROOT/vendor/llama.cpp/build" \
   -DGGML_CUDA=ON \
+  -DBUILD_SHARED_LIBS=OFF \
   -DCMAKE_CUDA_COMPILER="$CUDA_HOME/bin/nvcc" \
   -DCMAKE_CUDA_ARCHITECTURES=89
 cmake --build "$ROOT/vendor/llama.cpp/build" --target llama-server -j"$(nproc)"
@@ -42,10 +43,14 @@ if [[ ! -d "$ROOT/vendor/stable-diffusion.cpp/.git" ]]; then
   git clone https://github.com/leejet/stable-diffusion.cpp "$ROOT/vendor/stable-diffusion.cpp"
 fi
 fetch_commit "$ROOT/vendor/stable-diffusion.cpp" "$SD_COMMIT"
+# ggml is a git submodule; non-recursive clone leaves it empty and cmake fails.
+# Init ggml only — do not pull frontend/cutlass/libwebp.
+git -C "$ROOT/vendor/stable-diffusion.cpp" submodule update --init ggml
 cmake -S "$ROOT/vendor/stable-diffusion.cpp" -B "$ROOT/vendor/stable-diffusion.cpp/build" \
   -DSD_CUDA=ON \
   -DSD_BUILD_EXAMPLES=ON \
   -DSD_SERVER_BUILD_FRONTEND=OFF \
+  -DSD_CUDA_CUTLASS_PATH= \
   -DCMAKE_CUDA_COMPILER="$CUDA_HOME/bin/nvcc" \
   -DCMAKE_CUDA_ARCHITECTURES=89
 cmake --build "$ROOT/vendor/stable-diffusion.cpp/build" --target sd-server -j"$(nproc)"
