@@ -15,6 +15,7 @@ const tabGenerate = document.getElementById("tab-generate");
 const tabEdit = document.getElementById("tab-edit");
 
 let mode = "generate";
+let resultUrl = null;
 
 function setTab(next) {
   mode = next;
@@ -73,20 +74,23 @@ function hideError() {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  hideError();
-  resultEl.hidden = true;
   const prompt = document.getElementById("prompt").value.trim();
   if (!prompt) {
     showError("prompt is required");
     return;
   }
+  const files = document.getElementById("images").files;
   if (mode === "edit") {
-    const files = document.getElementById("images").files;
     if (!files.length) {
       showError("at least one image is required");
       return;
     }
+    if (files.length > 10) {
+      showError("at most 10 images");
+      return;
+    }
   }
+  hideError();
   submit.disabled = true;
   statusEl.hidden = false;
   statusEl.textContent = "waiting for image…";
@@ -108,7 +112,6 @@ form.addEventListener("submit", async (event) => {
         body: JSON.stringify(body),
       });
     } else {
-      const files = document.getElementById("images").files;
       const data = new FormData();
       data.append("prompt", prompt);
       for (const file of files) data.append("image", file);
@@ -130,9 +133,10 @@ form.addEventListener("submit", async (event) => {
     }
     const b64 = json.data[0].b64_json;
     const blob = await (await fetch("data:image/png;base64," + b64)).blob();
-    const url = URL.createObjectURL(blob);
-    resultImg.src = url;
-    download.href = url;
+    if (resultUrl) URL.revokeObjectURL(resultUrl);
+    resultUrl = URL.createObjectURL(blob);
+    resultImg.src = resultUrl;
+    download.href = resultUrl;
     revised.textContent = json.data[0].revised_prompt || "";
     resultEl.hidden = false;
   } catch (err) {
