@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import atexit
 import io
-import os
 import threading
 from dataclasses import dataclass
 from typing import Protocol
 
 from PIL import Image
 
-from flux3.constants import HF_MODEL_ID
 from flux3.errors import ServerError
+from flux3.pup_client import PupClient, load_system_prompts
+from flux3.sd_client import SdClient
+from flux3.supervisor import ChildServers, start_children
+from flux3.weights import download_weights
 
 
 @dataclass(frozen=True)
@@ -45,68 +48,44 @@ class Engine(Protocol):
     ) -> EngineResult: ...
 
 
-def _use_fp8(torch_mod) -> bool:
-    major, minor = torch_mod.cuda.get_device_capability()
-    return (major, minor) >= (8, 9)
+def _png_size(png: bytes) -> tuple[int, int]:
+    with Image.open(io.BytesIO(png)) as image:
+        return image.size
 
 
-def _png_bytes(image: Image.Image) -> bytes:
-    buf = io.BytesIO()
-    image.convert("RGB").save(buf, format="PNG")
-    return buf.getvalue()
-
-
-class DiffusersEngine:
+class GGUFEngine:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._ready = False
-        self._pipe = None
-        self._device = os.environ.get("FLUX3_DEVICE", "cuda")
+        self._children: ChildServers | None = None
+        self._pup: PupClient | None = None
+        self._sd: SdClient | None = None
+        atexit.register(self.close)
 
     def is_ready(self) -> bool:
-        return self._ready
+        return self._ready and self._children is not None and self._children.alive()
 
     def load(self) -> None:
-        import torch
-        from diffusers import ModularPipeline
-
-        if self._device != "cuda" or not torch.cuda.is_available():
-            raise ServerError(
-                "CUDA is required (FLUX3_DEVICE=cuda)",
-                status_code=503,
-            )
         try:
-            pipe = ModularPipeline.from_pretrained(HF_MODEL_ID)
-            dtypes = {"vae": torch.float32, "default": torch.bfloat16}
-            if _use_fp8(torch):
-                try:
-                    from diffusers import BFLQuantizationConfig, Flux3Transformer2DModel
-
-                    transformer = Flux3Transformer2DModel.from_single_file(
-                        f"https://huggingface.co/{HF_MODEL_ID}/blob/main/variants/fp8r/model.safetensors",
-                        config=HF_MODEL_ID,
-                        subfolder="transformer",
-                        quantization_config=BFLQuantizationConfig(
-                            compute_dtype=torch.bfloat16
-                        ),
-                        dtype=torch.bfloat16,
-                    )
-                    pipe.load_components(dtype=dtypes)
-                    pipe.update_components(transformer=transformer)
-                except Exception:
-                    pipe.load_components(dtype=dtypes)
-            else:
-                pipe.load_components(dtype=dtypes)
-            pipe.to("cuda")
+            weights = download_weights()
+            prompts = load_system_prompts(weights.prompts)
+            children = start_children(weights)
+            self._children = children
+            self._pup = PupClient(children.llama_url, prompts=prompts)
+            self._sd = SdClient(children.sd_url)
         except ServerError:
+            self.close()
             raise
         except Exception as exc:
-            raise ServerError(
-                f"failed to load Klein weights: {exc}",
-                status_code=503,
-            ) from exc
-        self._pipe = pipe
+            self.close()
+            raise ServerError(f"failed to start GGUF engines: {exc}", status_code=503) from exc
         self._ready = True
+
+    def close(self) -> None:
+        self._ready = False
+        if self._children is not None:
+            self._children.stop()
+            self._children = None
 
     def generate(
         self,
@@ -156,33 +135,26 @@ class DiffusersEngine:
         seed: int | None,
         steps: int,
     ) -> EngineResult:
-        if not self._ready or self._pipe is None:
+        if not self.is_ready() or self._pup is None or self._sd is None:
             raise ServerError("model is still loading", status_code=503)
-        import torch
-
-        kwargs: dict = {
-            "prompt": prompt,
-            "num_inference_steps": steps,
-            "output": ["images", "prompt"],
-        }
-        if width is not None:
-            kwargs["width"] = width
-        if height is not None:
-            kwargs["height"] = height
-        if images:
-            kwargs["image"] = images
-        if seed is not None:
-            kwargs["generator"] = torch.Generator(device="cuda").manual_seed(seed)
         with self._lock:
             try:
-                out = self._pipe(**kwargs)
+                caption = self._pup.upsample(prompt, images=images)
+                png = self._sd.generate(
+                    prompt=caption,
+                    width=width,
+                    height=height,
+                    seed=seed,
+                    steps=steps,
+                    images=images,
+                )
+            except ServerError:
+                raise
             except Exception as exc:
                 raise ServerError(str(exc), status_code=500) from exc
-        image = out["images"][0]
-        caption = out["prompt"] if isinstance(out["prompt"], str) else str(out["prompt"])
-        out_w, out_h = image.size
+        out_w, out_h = _png_size(png)
         return EngineResult(
-            png=_png_bytes(image),
+            png=png,
             revised_prompt=caption,
             width=width if width is not None else out_w,
             height=height if height is not None else out_h,

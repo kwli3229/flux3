@@ -4,61 +4,87 @@ from unittest.mock import MagicMock, patch
 import pytest
 from PIL import Image
 
-from flux3.engine import DiffusersEngine, EngineResult
+from flux3.engine import EngineResult, GGUFEngine
 from flux3.errors import ServerError
+from flux3.supervisor import ChildServers
+from tests.fake_engine import tiny_png_bytes
 
 
-def _pipe_output(width=64, height=64, caption="caption"):
-    image = Image.new("RGB", (width, height), (0, 0, 255))
-    return {"images": [image], "prompt": caption}
+def _png_image(width=64, height=64):
+    return Image.new("RGB", (width, height), (0, 0, 255))
 
 
-def test_load_requires_cuda():
-    engine = DiffusersEngine()
-    with patch("torch.cuda.is_available", return_value=False):
-        with pytest.raises(ServerError, match="CUDA"):
-            engine.load()
+def test_load_starts_children_and_becomes_ready():
+    weights = MagicMock()
+    weights.prompts = "/tmp/system_prompts.json"
+    children = ChildServers(
+        llama=MagicMock(poll=MagicMock(return_value=None)),
+        sd=MagicMock(poll=MagicMock(return_value=None)),
+        llama_url="http://127.0.0.1:1",
+        sd_url="http://127.0.0.1:2",
+    )
+    engine = GGUFEngine()
+    with (
+        patch("flux3.engine.download_weights", return_value=weights),
+        patch("flux3.engine.start_children", return_value=children) as start,
+        patch("flux3.engine.load_system_prompts", return_value={"t2i": "T", "i2i": "I"}),
+    ):
+        engine.load()
+    start.assert_called_once()
+    assert engine.is_ready()
 
 
-def test_generate_encodes_png_and_releases_lock():
-    engine = DiffusersEngine()
+def test_generate_upsamples_then_img_gen_and_releases_lock():
+    engine = GGUFEngine()
     engine._ready = True
-    engine._device = "cuda"
-    pipe = MagicMock()
-    pipe.return_value = _pipe_output(caption="long fox caption")
-    engine._pipe = pipe
-    with patch("torch.Generator") as mock_gen:
-        mock_gen.return_value.manual_seed.return_value = MagicMock()
-        result = engine.generate("a fox", width=1024, height=1024, seed=4, steps=16)
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "long fox caption"
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    result = engine.generate("a fox", width=1024, height=1024, seed=4, steps=16)
     assert isinstance(result, EngineResult)
     assert result.revised_prompt == "long fox caption"
     assert result.width == 1024
     Image.open(BytesIO(result.png))
-    pipe.assert_called_once()
+    engine._pup.upsample.assert_called_once_with("a fox", images=None)
+    engine._sd.generate.assert_called_once()
+    kwargs = engine._sd.generate.call_args.kwargs
+    assert kwargs["prompt"] == "long fox caption"
+    assert kwargs["width"] == 1024
+    assert kwargs["seed"] == 4
+    assert kwargs["steps"] == 16
     assert engine._lock.acquire(blocking=False)
     engine._lock.release()
 
 
-def test_edit_passes_images():
-    engine = DiffusersEngine()
+def test_edit_passes_images_to_both_clients():
+    engine = GGUFEngine()
     engine._ready = True
-    engine._device = "cuda"
-    pipe = MagicMock()
-    pipe.return_value = _pipe_output(width=64, height=64)
-    engine._pipe = pipe
-    ref = Image.new("RGB", (64, 48), (1, 2, 3))
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "edit caption"
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    ref = _png_image(64, 48)
     engine.edit("night", [ref], width=None, height=None, seed=None, steps=16)
-    kwargs = pipe.call_args.kwargs
-    assert kwargs["image"][0].size == (64, 48)
-    assert "height" not in kwargs or kwargs["height"] is None
+    pup_kwargs = engine._pup.upsample.call_args
+    assert pup_kwargs.args[0] == "night"
+    assert pup_kwargs.kwargs["images"][0].size == (64, 48)
+    sd_kwargs = engine._sd.generate.call_args.kwargs
+    assert sd_kwargs["prompt"] == "edit caption"
+    assert sd_kwargs["images"][0].size == (64, 48)
+    assert sd_kwargs["width"] is None
 
 
 def test_lock_released_on_crash():
-    engine = DiffusersEngine()
+    engine = GGUFEngine()
     engine._ready = True
-    engine._device = "cuda"
-    pipe = MagicMock(side_effect=RuntimeError("CUDA out of memory"))
-    engine._pipe = pipe
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "c"
+    engine._sd = MagicMock()
+    engine._sd.generate.side_effect = RuntimeError("oom")
     with pytest.raises(ServerError) as exc:
         engine.generate("x", width=64, height=64, seed=None, steps=16)
     assert exc.value.status_code == 500
@@ -66,25 +92,8 @@ def test_lock_released_on_crash():
     engine._lock.release()
 
 
-def test_fp8_true_on_ada():
-    from flux3.engine import _use_fp8
-
-    class FakeTorch:
-        class cuda:
-            @staticmethod
-            def get_device_capability():
-                return (8, 9)
-
-    assert _use_fp8(FakeTorch()) is True
-
-
-def test_fp8_false_on_ampere():
-    from flux3.engine import _use_fp8
-
-    class FakeTorch:
-        class cuda:
-            @staticmethod
-            def get_device_capability():
-                return (8, 0)
-
-    assert _use_fp8(FakeTorch()) is False
+def test_generate_before_ready_is_503():
+    engine = GGUFEngine()
+    with pytest.raises(ServerError) as exc:
+        engine.generate("x", width=64, height=64, seed=None, steps=16)
+    assert exc.value.status_code == 503
