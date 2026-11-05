@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -32,7 +33,7 @@ def parse_lora_item(raw: str) -> LoraSpec:
         name, strength = text, 1.0
     if not _NAME.fullmatch(name):
         raise InvalidRequestError("invalid lora name", param="lora")
-    if strength < 0 or strength > 2:
+    if not math.isfinite(strength) or strength < 0 or strength > 2:
         raise InvalidRequestError("invalid lora strength", param="lora")
     return LoraSpec(name=name, strength=strength)
 

@@ -37,6 +37,20 @@ def test_parse_strength_out_of_range():
     assert "strength" in exc.value.message
 
 
+def test_parse_strength_nan_is_invalid():
+    with pytest.raises(InvalidRequestError) as exc:
+        parse_lora_item("film:nan")
+    assert exc.value.param == "lora"
+    assert "strength" in exc.value.message
+
+
+def test_parse_strength_inf_is_invalid():
+    with pytest.raises(InvalidRequestError) as exc:
+        parse_lora_item("film:inf")
+    assert exc.value.param == "lora"
+    assert "strength" in exc.value.message
+
+
 def test_parse_field_none_empty():
     assert parse_lora_field(None) == ()
     assert parse_lora_field("") == ()
