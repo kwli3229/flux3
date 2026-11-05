@@ -5,12 +5,7 @@ description = "CLI and OpenAI-compatible API for local FLUX 3 Image Klein"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-  "diffusers>=0.42.0",
-  "transformers>=4.51.0",
-  "accelerate>=1.0.0",
   "huggingface-hub>=0.26.0",
-  "torch>=2.5.0",
-  "torchvision>=0.20.0",
   "fastapi>=0.115.0",
   "uvicorn[standard]>=0.32.0",
   "typer>=0.15.0",
@@ -33,5 +28,5 @@ build-backend = "hatchling.build"
 pythonpath = ["src"]
 addopts = "-m 'not gpu'"
 markers = [
-  "gpu: needs CUDA and downloaded Klein weights",
+  "gpu: needs CUDA, GGUF weights, and built llama-server/sd-server",
 ]
