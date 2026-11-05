@@ -1,30 +1,46 @@
 # flux3
 
-CLI and OpenAI-compatible HTTP API for **FLUX 3 Image Klein** running locally through Hugging Face Diffusers.
+CLI and OpenAI-compatible HTTP API for **FLUX 3 Image Klein** via llama.cpp (prompt upsampler) and stable-diffusion.cpp (image GGUF). Binds Tailscale IPv4 only.
 
 ## Requirements
 
 - Python 3.11+
-- NVIDIA GPU, 24 GB+ VRAM
-- [Tailscale](https://tailscale.com/) up on this machine
-- Hugging Face account: accept the [FLUX Kommunity License](https://huggingface.co/black-forest-labs/flux-3-image-klein) and set `HF_TOKEN`
+- NVIDIA GPU, 24 GB+ VRAM, CUDA toolkit 13.4 at `/opt/cuda`
+- cmake, git, C++ compiler
+- [Tailscale](https://tailscale.com/) up
+- `scripts/build-engines.sh` once (writes `bin/llama-server` and `bin/sd-server`)
+
+AtomicChat GGUFs are ungated. `HF_TOKEN` is only needed if you rely on a local gated Klein `ae.safetensors` and it is missing (fallback downloads AtomicChat `vae/ae.safetensors`).
 
 ## Install
 
 ```bash
 uv venv --python 3.12
+uv sync --extra dev
 source .venv/bin/activate
-uv pip install -e ".[dev]" --extra-index-url https://download.pytorch.org/whl/cu128
+./scripts/build-engines.sh
 ```
 
 ## Serve (Tailscale only, port 3333, no auth)
 
 ```bash
-export HF_TOKEN=hf_...
+export HF_HOME=/home/kwai/pods/flux3/.hf-cache
+export HF_HUB_DISABLE_XET=1
+unset HF_ENDPOINT
 flux3 serve
 ```
 
-Binds the first address from `tailscale ip -4`. Peers on your tailnet can call the API. Nothing listens on `0.0.0.0`.
+`GET /health` is 503 until both children have loaded. CLI `generate` / `edit` need this server; they do not load models in-process.
+
+## Config
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HF_HOME` | HF default | GGUF cache |
+| `FLUX3_PORT` | `3333` | Tailscale bind / CLI health |
+| `FLUX3_BASE_URL` | `http://<tailscale-ip>:3333` | CLI override |
+| `FLUX3_LLAMA_SERVER` | `bin/llama-server` | llama-server binary |
+| `FLUX3_SD_SERVER` | `bin/sd-server` | sd-server binary |
 
 ## CLI
 
@@ -33,7 +49,7 @@ flux3 generate "a red bicycle against a white wall" -o bike.png
 flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 ```
 
-If `flux3 serve` is healthy, the CLI uses it. If nothing is listening, it loads the model in-process (slow).
+If `flux3 serve` is healthy, the CLI uses it.
 
 ## API
 
@@ -54,15 +70,6 @@ curl http://$TS:3333/v1/images/edits \
 ```
 
 OpenAI SDKs work if `base_url` is `http://<tailscale-ip>:3333/v1` and any API key string is sent (it is ignored).
-
-## Config
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `HF_TOKEN` | unset | Hugging Face token for gated weights |
-| `FLUX3_PORT` | `3333` | serve / CLI health port |
-| `FLUX3_BASE_URL` | `http://<tailscale-ip>:3333` | CLI override |
-| `FLUX3_DEVICE` | `cuda` | must be CUDA |
 
 ## Tests
 
