@@ -1,5 +1,7 @@
 # Flux3 CLI + OpenAI-compatible API (local Klein)
 
+> Engine superseded by `2026-11-05-flux3-sdcpp-gguf-design.md` (llama.cpp + stable-diffusion.cpp GGUF). This document remains the CLI/API contract. Ignore Stack, Engine load, FP8, and in-process CLI fallback here.
+
 Local text-to-image and image editing with FLUX 3 Image Klein, used from a CLI and exposed as an OpenAI Images HTTP API on the Tailscale network.
 
 ## Goal
@@ -190,6 +192,7 @@ OpenAI-shaped envelope:
 | Name | Default | Meaning |
 |---|---|---|
 | `HF_TOKEN` / `HUGGING_FACE_HUB_TOKEN` | unset | Hugging Face access for gated Klein weights |
+| `HF_ENDPOINT` | `https://huggingface.co` | Hub base URL; `https://hf-mirror.com` downloads through a mirror |
 | `HF_HOME` | HF default cache | where weights land |
 | `FLUX3_PORT` | `3333` | serve port and CLI health check port |
 | `FLUX3_BASE_URL` | `http://<tailscale-ip>:<port>` | CLI override for the API |
