@@ -54,3 +54,12 @@ def test_completion_zsh_lists_commands():
     text = result.stdout
     for word in ("start", "stop", "restart", "status", "health", "check", "api", "completion"):
         assert word in text, word
+
+
+def test_api_manual_contains_routes():
+    result = _run("api")
+    assert result.returncode == 0, result.stderr
+    text = result.stdout
+    assert "/health" in text
+    assert "/v1/images/generations" in text
+    assert "/v1/images/edits" in text

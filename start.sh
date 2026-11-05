@@ -22,6 +22,38 @@ EOF
 ok() { echo "ok $1"; }
 missing() { echo "MISSING $1"; FAIL=1; }
 
+ts_ip() {
+  tailscale ip -4 2>/dev/null | head -1 || true
+}
+
+cmd_api() {
+  local ts
+  ts="$(ts_ip)"
+  [[ -n "$ts" ]] || ts="<tailscale-ip>"
+  cat <<EOF
+flux3 OpenAI-compatible API (no auth)
+
+Base: http://${ts}:${PORT}
+
+GET /health
+  curl http://${ts}:${PORT}/health
+
+POST /v1/images/generations
+  curl http://${ts}:${PORT}/v1/images/generations \\
+    -H 'Content-Type: application/json' \\
+    -d '{"model":"flux-3-klein","prompt":"a red fox in snow","size":"1024x1024"}' \\
+    | jq -r '.data[0].b64_json' | base64 -d > fox.png
+
+POST /v1/images/edits
+  curl http://${ts}:${PORT}/v1/images/edits \\
+    -F 'prompt=make it night' \\
+    -F 'image=@fox.png' \\
+    | jq -r '.data[0].b64_json' | base64 -d > night.png
+
+OpenAI SDKs: base_url=http://${ts}:${PORT}/v1 with any dummy API key (ignored).
+EOF
+}
+
 cmd_check() {
   FAIL=0
   if [[ -x "$ROOT/.venv/bin/flux3" ]]; then ok venv; else missing venv; fi
@@ -73,6 +105,9 @@ case "$cmd" in
     ;;
   check)
     cmd_check
+    ;;
+  api)
+    cmd_api
     ;;
   completion)
     shift
