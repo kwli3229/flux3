@@ -35,3 +35,14 @@ def test_unknown_command_exits_1():
     result = _run("nope")
     assert result.returncode == 1
     assert "start" in result.stderr.lower() or "usage" in result.stderr.lower()
+
+
+def test_check_missing_in_empty_tree(tmp_path):
+    dest = tmp_path / "start.sh"
+    shutil.copy(SCRIPT, dest)
+    result = _run("check", script=dest)
+    assert result.returncode == 1
+    out = result.stdout
+    assert "MISSING venv" in out
+    assert "MISSING llama-server" in out
+    assert "MISSING sd-server" in out

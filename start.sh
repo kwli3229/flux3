@@ -19,11 +19,35 @@ Commands:
 EOF
 }
 
+ok() { echo "ok $1"; }
+missing() { echo "MISSING $1"; FAIL=1; }
+
+cmd_check() {
+  FAIL=0
+  if [[ -x "$ROOT/.venv/bin/flux3" ]]; then ok venv; else missing venv; fi
+  if [[ -x "$ROOT/bin/llama-server" ]]; then ok llama-server; else missing llama-server; fi
+  if [[ -x "$ROOT/bin/sd-server" ]]; then ok sd-server; else missing sd-server; fi
+  if tailscale ip -4 >/dev/null 2>&1 && [[ -n "$(tailscale ip -4 2>/dev/null | head -1)" ]]; then
+    ok tailscale
+  else
+    missing tailscale
+  fi
+  if nvidia-smi -L >/dev/null 2>&1 || [[ -e /dev/nvidia0 ]]; then
+    ok gpu
+  else
+    missing gpu
+  fi
+  exit "$FAIL"
+}
+
 cmd="${1:-}"
 case "$cmd" in
   ""|-h|--help)
     usage
     exit 0
+    ;;
+  check)
+    cmd_check
     ;;
   *)
     usage >&2
