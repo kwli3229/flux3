@@ -69,6 +69,12 @@ cmd_check() {
   else
     missing gpu
   fi
+  LORA_DIR="${FLUX3_LORA_DIR:-$ROOT/loras}"
+  if [[ -d "$LORA_DIR" ]]; then
+    ok lora-dir
+  else
+    echo "MISSING lora-dir"
+  fi
   exit "$FAIL"
 }
 

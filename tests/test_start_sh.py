@@ -51,6 +51,16 @@ def test_check_missing_in_empty_tree(tmp_path):
     assert "MISSING sd-server" in out
 
 
+def test_check_lora_dir_line_does_not_change_exit(tmp_path):
+    dest = tmp_path / "start.sh"
+    shutil.copy(SCRIPT, dest)
+    (tmp_path / "loras").mkdir()
+    result = _run("check", script=dest)
+    assert result.returncode == 1
+    assert "ok lora-dir" in result.stdout
+    assert "MISSING venv" in result.stdout
+
+
 def test_completion_zsh_lists_commands():
     result = _run("completion", "zsh")
     assert result.returncode == 0, result.stderr

@@ -50,15 +50,19 @@ eval "$(./start.sh completion zsh)"
 | `FLUX3_BASE_URL` | `http://<tailscale-ip>:3333` | CLI override |
 | `FLUX3_LLAMA_SERVER` | `bin/llama-server` | llama-server binary |
 | `FLUX3_SD_SERVER` | `bin/sd-server` | sd-server binary |
+| `FLUX3_LORA_DIR` | `loras/` | Local Klein/Comfy-named LoRA adapters (`*.safetensors` / `*.ckpt`) |
+
+Drop adapters in `loras/` (or `FLUX3_LORA_DIR`). Restart serve once after this feature so sd-server has `--lora-model-dir`; new files after that load without another restart.
 
 ## CLI
 
 ```bash
 flux3 generate "a red bicycle against a white wall" -o bike.png
+flux3 generate "a red bicycle" --lora my_style --lora film:0.6 -o out.png
 flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 ```
 
-If `flux3 serve` is healthy, the CLI uses it.
+`--lora name` or `--lora name[:strength]` is repeatable (strength 0–2, default 1.0). If `flux3 serve` is healthy, the CLI uses it.
 
 ## API
 
@@ -71,6 +75,11 @@ curl http://$TS:3333/v1/images/generations \
   -H 'Content-Type: application/json' \
   -d '{"model":"flux-3-klein","prompt":"a red fox in snow","size":"1024x1024"}' \
   | jq -r '.data[0].b64_json' | base64 -d > fox.png
+
+curl http://$TS:3333/v1/images/generations \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"flux-3-klein","prompt":"a red bicycle","lora":["my_style"]}' \
+  | jq -r '.data[0].b64_json' | base64 -d > styled.png
 
 curl http://$TS:3333/v1/images/edits \
   -F 'prompt=make it night' \
