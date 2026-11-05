@@ -24,13 +24,22 @@ source .venv/bin/activate
 ## Serve (Tailscale only, port 3333, no auth)
 
 ```bash
-export HF_HOME=/home/kwai/pods/flux3/.hf-cache
-export HF_HUB_DISABLE_XET=1
-unset HF_ENDPOINT
-flux3 serve
+./start.sh start      # foreground; Ctrl+C stops
+./start.sh stop
+./start.sh restart
+./start.sh status
+./start.sh health
+./start.sh check
+./start.sh api
 ```
 
-`GET /health` is 503 until both children have loaded. CLI `generate` / `edit` need this server; they do not load models in-process.
+zsh completion:
+
+```zsh
+eval "$(./start.sh completion zsh)"
+```
+
+`GET /health` is 503 until both children have loaded. CLI `generate` / `edit` need this server; they do not load models in-process. `./start.sh start` sets `HF_HOME` (default `.hf-cache`), `HF_HUB_DISABLE_XET=1`, and unsets `HF_ENDPOINT` / `HF_HUB_OFFLINE`.
 
 ## Config
 
