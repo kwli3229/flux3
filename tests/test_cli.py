@@ -134,7 +134,7 @@ def test_loading_503_times_out_without_local_fallback(tmp_path, monkeypatch):
     assert "load" in text or "timeout" in text or "loading" in text
 
 
-def test_connection_refused_falls_back_to_local(tmp_path, monkeypatch):
+def test_connection_refused_exits_1(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     local_engine = FakeEngine()
     import httpx
@@ -154,5 +154,7 @@ def test_connection_refused_falls_back_to_local(tmp_path, monkeypatch):
         ),
         ["generate", "local"],
     )
-    assert result.exit_code == 0, result.output
-    assert local_engine.generate_calls
+    assert result.exit_code == 1, result.output
+    assert not local_engine.generate_calls
+    text = f"{result.stderr}{result.output}".lower()
+    assert "flux3 serve" in text

@@ -34,9 +34,9 @@ def default_base_url() -> str:
 
 
 def default_engine() -> Engine:
-    from flux3.engine import DiffusersEngine
+    from flux3.engine import GGUFEngine
 
-    engine = DiffusersEngine()
+    engine = GGUFEngine()
     engine.load()
     return engine
 
@@ -126,16 +126,16 @@ def build_app(
     cli = typer.Typer(no_args_is_help=True, add_completion=False)
 
     def resolve() -> tuple[httpx.Client | None, str | None, Engine | None]:
-        client = http_client_factory() if http_client_factory else httpx.Client()
-        if client is None:
-            return None, None, engine_factory()
-        try:
-            base = base_url_factory()
-        except Flux3Error:
-            return None, None, engine_factory()
+        if http_client_factory is not None:
+            client = http_client_factory()
+            if client is None:
+                return None, None, engine_factory()
+        else:
+            client = httpx.Client()
+        base = base_url_factory()
         if wait_for_server(client, base, wait_s=wait_s, poll_s=poll_s):
             return client, base, None
-        return None, None, engine_factory()
+        raise ServerError("start flux3 serve", status_code=503)
 
     @cli.command()
     def generate(
