@@ -33,7 +33,7 @@ source .venv/bin/activate
 ./start.sh api
 ```
 
-Browser UI on the same port: `http://<tailscale-ip>:3333/` (Generate and Edit tabs).
+Browser studio on the same port: `http://<tailscale-ip>:3333/` (Edit tab default; generate/edit; live queue and recent results). Restart serve after pulling so static files reload.
 
 zsh completion:
 

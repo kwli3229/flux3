@@ -80,6 +80,10 @@ def test_api_manual_contains_routes():
     assert "202" in text
     assert "429" in text
     assert "DELETE" in text
+    assert any(
+        "GET" in ln and "/v1/jobs" in ln and "{id}" not in ln
+        for ln in text.splitlines()
+    )
 
 
 def test_start_missing_venv(tmp_path):

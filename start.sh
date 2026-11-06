@@ -42,6 +42,7 @@ POST /v1/images/generations  → 202 job (queue cap 8 waiting, then 429 Retry-Af
 POST /v1/images/edits        → 202 job
 GET  /v1/jobs/{id}           → poll until succeeded (PNG in result.data[0].b64_json)
 DELETE /v1/jobs/{id}         → cancel if still queued
+GET  /v1/jobs                → list jobs (metadata; no PNG). Newest first.
 
   JOB=\$(curl -s -D - http://${ts}:${PORT}/v1/images/generations \\
     -H 'Content-Type: application/json' \\
