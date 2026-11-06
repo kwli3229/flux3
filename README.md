@@ -79,22 +79,46 @@ JOB=$(curl -s -D - http://$TS:3333/v1/images/generations \
   -H 'Content-Type: application/json' \
   -d '{"model":"flux-3-klein","prompt":"a red fox in snow","size":"1024x1024"}' \
   | awk 'BEGIN{IGNORECASE=1} /^location:/{print $2}' | tr -d '\r')
-curl -s http://$TS:3333$JOB | jq -r '.result.data[0].b64_json' | base64 -d > fox.png
+while body=$(curl -s "http://$TS:3333$JOB"); do
+  status=$(printf '%s' "$body" | jq -r '.status')
+  case "$status" in
+    succeeded) break ;;
+    failed|cancelled) printf '%s\n' "$body" | jq -r '.error.message // .status' >&2; exit 1 ;;
+  esac
+  sleep 1
+done
+printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > fox.png
 
 JOB=$(curl -s -D - http://$TS:3333/v1/images/generations \
   -H 'Content-Type: application/json' \
   -d '{"model":"flux-3-klein","prompt":"a red bicycle","lora":["my_style"]}' \
   | awk 'BEGIN{IGNORECASE=1} /^location:/{print $2}' | tr -d '\r')
-curl -s http://$TS:3333$JOB | jq -r '.result.data[0].b64_json' | base64 -d > styled.png
+while body=$(curl -s "http://$TS:3333$JOB"); do
+  status=$(printf '%s' "$body" | jq -r '.status')
+  case "$status" in
+    succeeded) break ;;
+    failed|cancelled) printf '%s\n' "$body" | jq -r '.error.message // .status' >&2; exit 1 ;;
+  esac
+  sleep 1
+done
+printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > styled.png
 
 JOB=$(curl -s -D - http://$TS:3333/v1/images/edits \
   -F 'prompt=make it night' \
   -F 'image=@fox.png' \
   | awk 'BEGIN{IGNORECASE=1} /^location:/{print $2}' | tr -d '\r')
-curl -s http://$TS:3333$JOB | jq -r '.result.data[0].b64_json' | base64 -d > night.png
+while body=$(curl -s "http://$TS:3333$JOB"); do
+  status=$(printf '%s' "$body" | jq -r '.status')
+  case "$status" in
+    succeeded) break ;;
+    failed|cancelled) printf '%s\n' "$body" | jq -r '.error.message // .status' >&2; exit 1 ;;
+  esac
+  sleep 1
+done
+printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > night.png
 ```
 
-OpenAI SDKs work if `base_url` is `http://<tailscale-ip>:3333/v1` and any API key string is sent (it is ignored).
+OpenAI SDKs can list models and hit health with `base_url` `http://<tailscale-ip>:3333/v1` and any dummy API key (ignored). Image POSTs return 202 and need a job poller; `images.generate` does not return the PNG directly.
 
 ## Tests
 

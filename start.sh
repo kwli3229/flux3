@@ -47,16 +47,32 @@ DELETE /v1/jobs/{id}         → cancel if still queued
     -H 'Content-Type: application/json' \\
     -d '{"model":"flux-3-klein","prompt":"a red fox in snow","size":"1024x1024"}' \\
     | awk 'BEGIN{IGNORECASE=1} /^location:/{print \$2}' | tr -d '\\r')
-  curl -s http://${ts}:${PORT}\${JOB} | jq -r '.result.data[0].b64_json' | base64 -d > fox.png
+  while body=\$(curl -s "http://${ts}:${PORT}\${JOB}"); do
+    status=\$(printf '%s' "\$body" | jq -r '.status')
+    case "\$status" in
+      succeeded) break ;;
+      failed|cancelled) printf '%s\\n' "\$body" | jq -r '.error.message // .status' >&2; exit 1 ;;
+    esac
+    sleep 1
+  done
+  printf '%s' "\$body" | jq -r '.result.data[0].b64_json' | base64 -d > fox.png
 
   JOB=\$(curl -s -D - http://${ts}:${PORT}/v1/images/edits \\
     -F 'prompt=make it night' \\
     -F 'image=@fox.png' \\
     | awk 'BEGIN{IGNORECASE=1} /^location:/{print \$2}' | tr -d '\\r')
-  curl -s http://${ts}:${PORT}\${JOB} | jq -r '.result.data[0].b64_json' | base64 -d > night.png
+  while body=\$(curl -s "http://${ts}:${PORT}\${JOB}"); do
+    status=\$(printf '%s' "\$body" | jq -r '.status')
+    case "\$status" in
+      succeeded) break ;;
+      failed|cancelled) printf '%s\\n' "\$body" | jq -r '.error.message // .status' >&2; exit 1 ;;
+    esac
+    sleep 1
+  done
+  printf '%s' "\$body" | jq -r '.result.data[0].b64_json' | base64 -d > night.png
 
-OpenAI SDKs: base_url=http://${ts}:${PORT}/v1 with any dummy API key (ignored).
-Image POSTs return 202; poll GET /v1/jobs/{id}.
+OpenAI SDKs: base_url=http://${ts}:${PORT}/v1 with any dummy API key (ignored) for models/health.
+Image POSTs return 202 and need a job poller; images.generate does not return the PNG directly.
 EOF
 }
 
