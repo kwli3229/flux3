@@ -9,48 +9,60 @@
 <body>
   <header>
     <h1>flux3</h1>
-    <span id="health" class="pill down">down</span>
+    <span id="health" class="health down">down</span>
   </header>
-  <nav>
-    <button type="button" id="tab-generate" class="tab active" data-tab="generate">Generate</button>
-    <button type="button" id="tab-edit" class="tab" data-tab="edit">Edit</button>
-  </nav>
-  <form id="form">
-    <label>Prompt
-      <textarea id="prompt" name="prompt" rows="4" required></textarea>
-    </label>
-    <div id="edit-files" class="hidden">
-      <label>Images (1–10)
-        <input id="images" type="file" accept="image/*" multiple>
-      </label>
-    </div>
-    <label>Size
-      <select id="size-preset">
-        <option value="1024x1024" selected>1024x1024</option>
-        <option value="2048x2048">2048x2048</option>
-        <option value="custom">custom</option>
-        <option value="" id="size-omit">omit (edit: first image)</option>
-      </select>
-      <input id="size-custom" type="text" placeholder="WxH" class="hidden">
-    </label>
-    <label>Steps
-      <input id="steps" type="number" min="4" max="16" value="16">
-    </label>
-    <label>Seed
-      <input id="seed" type="number" placeholder="omit">
-    </label>
-    <label>LoRA
-      <input id="lora" type="text" placeholder="name or name:0.8, comma-separated">
-    </label>
-    <button type="submit" id="submit">Run</button>
-  </form>
-  <p id="status" class="status" hidden></p>
-  <p id="error" class="error" hidden></p>
-  <figure id="result" hidden>
-    <img id="result-img" alt="result">
-    <figcaption id="revised"></figcaption>
-    <a id="download" download="flux3.png">download flux3.png</a>
-  </figure>
+  <main class="studio">
+    <section class="form-col">
+      <nav>
+        <button type="button" id="tab-generate" class="tab" data-tab="generate">Generate</button>
+        <button type="button" id="tab-edit" class="tab active" data-tab="edit">Edit</button>
+      </nav>
+      <form id="form">
+        <label>Prompt
+          <textarea id="prompt" name="prompt" rows="4" required></textarea>
+        </label>
+        <div id="edit-files">
+          <div id="drop" class="drop" tabindex="0">
+            Drop 1–10 images or click
+            <input id="images" type="file" accept="image/*" multiple hidden>
+          </div>
+          <div id="thumbs" class="thumbs"></div>
+        </div>
+        <label>Size
+          <select id="size-preset">
+            <option value="1024x1024">1024x1024</option>
+            <option value="2048x2048">2048x2048</option>
+            <option value="custom">custom</option>
+            <option value="" id="size-omit" selected>omit (edit: first image)</option>
+          </select>
+          <input id="size-custom" type="text" placeholder="WxH" class="hidden">
+        </label>
+        <label>Steps
+          <input id="steps" type="number" min="4" max="16" value="16">
+        </label>
+        <label>Seed
+          <input id="seed" type="number" placeholder="omit">
+        </label>
+        <label>LoRA
+          <input id="lora" type="text" placeholder="name or name:0.8, comma-separated">
+        </label>
+        <button type="submit" id="submit">Run</button>
+      </form>
+      <p id="status" class="status" hidden></p>
+      <p id="error" class="error" hidden></p>
+      <h2>Queue</h2>
+      <ul id="queue" class="queue"></ul>
+    </section>
+    <section class="result-col">
+      <figure id="result" hidden>
+        <img id="result-img" alt="result">
+        <figcaption id="revised"></figcaption>
+        <a id="download" download="flux3.png">download flux3.png</a>
+      </figure>
+      <h2>Recent</h2>
+      <ul id="gallery" class="gallery"></ul>
+    </section>
+  </main>
   <script src="/static/app.js"></script>
 </body>
 </html>

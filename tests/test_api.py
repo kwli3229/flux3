@@ -49,6 +49,16 @@ def test_root_serves_html_ui():
     body = response.text
     assert "Generate" in body
     assert "Edit" in body
+    assert 'id="tab-edit"' in body
+    assert 'id="queue"' in body
+    assert 'id="gallery"' in body
+    assert 'id="drop"' in body
+    edit_idx = body.find('id="tab-edit"')
+    gen_idx = body.find('id="tab-generate"')
+    edit_snip = body[edit_idx : edit_idx + 80]
+    gen_snip = body[gen_idx : gen_idx + 80]
+    assert "active" in edit_snip
+    assert "active" not in gen_snip
 
 
 def test_static_css_served():
