@@ -1,4 +1,5 @@
 import base64
+import time
 
 import pytest
 from PIL import Image
@@ -12,7 +13,7 @@ from flux3.constants import (
 from flux3.engine import EngineResult
 from flux3.errors import RateLimitError, ServerError, error_body
 from flux3.jobs import JobStore, image_payload
-from tests.fake_engine import tiny_png_bytes
+from tests.fake_engine import BlockingEngine, BoomEngine, FakeEngine, tiny_png_bytes
 
 
 def test_job_constants():
@@ -221,3 +222,116 @@ def test_image_payload_keys():
     assert "b64_json" in payload["data"][0]
     assert base64.b64decode(payload["data"][0]["b64_json"]) == png
     assert isinstance(payload["created"], int)
+
+
+def _wait(store: JobStore, job_id: str, status: str, timeout: float = 2.0):
+    deadline = time.monotonic() + timeout
+    body = None
+    while time.monotonic() < deadline:
+        job = store.get(job_id)
+        if job is not None and job.status == status:
+            return job
+        time.sleep(0.01)
+        body = None if job is None else job.status
+    raise AssertionError(f"{job_id} did not reach {status}: {body}")
+
+
+def test_worker_runs_generate_fifo_then_edit():
+    engine = FakeEngine()
+    store = _store()
+    store.start_worker(engine)
+    try:
+        a = store.enqueue(
+            kind="generate",
+            prompt="first",
+            width=64,
+            height=64,
+            seed=1,
+            steps=16,
+            loras=(),
+        )
+        b = store.enqueue(
+            kind="edit",
+            prompt="second",
+            width=None,
+            height=None,
+            seed=None,
+            steps=16,
+            loras=(),
+            images=[Image.new("RGB", (8, 8), (0, 255, 0))],
+        )
+        ja = _wait(store, a.id, "succeeded")
+        jb = _wait(store, b.id, "succeeded")
+        assert ja.result["data"][0]["revised_prompt"] == "upsampled: first"
+        assert jb.result["data"][0]["revised_prompt"] == "upsampled: second"
+        assert engine.generate_calls[0]["prompt"] == "first"
+        assert engine.edit_calls[0]["prompt"] == "second"
+        assert b.images is None
+    finally:
+        store.stop()
+
+
+def test_worker_records_flux3_error():
+    store = _store()
+    store.start_worker(BoomEngine())
+    try:
+        job = store.enqueue(
+            kind="generate",
+            prompt="x",
+            width=64,
+            height=64,
+            seed=None,
+            steps=16,
+            loras=(),
+        )
+        failed = _wait(store, job.id, "failed")
+        assert failed.error["message"] == "pipeline crashed"
+        assert failed.error["type"] == "server_error"
+        assert store.to_dict(failed)["queue_position"] is None
+    finally:
+        store.stop()
+
+
+def test_running_does_not_count_toward_cap():
+    engine = BlockingEngine()
+    store = _store()
+    store.start_worker(engine)
+    try:
+        running = store.enqueue(
+            kind="generate",
+            prompt="run",
+            width=64,
+            height=64,
+            seed=None,
+            steps=16,
+            loras=(),
+        )
+        assert engine.entered.wait(2)
+        for i in range(8):
+            store.enqueue(
+                kind="generate",
+                prompt=f"q{i}",
+                width=64,
+                height=64,
+                seed=None,
+                steps=16,
+                loras=(),
+            )
+        with pytest.raises(RateLimitError):
+            store.enqueue(
+                kind="generate",
+                prompt="overflow",
+                width=64,
+                height=64,
+                seed=None,
+                steps=16,
+                loras=(),
+            )
+        got = store.get(running.id)
+        assert got is not None
+        assert got.status == "running"
+        engine.release.set()
+        _wait(store, running.id, "succeeded")
+    finally:
+        store.stop()
+

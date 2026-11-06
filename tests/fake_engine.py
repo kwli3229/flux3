@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from io import BytesIO
 
 from PIL import Image
@@ -99,3 +100,22 @@ class BoomEngine(FakeEngine):
 
     def edit(self, *args, **kwargs) -> EngineResult:
         raise ServerError("pipeline crashed", status_code=500)
+
+
+class BlockingEngine(FakeEngine):
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def generate(self, *args, **kwargs) -> EngineResult:
+        self.entered.set()
+        if not self.release.wait(timeout=5):
+            raise ServerError("BlockingEngine timed out", status_code=500)
+        return super().generate(*args, **kwargs)
+
+    def edit(self, *args, **kwargs) -> EngineResult:
+        self.entered.set()
+        if not self.release.wait(timeout=5):
+            raise ServerError("BlockingEngine timed out", status_code=500)
+        return super().edit(*args, **kwargs)

@@ -12,7 +12,7 @@ from PIL import Image
 
 from flux3.constants import JOB_TTL_SECONDS, MAX_QUEUED_JOBS
 from flux3.engine import Engine, EngineResult
-from flux3.errors import RateLimitError, ServerError
+from flux3.errors import Flux3Error, RateLimitError, ServerError, error_body
 from flux3.lora import LoraSpec
 
 
@@ -153,3 +153,86 @@ class JobStore:
         ]
         for jid in dead:
             self._jobs.pop(jid, None)
+
+    def start_worker(self, engine: Engine) -> None:
+        if self._thread is not None:
+            return
+        self._engine = engine
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._loop, name="flux3-jobs", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        with self._cv:
+            self._cv.notify_all()
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout=2)
+        self._thread = None
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            job = self._take()
+            if job is None:
+                continue
+            self._execute(job)
+
+    def _take(self) -> Job | None:
+        with self._cv:
+            while not self._queue and not self._stop.is_set():
+                self._expire_locked()
+                self._cv.wait(timeout=60)
+            self._expire_locked()
+            if self._stop.is_set() or not self._queue:
+                return None
+            jid = self._queue.popleft()
+            job = self._jobs[jid]
+            if job.status != "queued":
+                return None
+            job.status = "running"
+            return job
+
+    def _execute(self, job: Job) -> None:
+        engine = self._engine
+        assert engine is not None
+        images = job.images
+        job.images = None
+        try:
+            if job.kind == "generate":
+                assert job.width is not None
+                assert job.height is not None
+                result = engine.generate(
+                    job.prompt,
+                    width=job.width,
+                    height=job.height,
+                    seed=job.seed,
+                    steps=job.steps,
+                    loras=job.loras,
+                )
+            else:
+                assert images is not None
+                result = engine.edit(
+                    job.prompt,
+                    images,
+                    width=job.width,
+                    height=job.height,
+                    seed=job.seed,
+                    steps=job.steps,
+                    loras=job.loras,
+                )
+            payload = image_payload(result)
+            with self._cv:
+                job.status = "succeeded"
+                job.result = payload
+                job.finished_at = self._time()
+        except Flux3Error as exc:
+            self._fail(job, error_body(exc)["error"])
+        except Exception as exc:
+            self._fail(job, error_body(ServerError(str(exc)))["error"])
+
+    def _fail(self, job: Job, error: dict) -> None:
+        with self._cv:
+            job.status = "failed"
+            job.error = error
+            job.finished_at = self._time()
