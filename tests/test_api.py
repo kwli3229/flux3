@@ -1,4 +1,5 @@
 import base64
+import json
 import time
 from io import BytesIO
 from pathlib import Path
@@ -333,3 +334,53 @@ def test_ui_js_polls_jobs():
     assert "/v1/jobs/" in js
     assert "queued" in js
     assert "running" in js
+
+
+def test_list_jobs_metadata_newest_first():
+    now = [1000.0]
+    seq = {"n": 0}
+
+    def ids() -> str:
+        seq["n"] += 1
+        return f"job_{seq['n']}"
+
+    from flux3.jobs import JobStore
+
+    store = JobStore(id_factory=ids, time_fn=lambda: now[0])
+    client = TestClient(create_app(FakeEngine(), jobs=store))
+    first = client.post("/v1/images/generations", json={"prompt": "old"})
+    assert first.status_code == 202
+    now[0] = 1001.0
+    second = client.post("/v1/images/generations", json={"prompt": "new"})
+    assert second.status_code == 202
+    _wait_job(client, first.json()["id"])
+    _wait_job(client, second.json()["id"])
+    response = client.get("/v1/jobs")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["object"] == "list"
+    prompts = [item["prompt"] for item in body["data"]]
+    assert prompts[0] == "new"
+    assert prompts[1] == "old"
+    assert all(item["result"] is None for item in body["data"])
+    raw = json.dumps(body)
+    assert "b64_json" not in raw
+    detail = client.get(f"/v1/jobs/{second.json()['id']}")
+    assert detail.status_code == 200
+    assert "b64_json" in detail.json()["result"]["data"][0]
+
+
+def test_list_jobs_includes_queued():
+    engine = BlockingEngine()
+    client = TestClient(create_app(engine))
+    try:
+        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        assert engine.entered.wait(2)
+        second = client.post("/v1/images/generations", json={"prompt": "wait"})
+        body = client.get("/v1/jobs").json()
+        statuses = {item["id"]: item["status"] for item in body["data"]}
+        assert statuses[first.json()["id"]] == "running"
+        assert statuses[second.json()["id"]] == "queued"
+        assert body["data"][0]["result"] is None
+    finally:
+        engine.release.set()

@@ -151,6 +151,13 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         )
         return _job_response(store, job, status_code=202)
 
+    @app.get("/v1/jobs")
+    async def list_jobs() -> dict:
+        return {
+            "object": "list",
+            "data": [store.to_list_item(job) for job in store.list_jobs()],
+        }
+
     @app.get("/v1/jobs/{job_id}")
     async def get_job(job_id: str) -> JSONResponse:
         job = store.get(job_id)
