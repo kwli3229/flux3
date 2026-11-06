@@ -1,10 +1,18 @@
+import base64
+
+import pytest
+from PIL import Image
+
 from flux3.constants import (
     JOB_POLL_INTERVAL_S,
     JOB_TTL_SECONDS,
     JOB_WAIT_SECONDS,
     MAX_QUEUED_JOBS,
 )
-from flux3.errors import RateLimitError, error_body
+from flux3.engine import EngineResult
+from flux3.errors import RateLimitError, ServerError, error_body
+from flux3.jobs import JobStore, image_payload
+from tests.fake_engine import tiny_png_bytes
 
 
 def test_job_constants():
@@ -23,15 +31,6 @@ def test_rate_limit_error_envelope():
     assert body["error"]["type"] == "rate_limit_error"
     assert body["error"]["param"] is None
     assert body["error"]["code"] is None
-
-
-import pytest
-from PIL import Image
-
-from flux3.errors import RateLimitError, ServerError
-from flux3.jobs import JobStore, image_payload
-from flux3.engine import EngineResult
-from tests.fake_engine import tiny_png_bytes
 
 
 def _store(**kwargs) -> JobStore:
@@ -101,6 +100,7 @@ def test_enqueue_rejects_ninth_queued():
             steps=16,
             loras=(),
         )
+    assert store.get("job_9") is None
 
 
 def test_cancel_queued_drops_images():
@@ -162,11 +162,62 @@ def test_expired_terminal_job_is_gone():
     assert store.get("job_ttl") is None
 
 
+def test_cancel_frees_queue_slot_and_shifts_position():
+    store = _store()
+    a = store.enqueue(
+        kind="generate",
+        prompt="a",
+        width=64,
+        height=64,
+        seed=None,
+        steps=16,
+        loras=(),
+    )
+    b = store.enqueue(
+        kind="generate",
+        prompt="b",
+        width=64,
+        height=64,
+        seed=None,
+        steps=16,
+        loras=(),
+    )
+    store.cancel(a.id)
+    assert store.to_dict(b)["queue_position"] == 0
+    for i in range(7):
+        store.enqueue(
+            kind="generate",
+            prompt=str(i),
+            width=64,
+            height=64,
+            seed=None,
+            steps=16,
+            loras=(),
+        )
+    with pytest.raises(RateLimitError) as exc:
+        store.enqueue(
+            kind="generate",
+            prompt="overflow",
+            width=64,
+            height=64,
+            seed=None,
+            steps=16,
+            loras=(),
+        )
+    assert exc.value.status_code == 429
+    assert store.get(a.id) is not None
+    assert store.get(a.id).status == "cancelled"
+    assert store.get("job_10") is None
+
+
 def test_image_payload_keys():
+    png = tiny_png_bytes()
     payload = image_payload(
-        EngineResult(png=tiny_png_bytes(), revised_prompt="hi", width=1, height=1)
+        EngineResult(png=png, revised_prompt="hi", width=1, height=1)
     )
     assert payload["output_format"] == "png"
     assert payload["size"] == "1x1"
     assert payload["data"][0]["revised_prompt"] == "hi"
     assert "b64_json" in payload["data"][0]
+    assert base64.b64decode(payload["data"][0]["b64_json"]) == png
+    assert isinstance(payload["created"], int)

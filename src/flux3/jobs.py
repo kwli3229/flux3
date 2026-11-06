@@ -126,7 +126,7 @@ class JobStore:
             return job
 
     def to_dict(self, job: Job) -> dict:
-        with self._lock:
+        with self._cv:
             position = None
             if job.status == "queued":
                 try:
