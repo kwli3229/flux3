@@ -67,6 +67,12 @@ def test_static_css_served():
     assert response.status_code == 200
 
 
+def test_studio_css_background():
+    css = (Path(__file__).resolve().parents[1] / "src/flux3/static/style.css").read_text()
+    assert "#0c0d10" in css
+    assert "#c4b5a0" in css
+
+
 def test_generate_returns_b64_png_and_revised_prompt():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
