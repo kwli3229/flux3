@@ -38,19 +38,25 @@ Base: http://${ts}:${PORT}
 GET /health
   curl http://${ts}:${PORT}/health
 
-POST /v1/images/generations
-  curl http://${ts}:${PORT}/v1/images/generations \\
+POST /v1/images/generations  → 202 job (queue cap 8 waiting, then 429 Retry-After: 30)
+POST /v1/images/edits        → 202 job
+GET  /v1/jobs/{id}           → poll until succeeded (PNG in result.data[0].b64_json)
+DELETE /v1/jobs/{id}         → cancel if still queued
+
+  JOB=\$(curl -s -D - http://${ts}:${PORT}/v1/images/generations \\
     -H 'Content-Type: application/json' \\
     -d '{"model":"flux-3-klein","prompt":"a red fox in snow","size":"1024x1024"}' \\
-    | jq -r '.data[0].b64_json' | base64 -d > fox.png
+    | awk 'BEGIN{IGNORECASE=1} /^location:/{print \$2}' | tr -d '\\r')
+  curl -s http://${ts}:${PORT}\${JOB} | jq -r '.result.data[0].b64_json' | base64 -d > fox.png
 
-POST /v1/images/edits
-  curl http://${ts}:${PORT}/v1/images/edits \\
+  JOB=\$(curl -s -D - http://${ts}:${PORT}/v1/images/edits \\
     -F 'prompt=make it night' \\
     -F 'image=@fox.png' \\
-    | jq -r '.data[0].b64_json' | base64 -d > night.png
+    | awk 'BEGIN{IGNORECASE=1} /^location:/{print \$2}' | tr -d '\\r')
+  curl -s http://${ts}:${PORT}\${JOB} | jq -r '.result.data[0].b64_json' | base64 -d > night.png
 
 OpenAI SDKs: base_url=http://${ts}:${PORT}/v1 with any dummy API key (ignored).
+Image POSTs return 202; poll GET /v1/jobs/{id}.
 EOF
 }
 

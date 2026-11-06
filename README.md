@@ -68,25 +68,30 @@ flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 
 ## API
 
+POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; the PNG is `result.data[0].b64_json`. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`.
+
 ```bash
 TS=$(tailscale ip -4 | head -1)
 
 curl http://$TS:3333/health
 
-curl http://$TS:3333/v1/images/generations \
+JOB=$(curl -s -D - http://$TS:3333/v1/images/generations \
   -H 'Content-Type: application/json' \
   -d '{"model":"flux-3-klein","prompt":"a red fox in snow","size":"1024x1024"}' \
-  | jq -r '.data[0].b64_json' | base64 -d > fox.png
+  | awk 'BEGIN{IGNORECASE=1} /^location:/{print $2}' | tr -d '\r')
+curl -s http://$TS:3333$JOB | jq -r '.result.data[0].b64_json' | base64 -d > fox.png
 
-curl http://$TS:3333/v1/images/generations \
+JOB=$(curl -s -D - http://$TS:3333/v1/images/generations \
   -H 'Content-Type: application/json' \
   -d '{"model":"flux-3-klein","prompt":"a red bicycle","lora":["my_style"]}' \
-  | jq -r '.data[0].b64_json' | base64 -d > styled.png
+  | awk 'BEGIN{IGNORECASE=1} /^location:/{print $2}' | tr -d '\r')
+curl -s http://$TS:3333$JOB | jq -r '.result.data[0].b64_json' | base64 -d > styled.png
 
-curl http://$TS:3333/v1/images/edits \
+JOB=$(curl -s -D - http://$TS:3333/v1/images/edits \
   -F 'prompt=make it night' \
   -F 'image=@fox.png' \
-  | jq -r '.data[0].b64_json' | base64 -d > night.png
+  | awk 'BEGIN{IGNORECASE=1} /^location:/{print $2}' | tr -d '\r')
+curl -s http://$TS:3333$JOB | jq -r '.result.data[0].b64_json' | base64 -d > night.png
 ```
 
 OpenAI SDKs work if `base_url` is `http://<tailscale-ip>:3333/v1` and any API key string is sent (it is ignored).
