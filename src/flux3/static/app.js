@@ -13,9 +13,17 @@ const sizeCustom = document.getElementById("size-custom");
 const sizeOmit = document.getElementById("size-omit");
 const tabGenerate = document.getElementById("tab-generate");
 const tabEdit = document.getElementById("tab-edit");
+const drop = document.getElementById("drop");
+const fileInput = document.getElementById("images");
+const thumbs = document.getElementById("thumbs");
+const queueEl = document.getElementById("queue");
+const galleryEl = document.getElementById("gallery");
 
-let mode = "generate";
+const JOB_WAIT_MS = 1800000;
+let mode = "edit";
 let resultUrl = null;
+let currentJobId = null;
+let refFiles = [];
 
 function setTab(next) {
   mode = next;
@@ -28,6 +36,7 @@ function setTab(next) {
   }
 }
 
+setTab("edit");
 tabGenerate.addEventListener("click", () => setTab("generate"));
 tabEdit.addEventListener("click", () => setTab("edit"));
 sizePreset.addEventListener("change", () => {
@@ -46,16 +55,18 @@ function sizeValue() {
 async function pollHealth() {
   try {
     const res = await fetch("/health");
+    const json = await res.json().catch(() => null);
     if (res.status === 200) {
-      healthEl.textContent = "ok";
-      healthEl.className = "pill ok";
+      const model = json && json.model ? " · " + json.model : "";
+      healthEl.textContent = "ok" + model;
+      healthEl.className = "health ok";
     } else {
       healthEl.textContent = "loading";
-      healthEl.className = "pill loading";
+      healthEl.className = "health loading";
     }
   } catch {
     healthEl.textContent = "down";
-    healthEl.className = "pill down";
+    healthEl.className = "health down";
   }
 }
 
@@ -72,6 +83,53 @@ function hideError() {
   errorEl.textContent = "";
 }
 
+function renderThumbs() {
+  thumbs.innerHTML = "";
+  refFiles.forEach((file, index) => {
+    const li = document.createElement("li");
+    const img = document.createElement("img");
+    img.alt = "ref " + (index + 1);
+    img.src = URL.createObjectURL(file);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "×";
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      refFiles.splice(index, 1);
+      renderThumbs();
+    });
+    li.appendChild(img);
+    li.appendChild(btn);
+    thumbs.appendChild(li);
+  });
+}
+
+function addFiles(list) {
+  const incoming = Array.from(list || []);
+  for (const file of incoming) {
+    if (!file.type || !file.type.startsWith("image/")) continue;
+    if (refFiles.length >= 10) break;
+    refFiles.push(file);
+  }
+  renderThumbs();
+}
+
+drop.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => {
+  addFiles(fileInput.files);
+  fileInput.value = "";
+});
+drop.addEventListener("dragover", (event) => {
+  event.preventDefault();
+  drop.classList.add("drag");
+});
+drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+drop.addEventListener("drop", (event) => {
+  event.preventDefault();
+  drop.classList.remove("drag");
+  addFiles(event.dataTransfer.files);
+});
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -85,7 +143,12 @@ function jobLine(job) {
   return job.status || "waiting";
 }
 
+function shortId(id) {
+  return (id || "").slice(0, 10);
+}
+
 async function waitJob(id, onStatus) {
+  const deadline = Date.now() + JOB_WAIT_MS;
   for (;;) {
     const res = await fetch("/v1/jobs/" + id);
     const job = await res.json().catch(() => null);
@@ -106,6 +169,9 @@ async function waitJob(id, onStatus) {
     if (job.status === "cancelled") {
       throw new Error("job was cancelled");
     }
+    if (Date.now() >= deadline) {
+      throw new Error("timed out waiting for job");
+    }
     await sleep(1000);
   }
 }
@@ -124,6 +190,82 @@ function showImage(json) {
     });
 }
 
+async function cancelJob(id) {
+  const res = await fetch("/v1/jobs/" + id, { method: "DELETE" });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    showError((json && json.error && json.error.message) || res.statusText);
+  }
+}
+
+async function openJob(id) {
+  const res = await fetch("/v1/jobs/" + id);
+  const job = await res.json().catch(() => null);
+  if (!res.ok) {
+    showError((job && job.error && job.error.message) || "job not found");
+    return;
+  }
+  if (job.status !== "succeeded" || !job.result) {
+    showError(job.status === "failed" && job.error ? job.error.message : job.status);
+    return;
+  }
+  currentJobId = id;
+  hideError();
+  await showImage(job.result);
+  renderLists(window._jobsCache || []);
+}
+
+function renderLists(jobs) {
+  window._jobsCache = jobs;
+  const active = jobs.filter((j) => j.status === "running" || j.status === "queued");
+  active.sort((a, b) => {
+    if (a.status === "running" && b.status !== "running") return -1;
+    if (b.status === "running" && a.status !== "running") return 1;
+    return (a.queue_position || 0) - (b.queue_position || 0);
+  });
+  queueEl.innerHTML = "";
+  for (const job of active) {
+    const li = document.createElement("li");
+    const line = shortId(job.id) + " " + job.kind + " · " + jobLine(job);
+    li.appendChild(document.createTextNode(line + " "));
+    if (job.status === "queued") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "Cancel";
+      btn.addEventListener("click", () => cancelJob(job.id));
+      li.appendChild(btn);
+    }
+    queueEl.appendChild(li);
+  }
+  const done = jobs.filter((j) => j.status === "succeeded" || j.status === "failed" || j.status === "cancelled");
+  galleryEl.innerHTML = "";
+  for (const job of done) {
+    const li = document.createElement("li");
+    const snippet = (job.prompt || "").slice(0, 48);
+    li.textContent = snippet + (job.status === "succeeded" ? "" : " · " + job.status);
+    if (job.id === currentJobId) li.classList.add("current");
+    if (job.status === "succeeded") {
+      li.classList.add("ok");
+      li.addEventListener("click", () => openJob(job.id));
+    }
+    galleryEl.appendChild(li);
+  }
+}
+
+async function pollJobs() {
+  try {
+    const res = await fetch("/v1/jobs");
+    if (!res.ok) return;
+    const body = await res.json();
+    renderLists(body.data || []);
+  } catch {
+    /* keep last list */
+  }
+}
+
+pollJobs();
+setInterval(pollJobs, 1000);
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const prompt = document.getElementById("prompt").value.trim();
@@ -131,13 +273,12 @@ form.addEventListener("submit", async (event) => {
     showError("prompt is required");
     return;
   }
-  const files = document.getElementById("images").files;
   if (mode === "edit") {
-    if (!files.length) {
+    if (!refFiles.length) {
       showError("at least one image is required");
       return;
     }
-    if (files.length > 10) {
+    if (refFiles.length > 10) {
       showError("at most 10 images");
       return;
     }
@@ -166,7 +307,7 @@ form.addEventListener("submit", async (event) => {
     } else {
       const data = new FormData();
       data.append("prompt", prompt);
-      for (const file of files) data.append("image", file);
+      for (const file of refFiles) data.append("image", file);
       if (size) data.append("size", size);
       if (steps) data.append("steps", String(steps));
       if (seedRaw !== "") data.append("seed", seedRaw);
@@ -179,6 +320,7 @@ form.addEventListener("submit", async (event) => {
     }
     const json = await res.json().catch(() => null);
     if (res.status === 202) {
+      currentJobId = json.id;
       const result = await waitJob(json.id, (line) => {
         statusEl.textContent = line;
       });

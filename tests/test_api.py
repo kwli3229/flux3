@@ -348,8 +348,11 @@ def test_expired_job_get_404():
 def test_ui_js_polls_jobs():
     js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
     assert "/v1/jobs/" in js
+    assert "/v1/jobs" in js
     assert "queued" in js
     assert "running" in js
+    assert "dragover" in js or "drop" in js
+    assert "DELETE" in js or "method: \"DELETE\"" in js or "method:'DELETE'" in js
 
 
 def test_list_jobs_metadata_newest_first():
