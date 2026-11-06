@@ -374,4 +374,13 @@ def test_list_jobs_newest_first_no_result_bytes():
     assert "b64_json" not in str(items)
     assert items[1]["queue_position"] == 0
     assert items[0]["queue_position"] == 1
+    job = store.get("job_2")
+    job.result = {"data": [{"b64_json": "QUFB"}]}
+    item = store.to_list_item(job)
+    assert item["result"] is None
+    assert item["prompt"] == "new"
+    assert "b64_json" not in str(item)
+    detail = store.to_dict(job)
+    assert "prompt" not in detail
+    assert detail["result"]["data"][0]["b64_json"] == "QUFB"
 
