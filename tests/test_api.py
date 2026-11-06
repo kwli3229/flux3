@@ -1,4 +1,5 @@
 import base64
+import time
 from io import BytesIO
 
 from fastapi.testclient import TestClient
@@ -6,7 +7,7 @@ from PIL import Image
 
 from flux3.api import create_app
 from flux3.constants import MODEL_ID
-from tests.fake_engine import BoomEngine, FakeEngine, LoadingEngine
+from tests.fake_engine import BlockingEngine, BoomEngine, FakeEngine, LoadingEngine
 
 
 def test_health_ok_when_ready():
@@ -54,7 +55,6 @@ def test_static_css_served():
     assert response.status_code == 200
 
 
-
 def test_generate_returns_b64_png_and_revised_prompt():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
@@ -62,8 +62,15 @@ def test_generate_returns_b64_png_and_revised_prompt():
         "/v1/images/generations",
         json={"prompt": "a red fox", "seed": 3},
     )
-    assert response.status_code == 200
-    body = response.json()
+    assert response.status_code == 202
+    assert response.headers["location"] == f"/v1/jobs/{response.json()['id']}"
+    job = response.json()
+    assert job["object"] == "job"
+    assert job["kind"] == "generate"
+    assert job["id"].startswith("job_")
+    done = _wait_job(client, job["id"])
+    assert done["status"] == "succeeded"
+    body = done["result"]
     png = base64.b64decode(body["data"][0]["b64_json"])
     assert Image.open(BytesIO(png)).size == (1, 1)
     assert body["data"][0]["revised_prompt"] == "upsampled: a red fox"
@@ -94,19 +101,33 @@ def test_generate_503_while_loading():
     assert response.json()["error"]["type"] == "server_error"
 
 
-def test_generate_500_on_pipeline_crash():
+def test_generate_job_fails_on_pipeline_crash():
     client = TestClient(create_app(BoomEngine()))
-    response = client.post(
-        "/v1/images/generations",
-        json={"prompt": "x"},
-    )
-    assert response.status_code == 500
+    response = client.post("/v1/images/generations", json={"prompt": "x"})
+    assert response.status_code == 202
+    done = _wait_job(client, response.json()["id"])
+    assert done["status"] == "failed"
+    assert done["error"]["message"] == "pipeline crashed"
+    assert done["error"]["type"] == "server_error"
 
 
 def _png_bytes(size=(64, 64)) -> bytes:
     buf = BytesIO()
     Image.new("RGB", size, (0, 255, 0)).save(buf, format="PNG")
     return buf.getvalue()
+
+
+def _wait_job(client: TestClient, job_id: str, timeout: float = 2.0) -> dict:
+    deadline = time.monotonic() + timeout
+    body: dict = {}
+    while time.monotonic() < deadline:
+        response = client.get(f"/v1/jobs/{job_id}")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        if body["status"] in {"succeeded", "failed", "cancelled"}:
+            return body
+        time.sleep(0.01)
+    raise AssertionError(f"job {job_id} did not finish: {body}")
 
 
 def test_edit_accepts_multipart_image():
@@ -117,10 +138,11 @@ def test_edit_accepts_multipart_image():
         data={"prompt": "make it night"},
         files=[("image", ("a.png", _png_bytes(), "image/png"))],
     )
-    assert response.status_code == 200
+    assert response.status_code == 202
+    done = _wait_job(client, response.json()["id"])
     assert engine.edit_calls[0]["n_images"] == 1
     assert engine.edit_calls[0]["width"] is None
-    assert response.json()["data"][0]["revised_prompt"] == "upsampled: make it night"
+    assert done["result"]["data"][0]["revised_prompt"] == "upsampled: make it night"
 
 
 def test_edit_accepts_image_bracket_name_and_two_files():
@@ -134,7 +156,8 @@ def test_edit_accepts_image_bracket_name_and_two_files():
             ("image[]", ("b.png", _png_bytes((80, 80)), "image/png")),
         ],
     )
-    assert response.status_code == 200
+    assert response.status_code == 202
+    _wait_job(client, response.json()["id"])
     assert engine.edit_calls[0]["n_images"] == 2
 
 
@@ -190,7 +213,8 @@ def test_generate_passes_lora_to_engine():
         "/v1/images/generations",
         json={"prompt": "a fox", "lora": ["film:0.6"]},
     )
-    assert response.status_code == 200
+    assert response.status_code == 202
+    _wait_job(client, response.json()["id"])
     assert engine.generate_calls[0]["loras"][0].name == "film"
 
 
@@ -202,5 +226,102 @@ def test_edit_form_passes_lora():
         data={"prompt": "x", "lora": "film:0.6"},
         files=[("image", ("a.png", _png_bytes(), "image/png"))],
     )
-    assert response.status_code == 200
+    assert response.status_code == 202
+    _wait_job(client, response.json()["id"])
     assert engine.edit_calls[0]["loras"][0].name == "film"
+
+
+def test_get_unknown_job_404():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.get("/v1/jobs/job_missing")
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == "job not found"
+
+
+def test_get_queued_queue_position():
+    engine = BlockingEngine()
+    client = TestClient(create_app(engine))
+    try:
+        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        assert first.status_code == 202
+        assert engine.entered.wait(2)
+        second = client.post("/v1/images/generations", json={"prompt": "wait"})
+        assert second.status_code == 202
+        body = client.get(f"/v1/jobs/{second.json()['id']}").json()
+        assert body["status"] == "queued"
+        assert body["queue_position"] == 0
+        engine.release.set()
+        _wait_job(client, first.json()["id"])
+        _wait_job(client, second.json()["id"])
+    finally:
+        engine.release.set()
+
+
+def test_queue_full_returns_429():
+    engine = BlockingEngine()
+    client = TestClient(create_app(engine))
+    try:
+        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        assert engine.entered.wait(2)
+        for i in range(8):
+            r = client.post("/v1/images/generations", json={"prompt": f"q{i}"})
+            assert r.status_code == 202, r.text
+        r = client.post("/v1/images/generations", json={"prompt": "overflow"})
+        assert r.status_code == 429
+        assert r.headers["retry-after"] == "30"
+        assert r.json()["error"]["type"] == "rate_limit_error"
+        assert r.json()["error"]["message"] == "queue is full"
+        engine.release.set()
+    finally:
+        engine.release.set()
+
+
+def test_delete_queued_cancels():
+    engine = BlockingEngine()
+    client = TestClient(create_app(engine))
+    try:
+        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        assert engine.entered.wait(2)
+        second = client.post("/v1/images/generations", json={"prompt": "nope"})
+        job_id = second.json()["id"]
+        deleted = client.delete(f"/v1/jobs/{job_id}")
+        assert deleted.status_code == 200
+        assert deleted.json()["status"] == "cancelled"
+        engine.release.set()
+        _wait_job(client, first.json()["id"])
+        assert client.get(f"/v1/jobs/{job_id}").json()["status"] == "cancelled"
+        assert len(engine.generate_calls) == 1
+    finally:
+        engine.release.set()
+
+
+def test_delete_running_conflict():
+    engine = BlockingEngine()
+    client = TestClient(create_app(engine))
+    try:
+        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        job_id = first.json()["id"]
+        assert engine.entered.wait(2)
+        response = client.delete(f"/v1/jobs/{job_id}")
+        assert response.status_code == 409
+        assert response.json()["error"]["message"] == "job is not queued"
+        engine.release.set()
+        done = _wait_job(client, job_id)
+        assert done["status"] == "succeeded"
+    finally:
+        engine.release.set()
+
+
+def test_expired_job_get_404():
+    now = [1000.0]
+    from flux3.jobs import JobStore
+
+    store = JobStore(ttl_s=10, time_fn=lambda: now[0], id_factory=lambda: "job_ttl")
+    client = TestClient(create_app(FakeEngine(), jobs=store))
+    response = client.post("/v1/images/generations", json={"prompt": "x"})
+    # worker may complete; force terminal + expire
+    job_id = response.json()["id"]
+    _wait_job(client, job_id)
+    now[0] = 1011.0
+    gone = client.get(f"/v1/jobs/{job_id}")
+    assert gone.status_code == 404

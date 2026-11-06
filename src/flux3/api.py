@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import asyncio
-import base64
-import time
+from contextlib import asynccontextmanager
 from io import BytesIO
 from pathlib import Path
 
@@ -13,22 +11,9 @@ from PIL import Image
 
 from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
 from flux3.engine import Engine
-from flux3.errors import Flux3Error, InvalidRequestError, ServerError, error_body
+from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, ServerError, error_body
+from flux3.jobs import JobStore
 from flux3.schemas import parse_image_request
-
-
-def _image_payload(result) -> dict:
-    return {
-        "created": int(time.time()),
-        "data": [
-            {
-                "b64_json": base64.b64encode(result.png).decode("ascii"),
-                "revised_prompt": result.revised_prompt,
-            }
-        ],
-        "size": f"{result.width}x{result.height}",
-        "output_format": "png",
-    }
 
 
 def _require_ready(engine: Engine) -> None:
@@ -36,9 +21,29 @@ def _require_ready(engine: Engine) -> None:
         raise ServerError("model is still loading", status_code=503)
 
 
-def create_app(engine: Engine) -> FastAPI:
-    app = FastAPI(title="flux3")
+def _job_response(store: JobStore, job, *, status_code: int = 200) -> JSONResponse:
+    headers = {}
+    if status_code == 202:
+        headers["Location"] = f"/v1/jobs/{job.id}"
+    return JSONResponse(
+        status_code=status_code,
+        content=store.to_dict(job),
+        headers=headers,
+    )
+
+
+def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
+    store = jobs or JobStore()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        store.stop()
+
+    app = FastAPI(title="flux3", lifespan=lifespan)
     app.state.engine = engine
+    app.state.jobs = store
+    store.start_worker(engine)
     static_dir = Path(__file__).resolve().parent / "static"
 
     @app.get("/")
@@ -49,7 +54,12 @@ def create_app(engine: Engine) -> FastAPI:
 
     @app.exception_handler(Flux3Error)
     async def flux3_error(_, exc: Flux3Error) -> JSONResponse:
-        return JSONResponse(status_code=exc.status_code, content=error_body(exc))
+        headers = {"Retry-After": "30"} if isinstance(exc, RateLimitError) else None
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error_body(exc),
+            headers=headers,
+        )
 
     @app.get("/health")
     async def health() -> JSONResponse:
@@ -71,24 +81,22 @@ def create_app(engine: Engine) -> FastAPI:
         }
 
     @app.post("/v1/images/generations")
-    async def generations(payload: dict) -> dict:
+    async def generations(payload: dict) -> JSONResponse:
         _require_ready(engine)
         req = parse_image_request(payload, default_size="1024x1024")
-        assert req.width is not None
-        assert req.height is not None
-        result = await asyncio.to_thread(
-            engine.generate,
-            req.prompt,
+        job = store.enqueue(
+            kind="generate",
+            prompt=req.prompt,
             width=req.width,
             height=req.height,
             seed=req.seed,
             steps=req.steps,
             loras=req.loras,
         )
-        return _image_payload(result)
+        return _job_response(store, job, status_code=202)
 
     @app.post("/v1/images/edits")
-    async def edits(request: Request) -> dict:
+    async def edits(request: Request) -> JSONResponse:
         _require_ready(engine)
         form = await request.form()
         if form.get("mask") is not None:
@@ -131,16 +139,28 @@ def create_app(engine: Engine) -> FastAPI:
         else:
             payload["lora"] = lora_vals
         req = parse_image_request(payload, default_size=None)
-        result = await asyncio.to_thread(
-            engine.edit,
-            req.prompt,
-            images,
+        job = store.enqueue(
+            kind="edit",
+            prompt=req.prompt,
             width=req.width,
             height=req.height,
             seed=req.seed,
             steps=req.steps,
             loras=req.loras,
+            images=images,
         )
-        return _image_payload(result)
+        return _job_response(store, job, status_code=202)
+
+    @app.get("/v1/jobs/{job_id}")
+    async def get_job(job_id: str) -> JSONResponse:
+        job = store.get(job_id)
+        if job is None:
+            raise ServerError("job not found", status_code=404)
+        return _job_response(store, job)
+
+    @app.delete("/v1/jobs/{job_id}")
+    async def delete_job(job_id: str) -> JSONResponse:
+        job = store.cancel(job_id)
+        return _job_response(store, job)
 
     return app
