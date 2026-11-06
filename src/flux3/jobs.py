@@ -144,6 +144,19 @@ class JobStore:
                 "error": job.error,
             }
 
+    def list_jobs(self) -> list[Job]:
+        with self._cv:
+            self._expire_locked()
+            jobs = list(self._jobs.values())
+        jobs.sort(key=lambda job: job.created, reverse=True)
+        return jobs
+
+    def to_list_item(self, job: Job) -> dict:
+        body = self.to_dict(job)
+        body["result"] = None
+        body["prompt"] = job.prompt
+        return body
+
     def _expire_locked(self) -> None:
         now = self._time()
         dead = [

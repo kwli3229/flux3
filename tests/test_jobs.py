@@ -335,3 +335,43 @@ def test_running_does_not_count_toward_cap():
     finally:
         store.stop()
 
+
+def test_list_jobs_newest_first_no_result_bytes():
+    now = [1000.0]
+    seq = {"n": 0}
+
+    def ids() -> str:
+        seq["n"] += 1
+        return f"job_{seq['n']}"
+
+    store = JobStore(id_factory=ids, time_fn=lambda: now[0])
+    store.enqueue(
+        kind="generate",
+        prompt="old",
+        width=64,
+        height=64,
+        seed=None,
+        steps=16,
+        loras=(),
+    )
+    now[0] = 1001.0
+    store.enqueue(
+        kind="edit",
+        prompt="new",
+        width=None,
+        height=None,
+        seed=None,
+        steps=16,
+        loras=(),
+        images=[Image.new("RGB", (4, 4), (1, 2, 3))],
+    )
+    items = [store.to_list_item(j) for j in store.list_jobs()]
+    assert [i["prompt"] for i in items] == ["new", "old"]
+    assert items[0]["id"] == "job_2"
+    assert items[0]["kind"] == "edit"
+    assert items[0]["result"] is None
+    assert items[0]["error"] is None
+    assert "b64_json" not in str(items)
+    assert items[1]["queue_position"] == 0
+    assert items[0]["queue_position"] == 1
+
