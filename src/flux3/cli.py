@@ -15,6 +15,8 @@ from flux3.constants import (
     DEFAULT_SIZE,
     HEALTH_POLL_SEC,
     HEALTH_WAIT_SEC,
+    JOB_POLL_INTERVAL_S,
+    JOB_WAIT_SECONDS,
     MAX_EDIT_IMAGES,
 )
 from flux3.engine import Engine, EngineResult
@@ -94,6 +96,34 @@ def wait_for_server(
     raise ServerError("timed out waiting for the model to load", status_code=503)
 
 
+def _job_status_line(job: dict) -> str:
+    jid = job["id"]
+    status = job["status"]
+    if status == "queued":
+        n = job.get("queue_position") if job.get("queue_position") is not None else 0
+        return f"{jid} queued ({n} ahead)"
+    return f"{jid} {status}"
+
+
+def _error_from_job_error(error: dict) -> Flux3Error:
+    message = error.get("message") or "job failed"
+    if error.get("type") == "invalid_request_error":
+        return InvalidRequestError(message, param=error.get("param"))
+    return ServerError(message, status_code=500)
+
+
+def _engine_result_from_image_payload(payload: dict) -> EngineResult:
+    png = base64.b64decode(payload["data"][0]["b64_json"])
+    size = payload.get("size", "0x0")
+    width, height = (int(part) for part in size.split("x"))
+    return EngineResult(
+        png=png,
+        revised_prompt=payload["data"][0].get("revised_prompt", ""),
+        width=width,
+        height=height,
+    )
+
+
 def _result_from_http(response: httpx.Response) -> EngineResult:
     if response.status_code >= 400:
         body = response.json()
@@ -104,15 +134,44 @@ def _result_from_http(response: httpx.Response) -> EngineResult:
             raise InvalidRequestError(message, param=param)
         raise ServerError(message, status_code=response.status_code)
     payload = response.json()
-    png = base64.b64decode(payload["data"][0]["b64_json"])
-    size = payload.get("size", "0x0")
-    width, height = (int(part) for part in size.split("x"))
-    return EngineResult(
-        png=png,
-        revised_prompt=payload["data"][0].get("revised_prompt", ""),
-        width=width,
-        height=height,
-    )
+    return _engine_result_from_image_payload(payload)
+
+
+def _wait_for_job(
+    client: httpx.Client,
+    base: str,
+    response: httpx.Response,
+    *,
+    wait_s: float = JOB_WAIT_SECONDS,
+    poll_s: float = JOB_POLL_INTERVAL_S,
+) -> EngineResult:
+    if response.status_code != 202:
+        return _result_from_http(response)
+    job = response.json()
+    last = None
+    deadline = time.monotonic() + wait_s
+    while time.monotonic() <= deadline:
+        line = _job_status_line(job)
+        if line != last:
+            typer.echo(line, err=True)
+            last = line
+        status = job.get("status")
+        if status == "succeeded":
+            if not job.get("result"):
+                raise ServerError("job succeeded without result", status_code=500)
+            return _engine_result_from_image_payload(job["result"])
+        if status == "failed":
+            raise _error_from_job_error(job.get("error") or {})
+        if status == "cancelled":
+            raise ServerError("job was cancelled", status_code=500)
+        time.sleep(poll_s)
+        poll = client.get(f"{base}/v1/jobs/{job['id']}", timeout=30.0)
+        if poll.status_code == 404:
+            raise ServerError("job not found", status_code=404)
+        if poll.status_code >= 400:
+            return _result_from_http(poll)
+        job = poll.json()
+    raise ServerError("timed out waiting for job", status_code=504)
 
 
 def build_app(
@@ -160,8 +219,10 @@ def build_app(
             req = parse_image_request(body, default_size=DEFAULT_SIZE)
             client, base, engine = resolve()
             if client is not None and base is not None:
-                result = _result_from_http(
-                    client.post(f"{base}/v1/images/generations", json=body, timeout=600.0)
+                result = _wait_for_job(
+                    client,
+                    base,
+                    client.post(f"{base}/v1/images/generations", json=body, timeout=30.0),
                 )
             else:
                 assert engine is not None
@@ -211,13 +272,15 @@ def build_app(
             client, base, engine = resolve()
             if client is not None and base is not None:
                 files = [("image", (path.name, path.read_bytes(), "application/octet-stream")) for path in image]
-                result = _result_from_http(
+                result = _wait_for_job(
+                    client,
+                    base,
                     client.post(
                         f"{base}/v1/images/edits",
                         data={k: (v if k == "lora" else str(v)) for k, v in body.items()},
                         files=files,
-                        timeout=600.0,
-                    )
+                        timeout=30.0,
+                    ),
                 )
             else:
                 assert engine is not None

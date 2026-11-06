@@ -1,5 +1,7 @@
 from pathlib import Path
+from urllib.parse import urlparse
 
+from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from flux3.api import create_app
@@ -81,9 +83,6 @@ def test_uses_http_when_health_ok(tmp_path, monkeypatch):
     server_engine = FakeEngine()
     local_engine = FakeEngine()
     api = create_app(server_engine)
-    from fastapi.testclient import TestClient
-    from urllib.parse import urlparse
-
     http = TestClient(api)
 
     class ClientAdapter:
@@ -113,9 +112,6 @@ def test_generate_http_sends_lora_list(tmp_path, monkeypatch):
     server_engine = FakeEngine()
     local_engine = FakeEngine()
     api = create_app(server_engine)
-    from fastapi.testclient import TestClient
-    from urllib.parse import urlparse
-
     http = TestClient(api)
     posted = {}
 
@@ -240,3 +236,68 @@ def test_tailscale_lookup_failure_does_not_call_engine_factory(tmp_path, monkeyp
     assert result.exit_code == 1, result.output
     assert not called
     assert "Tailscale" in f"{result.stderr}{result.output}"
+
+
+def test_http_generate_prints_job_id_and_writes_png(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    server_engine = FakeEngine()
+    local_engine = FakeEngine()
+    http = TestClient(create_app(server_engine))
+
+    class ClientAdapter:
+        def get(self, url, **kwargs):
+            kwargs.pop("timeout", None)
+            return http.get(urlparse(url).path, **kwargs)
+
+        def post(self, url, **kwargs):
+            kwargs.pop("timeout", None)
+            return http.post(urlparse(url).path, **kwargs)
+
+    result = runner.invoke(
+        build_app(
+            engine_factory=lambda: local_engine,
+            http_client_factory=lambda: ClientAdapter(),
+            base_url_factory=lambda: "http://test",
+        ),
+        ["generate", "via server"],
+    )
+    assert result.exit_code == 0, result.output
+    assert Path("out.png").is_file()
+    assert "job_" in result.stderr
+    assert "queued" in result.stderr or "running" in result.stderr or "succeeded" in result.stderr
+    assert server_engine.generate_calls
+    assert not local_engine.generate_calls
+
+
+def test_http_429_exits_without_polling(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    class Limited:
+        def get(self, url, **kwargs):
+            if urlparse(url).path == "/health":
+                return _Resp(200, {"status": "ok", "model": "flux-3-klein"})
+            raise AssertionError("must not poll after 429")
+
+        def post(self, url, **kwargs):
+            return _Resp(
+                429,
+                {
+                    "error": {
+                        "message": "queue is full",
+                        "type": "rate_limit_error",
+                        "param": None,
+                        "code": None,
+                    }
+                },
+            )
+
+    result = runner.invoke(
+        build_app(
+            engine_factory=lambda: FakeEngine(),
+            http_client_factory=lambda: Limited(),
+            base_url_factory=lambda: "http://test",
+        ),
+        ["generate", "nope"],
+    )
+    assert result.exit_code == 1
+    assert "queue is full" in f"{result.stderr}{result.output}"
