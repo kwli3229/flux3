@@ -1,6 +1,7 @@
 import base64
 import time
 from io import BytesIO
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -325,3 +326,10 @@ def test_expired_job_get_404():
     now[0] = 1011.0
     gone = client.get(f"/v1/jobs/{job_id}")
     assert gone.status_code == 404
+
+
+def test_ui_js_polls_jobs():
+    js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
+    assert "/v1/jobs/" in js
+    assert "queued" in js
+    assert "running" in js

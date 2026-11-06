@@ -72,6 +72,58 @@ function hideError() {
   errorEl.textContent = "";
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function jobLine(job) {
+  if (job.status === "queued") {
+    const n = job.queue_position == null ? 0 : job.queue_position;
+    return "queued (" + n + " ahead)";
+  }
+  if (job.status === "running") return "running";
+  return job.status || "waiting";
+}
+
+async function waitJob(id, onStatus) {
+  for (;;) {
+    const res = await fetch("/v1/jobs/" + id);
+    const job = await res.json().catch(() => null);
+    if (res.status === 404) {
+      throw new Error((job && job.error && job.error.message) || "job not found");
+    }
+    if (!job) throw new Error(res.statusText);
+    onStatus(jobLine(job));
+    if (job.status === "succeeded") {
+      if (!job.result || !job.result.data || !job.result.data[0]) {
+        throw new Error("job succeeded without image");
+      }
+      return job.result;
+    }
+    if (job.status === "failed") {
+      throw new Error((job.error && job.error.message) || "job failed");
+    }
+    if (job.status === "cancelled") {
+      throw new Error("job was cancelled");
+    }
+    await sleep(1000);
+  }
+}
+
+function showImage(json) {
+  const b64 = json.data[0].b64_json;
+  return fetch("data:image/png;base64," + b64)
+    .then((r) => r.blob())
+    .then((blob) => {
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+      resultUrl = URL.createObjectURL(blob);
+      resultImg.src = resultUrl;
+      download.href = resultUrl;
+      revised.textContent = json.data[0].revised_prompt || "";
+      resultEl.hidden = false;
+    });
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const prompt = document.getElementById("prompt").value.trim();
@@ -126,21 +178,21 @@ form.addEventListener("submit", async (event) => {
       return;
     }
     const json = await res.json().catch(() => null);
+    if (res.status === 202) {
+      const result = await waitJob(json.id, (line) => {
+        statusEl.textContent = line;
+      });
+      await showImage(result);
+      return;
+    }
     if (!res.ok) {
       const msg = json && json.error && json.error.message ? json.error.message : res.statusText;
       showError(msg);
       return;
     }
-    const b64 = json.data[0].b64_json;
-    const blob = await (await fetch("data:image/png;base64," + b64)).blob();
-    if (resultUrl) URL.revokeObjectURL(resultUrl);
-    resultUrl = URL.createObjectURL(blob);
-    resultImg.src = resultUrl;
-    download.href = resultUrl;
-    revised.textContent = json.data[0].revised_prompt || "";
-    resultEl.hidden = false;
+    await showImage(json);
   } catch (err) {
-    showError(String(err));
+    showError(String(err && err.message ? err.message : err));
   } finally {
     submit.disabled = false;
     statusEl.hidden = true;
