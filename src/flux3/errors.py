@@ -37,6 +37,16 @@ class ServerError(Flux3Error):
         )
 
 
+class RateLimitError(Flux3Error):
+    def __init__(self, message: str = "queue is full") -> None:
+        super().__init__(
+            message,
+            type="rate_limit_error",
+            param=None,
+            status_code=429,
+        )
+
+
 def error_body(exc: Flux3Error) -> dict:
     return {
         "error": {
