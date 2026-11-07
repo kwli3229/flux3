@@ -14,6 +14,7 @@ JOB_POLL_INTERVAL_S = 1.0
 JOB_WAIT_SECONDS = 1800
 HEALTH_POLL_SEC = 2.0
 HEALTH_WAIT_SEC = 600.0
+JPEG_QUALITY = 85
 
 HF_PUP_ID = "AtomicChat/FLUX-3-Image-Klein-pup-Uncensored-GGUF"
 HF_TE_ID = "AtomicChat/FLUX-3-Image-Klein-TE-Uncensored-GGUF"

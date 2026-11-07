@@ -2,6 +2,7 @@ from flux3.constants import (
     HF_DIT_ID,
     HF_PUP_ID,
     HF_TE_ID,
+    JPEG_QUALITY,
     LLAMA_COMMIT,
     PUP_GGUF,
     SD_COMMIT,
@@ -17,3 +18,4 @@ def test_gguf_repos_and_pins():
     assert TE_GGUF == "Qwen3-VL-4B-Instruct-Uncensored-Q8_0.gguf"
     assert LLAMA_COMMIT == "d4c345d6c4c0396be18b5878fbf78359124a68bf"
     assert SD_COMMIT == "58bb3c1b1cd4749e94e39f537e9adfce295dcaee"
+    assert JPEG_QUALITY == 85
