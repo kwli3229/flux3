@@ -33,7 +33,7 @@ source .venv/bin/activate
 ./start.sh api
 ```
 
-Browser studio on the same port: `http://<tailscale-ip>:3333/` (Edit tab default; generate/edit; live queue and recent results). Restart serve after pulling so static files reload.
+Browser studio on the same port: `http://<tailscale-ip>:3333/` (Edit tab default; generate/edit; live queue and recent results; JPEG preview with a PNG link). Restart serve after pulling so static files reload.
 
 zsh completion:
 
@@ -68,7 +68,7 @@ flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 
 ## API
 
-POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; the PNG is `result.data[0].b64_json`. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`.
+POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; the PNG is `result.data[0].b64_json`. `GET /v1/jobs/{id}/jpeg` is a light JPEG sidecar; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`.
 
 ```bash
 TS=$(tailscale ip -4 | head -1)
@@ -88,6 +88,7 @@ while body=$(curl -s "http://$TS:3333$JOB"); do
   sleep 1
 done
 printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > fox.png
+curl -o fox.jpg "http://$TS:3333$JOB/jpeg"
 
 JOB=$(curl -s -D - http://$TS:3333/v1/images/generations \
   -H 'Content-Type: application/json' \

@@ -6,7 +6,8 @@ const errorEl = document.getElementById("error");
 const resultEl = document.getElementById("result");
 const resultImg = document.getElementById("result-img");
 const revised = document.getElementById("revised");
-const download = document.getElementById("download");
+const downloadJpeg = document.getElementById("download-jpeg");
+const downloadPng = document.getElementById("download-png");
 const editFiles = document.getElementById("edit-files");
 const sizePreset = document.getElementById("size-preset");
 const sizeCustom = document.getElementById("size-custom");
@@ -104,10 +105,17 @@ function renderThumbs() {
   });
 }
 
+function isImageFile(file) {
+  const type = file.type || "";
+  if (type.startsWith("image/")) return true;
+  if (type && type !== "application/octet-stream") return false;
+  return /\.png$|\.jpe?g$|\.webp$|\.gif$|\.bmp$|\.tiff?$|\.heic$|\.heif$|\.avif$/i.test(file.name || "");
+}
+
 function addFiles(list) {
   const incoming = Array.from(list || []);
   for (const file of incoming) {
-    if (!file.type || !file.type.startsWith("image/")) continue;
+    if (!isImageFile(file)) continue;
     if (refFiles.length >= 10) break;
     refFiles.push(file);
   }
@@ -119,14 +127,14 @@ fileInput.addEventListener("change", () => {
   addFiles(fileInput.files);
   fileInput.value = "";
 });
-drop.addEventListener("dragover", (event) => {
+document.addEventListener("dragover", (event) => {
   event.preventDefault();
-  drop.classList.add("drag");
+  if (mode === "edit") drop.classList.add("drag");
 });
-drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
-drop.addEventListener("drop", (event) => {
+document.addEventListener("drop", (event) => {
   event.preventDefault();
   drop.classList.remove("drag");
+  if (mode !== "edit") return;
   addFiles(event.dataTransfer.files);
 });
 
@@ -176,18 +184,17 @@ async function waitJob(id, onStatus) {
   }
 }
 
-function showImage(json) {
-  const b64 = json.data[0].b64_json;
-  return fetch("data:image/png;base64," + b64)
-    .then((r) => r.blob())
-    .then((blob) => {
-      if (resultUrl) URL.revokeObjectURL(resultUrl);
-      resultUrl = URL.createObjectURL(blob);
-      resultImg.src = resultUrl;
-      download.href = resultUrl;
-      revised.textContent = json.data[0].revised_prompt || "";
-      resultEl.hidden = false;
-    });
+function showImage(jobId, json) {
+  if (resultUrl) {
+    URL.revokeObjectURL(resultUrl);
+    resultUrl = null;
+  }
+  const jpegHref = "/v1/jobs/" + jobId + "/jpeg";
+  resultImg.src = jpegHref;
+  downloadJpeg.href = jpegHref;
+  downloadPng.href = "/v1/jobs/" + jobId + "/png";
+  revised.textContent = (json && json.data && json.data[0] && json.data[0].revised_prompt) || "";
+  resultEl.hidden = false;
 }
 
 async function cancelJob(id) {
@@ -211,7 +218,7 @@ async function openJob(id) {
   }
   currentJobId = id;
   hideError();
-  await showImage(job.result);
+  showImage(id, job.result);
   renderLists(window._jobsCache || []);
 }
 
@@ -324,7 +331,7 @@ form.addEventListener("submit", async (event) => {
       const result = await waitJob(json.id, (line) => {
         statusEl.textContent = line;
       });
-      await showImage(result);
+      showImage(json.id, result);
       return;
     }
     if (!res.ok) {
@@ -332,7 +339,7 @@ form.addEventListener("submit", async (event) => {
       showError(msg);
       return;
     }
-    await showImage(json);
+    showImage(currentJobId, json);
   } catch (err) {
     showError(String(err && err.message ? err.message : err));
   } finally {

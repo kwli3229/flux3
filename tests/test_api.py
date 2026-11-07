@@ -53,8 +53,15 @@ def test_root_serves_html_ui():
     assert 'id="queue"' in body
     assert 'id="gallery"' in body
     assert 'id="drop"' in body
+    assert 'id="download-jpeg"' in body
+    assert "flux3.jpg" in body
+    assert 'id="download-png"' in body
+    jpeg_idx = body.find('id="download-jpeg"')
+    png_idx = body.find('id="download-png"')
+    assert 0 <= jpeg_idx < png_idx
     edit_idx = body.find('id="tab-edit"')
     gen_idx = body.find('id="tab-generate"')
+    assert 0 <= edit_idx < gen_idx
     edit_snip = body[edit_idx : edit_idx + 80]
     gen_snip = body[gen_idx : gen_idx + 80]
     assert "active" in edit_snip
@@ -353,6 +360,13 @@ def test_ui_js_polls_jobs():
     assert "running" in js
     assert "dragover" in js or "drop" in js
     assert "DELETE" in js or "method: \"DELETE\"" in js or "method:'DELETE'" in js
+    assert "document.addEventListener" in js
+    assert "isImageFile" in js
+    assert ".png" in js
+    assert "if (!file.type || !file.type.startsWith" not in js
+    assert "/jpeg" in js
+    assert "download-jpeg" in js
+    assert "data:image/png;base64" not in js
 
 
 def test_list_jobs_metadata_newest_first():
@@ -403,3 +417,78 @@ def test_list_jobs_includes_queued():
         assert body["data"][0]["result"] is None
     finally:
         engine.release.set()
+
+
+def test_job_jpeg_and_png_file_routes():
+    client = TestClient(create_app(FakeEngine()))
+    posted = client.post("/v1/images/generations", json={"prompt": "fox"})
+    job_id = posted.json()["id"]
+    done = _wait_job(client, job_id)
+    png_b64 = base64.b64decode(done["result"]["data"][0]["b64_json"])
+    assert done["result"]["output_format"] == "png"
+
+    jpeg = client.get(f"/v1/jobs/{job_id}/jpeg")
+    assert jpeg.status_code == 200
+    assert jpeg.headers["content-type"].startswith("image/jpeg")
+    assert "flux3.jpg" in jpeg.headers["content-disposition"]
+    assert jpeg.content.startswith(b"\xff\xd8\xff")
+
+    png = client.get(f"/v1/jobs/{job_id}/png")
+    assert png.status_code == 200
+    assert png.headers["content-type"].startswith("image/png")
+    assert "flux3.png" in png.headers["content-disposition"]
+    assert png.content == png_b64
+
+    json_job = client.get(f"/v1/jobs/{job_id}")
+    assert json_job.json()["result"]["output_format"] == "png"
+    assert json_job.json()["result"]["data"][0]["b64_json"] == done["result"]["data"][0]["b64_json"]
+
+
+def test_job_jpeg_unknown_404():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.get("/v1/jobs/job_missing/jpeg")
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == "job not found"
+
+
+def test_job_png_unknown_404():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.get("/v1/jobs/job_missing/png")
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == "job not found"
+
+
+def test_job_jpeg_queued_409():
+    engine = BlockingEngine()
+    client = TestClient(create_app(engine))
+    try:
+        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        assert engine.entered.wait(2)
+        second = client.post("/v1/images/generations", json={"prompt": "wait"})
+        queued_id = second.json()["id"]
+        jpeg = client.get(f"/v1/jobs/{queued_id}/jpeg")
+        assert jpeg.status_code == 409
+        assert jpeg.json()["error"]["message"] == "job has no image"
+        png = client.get(f"/v1/jobs/{queued_id}/png")
+        assert png.status_code == 409
+        assert png.json()["error"]["message"] == "job has no image"
+        engine.release.set()
+        _wait_job(client, first.json()["id"])
+        _wait_job(client, queued_id)
+    finally:
+        engine.release.set()
+
+
+def test_job_jpeg_failed_409():
+    client = TestClient(create_app(BoomEngine()))
+    posted = client.post("/v1/images/generations", json={"prompt": "x"})
+    job_id = posted.json()["id"]
+    done = _wait_job(client, job_id)
+    assert done["status"] == "failed"
+    jpeg = client.get(f"/v1/jobs/{job_id}/jpeg")
+    assert jpeg.status_code == 409
+    assert jpeg.json()["error"]["message"] == "job has no image"
+    png = client.get(f"/v1/jobs/{job_id}/png")
+    assert png.status_code == 409
+    assert png.json()["error"]["message"] == "job has no image"
+

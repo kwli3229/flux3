@@ -77,6 +77,7 @@ def test_api_manual_contains_routes():
     assert "/v1/images/generations" in text
     assert "/v1/images/edits" in text
     assert "/v1/jobs/" in text
+    assert "/jpeg" in text
     assert "202" in text
     assert "429" in text
     assert "DELETE" in text

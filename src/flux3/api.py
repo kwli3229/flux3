@@ -1,24 +1,38 @@
 from __future__ import annotations
 
+import base64
 from contextlib import asynccontextmanager
 from io import BytesIO
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
 from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
 from flux3.engine import Engine
 from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, ServerError, error_body
-from flux3.jobs import JobStore
+from flux3.jpeg import png_to_jpeg
+from flux3.jobs import Job, JobStore
 from flux3.schemas import parse_image_request
 
 
 def _require_ready(engine: Engine) -> None:
     if not engine.is_ready():
         raise ServerError("model is still loading", status_code=503)
+
+
+def _png_from_job(job: Job) -> bytes:
+    if job.status != "succeeded":
+        raise ServerError("job has no image", status_code=409)
+    try:
+        b64 = job.result["data"][0]["b64_json"]
+        png = base64.b64decode(b64)
+        Image.open(BytesIO(png)).load()
+    except (TypeError, KeyError, IndexError, ValueError, OSError, Image.UnidentifiedImageError) as exc:
+        raise ServerError("job image is not a png", status_code=500) from exc
+    return png
 
 
 def _job_response(store: JobStore, job, *, status_code: int = 200) -> JSONResponse:
@@ -164,6 +178,34 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         if job is None:
             raise ServerError("job not found", status_code=404)
         return _job_response(store, job)
+
+    @app.get("/v1/jobs/{job_id}/jpeg")
+    async def get_job_jpeg(job_id: str) -> Response:
+        job = store.get(job_id)
+        if job is None:
+            raise ServerError("job not found", status_code=404)
+        png = _png_from_job(job)
+        try:
+            jpeg = png_to_jpeg(png)
+        except ValueError as exc:
+            raise ServerError("job image is not a png", status_code=500) from exc
+        return Response(
+            content=jpeg,
+            media_type="image/jpeg",
+            headers={"Content-Disposition": 'inline; filename="flux3.jpg"'},
+        )
+
+    @app.get("/v1/jobs/{job_id}/png")
+    async def get_job_png(job_id: str) -> Response:
+        job = store.get(job_id)
+        if job is None:
+            raise ServerError("job not found", status_code=404)
+        png = _png_from_job(job)
+        return Response(
+            content=png,
+            media_type="image/png",
+            headers={"Content-Disposition": 'attachment; filename="flux3.png"'},
+        )
 
     @app.delete("/v1/jobs/{job_id}")
     async def delete_job(job_id: str) -> JSONResponse:

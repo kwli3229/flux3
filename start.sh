@@ -41,6 +41,8 @@ GET /health
 POST /v1/images/generations  → 202 job (queue cap 8 waiting, then 429 Retry-After: 30)
 POST /v1/images/edits        → 202 job
 GET  /v1/jobs/{id}           → poll until succeeded (PNG in result.data[0].b64_json)
+GET  /v1/jobs/{id}/jpeg      → JPEG sidecar (quality 85)
+GET  /v1/jobs/{id}/png       → lossless PNG file
 DELETE /v1/jobs/{id}         → cancel if still queued
 GET  /v1/jobs                → list jobs (metadata; no PNG). Newest first.
 
@@ -57,6 +59,7 @@ GET  /v1/jobs                → list jobs (metadata; no PNG). Newest first.
     sleep 1
   done
   printf '%s' "\$body" | jq -r '.result.data[0].b64_json' | base64 -d > fox.png
+  curl -o fox.jpg "http://${ts}:${PORT}\${JOB}/jpeg"
 
   JOB=\$(curl -s -D - http://${ts}:${PORT}/v1/images/edits \\
     -F 'prompt=make it night' \\
