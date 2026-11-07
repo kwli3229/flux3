@@ -9,6 +9,7 @@ from PIL import Image
 
 from flux3.api import create_app
 from flux3.constants import MODEL_ID
+from flux3.filenames import filename_stem
 from tests.fake_engine import BlockingEngine, BoomEngine, FakeEngine, LoadingEngine
 
 
@@ -426,6 +427,8 @@ def test_job_jpeg_and_png_file_routes():
     posted = client.post("/v1/images/generations", json={"prompt": "fox"})
     job_id = posted.json()["id"]
     done = _wait_job(client, job_id)
+    stem = done["filename_stem"]
+    assert stem == filename_stem(done["id"], done["created"])
     jpeg_b64 = base64.b64decode(done["result"]["data"][0]["b64_json"])
     assert done["result"]["output_format"] == "jpeg"
     assert jpeg_b64.startswith(b"\xff\xd8\xff")
@@ -433,13 +436,15 @@ def test_job_jpeg_and_png_file_routes():
     jpeg = client.get(f"/v1/jobs/{job_id}/jpeg")
     assert jpeg.status_code == 200
     assert jpeg.headers["content-type"].startswith("image/jpeg")
-    assert "flux3.jpg" in jpeg.headers["content-disposition"]
+    assert f'filename="{stem}.jpg"' in jpeg.headers["content-disposition"]
+    assert "inline" in jpeg.headers["content-disposition"]
     assert jpeg.content == jpeg_b64
 
     png = client.get(f"/v1/jobs/{job_id}/png")
     assert png.status_code == 200
     assert png.headers["content-type"].startswith("image/png")
-    assert "flux3.png" in png.headers["content-disposition"]
+    assert f'filename="{stem}.png"' in png.headers["content-disposition"]
+    assert "attachment" in png.headers["content-disposition"]
     assert png.content.startswith(b"\x89PNG")
 
     json_job = client.get(f"/v1/jobs/{job_id}")

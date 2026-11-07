@@ -13,6 +13,7 @@ from PIL import Image
 from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
 from flux3.engine import Engine
 from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, ServerError, error_body
+from flux3.filenames import filename_stem
 from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
 from flux3.schemas import parse_image_request
@@ -206,10 +207,11 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             jpeg = png_to_jpeg(png)
         except ValueError as exc:
             raise ServerError("job image is not a png", status_code=500) from exc
+        stem = filename_stem(job.id, job.created)
         return Response(
             content=jpeg,
             media_type="image/jpeg",
-            headers={"Content-Disposition": 'inline; filename="flux3.jpg"'},
+            headers={"Content-Disposition": f'inline; filename="{stem}.jpg"'},
         )
 
     @app.get("/v1/jobs/{job_id}/png")
@@ -218,10 +220,11 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         if job is None:
             raise ServerError("job not found", status_code=404)
         png = _png_from_job(job)
+        stem = filename_stem(job.id, job.created)
         return Response(
             content=png,
             media_type="image/png",
-            headers={"Content-Disposition": 'attachment; filename="flux3.png"'},
+            headers={"Content-Disposition": f'attachment; filename="{stem}.png"'},
         )
 
     @app.delete("/v1/jobs/{job_id}")

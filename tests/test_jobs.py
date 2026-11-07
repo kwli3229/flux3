@@ -12,6 +12,7 @@ from flux3.constants import (
 )
 from flux3.engine import EngineResult
 from flux3.errors import RateLimitError, ServerError, error_body
+from flux3.filenames import filename_stem
 from flux3.jobs import JobStore, image_payload
 from tests.fake_engine import BlockingEngine, BoomEngine, FakeEngine, tiny_png_bytes
 
@@ -77,6 +78,8 @@ def test_enqueue_to_dict_queue_position():
     assert db["kind"] == "edit"
     assert db["queue_position"] == 1
     assert isinstance(da["created"], int)
+    assert da["filename_stem"] == filename_stem(da["id"], da["created"])
+    assert db["filename_stem"] == filename_stem(db["id"], db["created"])
 
 
 def test_enqueue_rejects_ninth_queued():

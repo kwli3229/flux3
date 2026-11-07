@@ -13,6 +13,7 @@ from PIL import Image
 from flux3.constants import JOB_TTL_SECONDS, MAX_QUEUED_JOBS
 from flux3.engine import Engine, EngineResult
 from flux3.errors import Flux3Error, RateLimitError, ServerError, error_body
+from flux3.filenames import filename_stem
 from flux3.lora import LoraSpec
 
 
@@ -137,6 +138,7 @@ class JobStore:
                 "id": job.id,
                 "object": "job",
                 "created": job.created,
+                "filename_stem": filename_stem(job.id, job.created),
                 "kind": job.kind,
                 "status": job.status,
                 "queue_position": position,
