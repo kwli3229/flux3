@@ -35,13 +35,30 @@ def _png_from_job(job: Job) -> bytes:
     return png
 
 
+def _jpeg_result(result: dict) -> dict:
+    png = base64.b64decode(result["data"][0]["b64_json"])
+    jpeg = png_to_jpeg(png)
+    data0 = dict(result["data"][0])
+    data0["b64_json"] = base64.b64encode(jpeg).decode("ascii")
+    out = dict(result)
+    out["data"] = [data0, *result["data"][1:]]
+    out["output_format"] = "jpeg"
+    return out
+
+
 def _job_response(store: JobStore, job, *, status_code: int = 200) -> JSONResponse:
     headers = {}
     if status_code == 202:
         headers["Location"] = f"/v1/jobs/{job.id}"
+    content = store.to_dict(job)
+    if job.status == "succeeded" and job.result:
+        try:
+            content["result"] = _jpeg_result(job.result)
+        except (TypeError, KeyError, IndexError, ValueError, OSError) as exc:
+            raise ServerError("job image is not a png", status_code=500) from exc
     return JSONResponse(
         status_code=status_code,
-        content=store.to_dict(job),
+        content=content,
         headers=headers,
     )
 

@@ -5,7 +5,7 @@ Add a light JPEG file next to the PNG master. OpenAI generate/edit JSON stays PN
 ## Goal
 
 ```bash
-# unchanged: OpenAI job JSON, PNG in b64_json
+# job JSON: JPEG in b64_json, output_format jpeg
 curl -s http://$TS:3333/v1/jobs/$ID
 
 # sidecar
@@ -20,13 +20,12 @@ Studio **shows JPEG** in the result pane and as the main download (`flux3.jpg`).
 ## Non-goals
 
 - Change `POST /v1/images/generations` or `/edits`
-- `output_format` on the request body
+- `output_format` on the request body (response `output_format` is `jpeg`)
 - Store JPEG in `JobStore` or on disk
 - WebP
 - CLI auto-writing a sibling `.jpg` from `-o`
 - Persist jobs across restart
-- Replace `b64_json` PNG in `GET /v1/jobs/{id}`
-- Strip `b64_json` from job JSON (OpenAI poll still includes PNG)
+- Strip `b64_json` from job JSON (poll still includes JPEG)
 
 ## Constant
 
@@ -40,7 +39,7 @@ Pin in `src/flux3/constants.py`:
 
 | Request | Success | Body |
 |---|---|---|
-| `GET /v1/jobs/{id}` | 200 | unchanged job JSON; succeeded jobs still have PNG `b64_json` and `output_format: png` |
+| `GET /v1/jobs/{id}` | 200 | job JSON; succeeded jobs have JPEG `b64_json` and `output_format: jpeg`. Store stays PNG. |
 | `GET /v1/jobs/{id}/jpeg` | 200 | raw JPEG bytes |
 | `GET /v1/jobs/{id}/png` | 200 | raw PNG bytes (the stored master) |
 
@@ -95,7 +94,7 @@ FakeEngine, no GPU, no JS harness.
 
 - Succeeded job: `GET /v1/jobs/{id}/jpeg` → 200, `content-type` starts with `image/jpeg`, body starts with `\xff\xd8\xff`, `content-disposition` contains `flux3.jpg`
 - Same job `GET /v1/jobs/{id}/png` → 200, `content-type` starts with `image/png`, body is the stored PNG
-- Same job `GET /v1/jobs/{id}` still has PNG `b64_json` and `output_format == "png"`
+- Same job `GET /v1/jobs/{id}` has JPEG `b64_json` and `output_format == "jpeg"`
 - Unknown id → 404 JSON envelope
 - Queued (or running/failed) → 409 JSON envelope, message `job has no image` (both `/jpeg` and `/png`)
 - Static HTML: `download-jpeg` / `flux3.jpg` is the main link; `download-png` / `png` is the secondary link

@@ -159,7 +159,18 @@ def _wait_for_job(
         if status == "succeeded":
             if not job.get("result"):
                 raise ServerError("job succeeded without result", status_code=500)
-            return _engine_result_from_image_payload(job["result"])
+            png_res = client.get(f"{base}/v1/jobs/{job['id']}/png", timeout=30.0)
+            if png_res.status_code >= 400:
+                return _result_from_http(png_res)
+            payload = job["result"]
+            size = payload.get("size", "0x0")
+            width, height = (int(part) for part in size.split("x"))
+            return EngineResult(
+                png=png_res.content,
+                revised_prompt=payload["data"][0].get("revised_prompt", ""),
+                width=width,
+                height=height,
+            )
         if status == "failed":
             raise _error_from_job_error(job.get("error") or {})
         if status == "cancelled":

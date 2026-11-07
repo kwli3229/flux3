@@ -1,7 +1,9 @@
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi.testclient import TestClient
+from PIL import Image
 from typer.testing import CliRunner
 
 from flux3.api import create_app
@@ -263,6 +265,7 @@ def test_http_generate_prints_job_id_and_writes_png(tmp_path, monkeypatch):
     )
     assert result.exit_code == 0, result.output
     assert Path("out.png").is_file()
+    assert Image.open(BytesIO(Path("out.png").read_bytes())).format == "PNG"
     assert "job_" in result.stderr
     assert "queued" in result.stderr or "running" in result.stderr or "succeeded" in result.stderr
     assert server_engine.generate_calls

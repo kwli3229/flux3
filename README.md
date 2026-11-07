@@ -68,7 +68,7 @@ flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 
 ## API
 
-POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; the PNG is `result.data[0].b64_json`. `GET /v1/jobs/{id}/jpeg` is a light JPEG sidecar; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`.
+POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`.
 
 ```bash
 TS=$(tailscale ip -4 | head -1)
@@ -87,8 +87,8 @@ while body=$(curl -s "http://$TS:3333$JOB"); do
   esac
   sleep 1
 done
-printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > fox.png
-curl -o fox.jpg "http://$TS:3333$JOB/jpeg"
+printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > fox.jpg
+curl -o fox.png "http://$TS:3333$JOB/png"
 
 JOB=$(curl -s -D - http://$TS:3333/v1/images/generations \
   -H 'Content-Type: application/json' \
@@ -102,7 +102,7 @@ while body=$(curl -s "http://$TS:3333$JOB"); do
   esac
   sleep 1
 done
-printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > styled.png
+printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > styled.jpg
 
 JOB=$(curl -s -D - http://$TS:3333/v1/images/edits \
   -F 'prompt=make it night' \
@@ -116,7 +116,7 @@ while body=$(curl -s "http://$TS:3333$JOB"); do
   esac
   sleep 1
 done
-printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > night.png
+printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > night.jpg
 ```
 
 OpenAI SDKs can list models and hit health with `base_url` `http://<tailscale-ip>:3333/v1` and any dummy API key (ignored). Image POSTs return 202 and need a job poller; `images.generate` does not return the PNG directly.

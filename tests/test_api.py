@@ -96,11 +96,13 @@ def test_generate_returns_b64_png_and_revised_prompt():
     done = _wait_job(client, job["id"])
     assert done["status"] == "succeeded"
     body = done["result"]
-    png = base64.b64decode(body["data"][0]["b64_json"])
-    assert Image.open(BytesIO(png)).size == (1, 1)
+    jpeg = base64.b64decode(body["data"][0]["b64_json"])
+    image = Image.open(BytesIO(jpeg))
+    assert image.format == "JPEG"
+    assert image.size == (1, 1)
     assert body["data"][0]["revised_prompt"] == "upsampled: a red fox"
     assert body["size"] == "1024x1024"
-    assert body["output_format"] == "png"
+    assert body["output_format"] == "jpeg"
     assert engine.generate_calls[0]["width"] == 1024
     assert "url" not in body["data"][0]
 
@@ -424,23 +426,24 @@ def test_job_jpeg_and_png_file_routes():
     posted = client.post("/v1/images/generations", json={"prompt": "fox"})
     job_id = posted.json()["id"]
     done = _wait_job(client, job_id)
-    png_b64 = base64.b64decode(done["result"]["data"][0]["b64_json"])
-    assert done["result"]["output_format"] == "png"
+    jpeg_b64 = base64.b64decode(done["result"]["data"][0]["b64_json"])
+    assert done["result"]["output_format"] == "jpeg"
+    assert jpeg_b64.startswith(b"\xff\xd8\xff")
 
     jpeg = client.get(f"/v1/jobs/{job_id}/jpeg")
     assert jpeg.status_code == 200
     assert jpeg.headers["content-type"].startswith("image/jpeg")
     assert "flux3.jpg" in jpeg.headers["content-disposition"]
-    assert jpeg.content.startswith(b"\xff\xd8\xff")
+    assert jpeg.content == jpeg_b64
 
     png = client.get(f"/v1/jobs/{job_id}/png")
     assert png.status_code == 200
     assert png.headers["content-type"].startswith("image/png")
     assert "flux3.png" in png.headers["content-disposition"]
-    assert png.content == png_b64
+    assert png.content.startswith(b"\x89PNG")
 
     json_job = client.get(f"/v1/jobs/{job_id}")
-    assert json_job.json()["result"]["output_format"] == "png"
+    assert json_job.json()["result"]["output_format"] == "jpeg"
     assert json_job.json()["result"]["data"][0]["b64_json"] == done["result"]["data"][0]["b64_json"]
 
 
