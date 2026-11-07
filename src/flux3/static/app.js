@@ -169,7 +169,7 @@ async function waitJob(id, onStatus) {
       if (!job.result || !job.result.data || !job.result.data[0]) {
         throw new Error("job succeeded without image");
       }
-      return job.result;
+      return job;
     }
     if (job.status === "failed") {
       throw new Error((job.error && job.error.message) || "job failed");
@@ -184,15 +184,20 @@ async function waitJob(id, onStatus) {
   }
 }
 
-function showImage(jobId, json) {
+function showImage(jobId, json, filenameStem) {
   if (resultUrl) {
     URL.revokeObjectURL(resultUrl);
     resultUrl = null;
   }
   const jpegHref = "/v1/jobs/" + jobId + "/jpeg";
+  const stem = filenameStem || "";
   resultImg.src = jpegHref;
   downloadJpeg.href = jpegHref;
   downloadPng.href = "/v1/jobs/" + jobId + "/png";
+  if (stem) {
+    downloadJpeg.download = stem + ".jpg";
+    downloadPng.download = stem + ".png";
+  }
   revised.textContent = (json && json.data && json.data[0] && json.data[0].revised_prompt) || "";
   resultEl.hidden = false;
 }
@@ -218,7 +223,7 @@ async function openJob(id) {
   }
   currentJobId = id;
   hideError();
-  showImage(id, job.result);
+  showImage(id, job.result, job.filename_stem);
   renderLists(window._jobsCache || []);
 }
 
@@ -328,10 +333,10 @@ form.addEventListener("submit", async (event) => {
     const json = await res.json().catch(() => null);
     if (res.status === 202) {
       currentJobId = json.id;
-      const result = await waitJob(json.id, (line) => {
+      const job = await waitJob(json.id, (line) => {
         statusEl.textContent = line;
       });
-      showImage(json.id, result);
+      showImage(json.id, job.result, job.filename_stem);
       return;
     }
     if (!res.ok) {
@@ -339,7 +344,7 @@ form.addEventListener("submit", async (event) => {
       showError(msg);
       return;
     }
-    showImage(currentJobId, json);
+    showImage(currentJobId, json, json.filename_stem);
   } catch (err) {
     showError(String(err && err.message ? err.message : err));
   } finally {

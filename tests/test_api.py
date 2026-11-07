@@ -55,7 +55,9 @@ def test_root_serves_html_ui():
     assert 'id="gallery"' in body
     assert 'id="drop"' in body
     assert 'id="download-jpeg"' in body
-    assert "flux3.jpg" in body
+    assert "download jpg" in body
+    assert 'download="flux3.jpg"' not in body
+    assert 'download="flux3.png"' not in body
     assert 'id="download-png"' in body
     jpeg_idx = body.find('id="download-jpeg"')
     png_idx = body.find('id="download-png"')
@@ -369,6 +371,10 @@ def test_ui_js_polls_jobs():
     assert "if (!file.type || !file.type.startsWith" not in js
     assert "/jpeg" in js
     assert "download-jpeg" in js
+    assert "filename_stem" in js
+    assert 'stem + ".jpg"' in js
+    assert 'stem + ".png"' in js
+    assert 'download="flux3.jpg"' not in js
     assert "data:image/png;base64" not in js
 
 
