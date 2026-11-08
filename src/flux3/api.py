@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -182,6 +183,41 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             images=images,
         )
         return _job_response(store, job, status_code=202)
+
+    @app.post("/v1/images/captions")
+    async def captions(request: Request) -> JSONResponse:
+        _require_ready(engine)
+        form = await request.form()
+        if form.get("mask") is not None:
+            raise InvalidRequestError("mask is not supported", param="mask")
+        files = [
+            item
+            for key in ("image", "image[]")
+            for item in form.getlist(key)
+            if hasattr(item, "read")
+        ]
+        if not files:
+            raise InvalidRequestError("at least one image is required", param="image")
+        if len(files) > MAX_EDIT_IMAGES:
+            raise InvalidRequestError(
+                f"at most {MAX_EDIT_IMAGES} images are allowed",
+                param="image",
+            )
+        images: list[Image.Image] = []
+        for item in files:
+            raw = await item.read()
+            try:
+                images.append(Image.open(BytesIO(raw)).convert("RGB"))
+            except (OSError, Image.UnidentifiedImageError) as exc:
+                raise InvalidRequestError(
+                    "image must be a readable image file",
+                    param="image",
+                ) from exc
+        prompt = form.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip():
+            prompt = ""
+        text = await asyncio.to_thread(engine.caption, prompt, images)
+        return JSONResponse({"text": text, "model": MODEL_ID})
 
     @app.get("/v1/jobs")
     async def list_jobs() -> dict:

@@ -224,6 +224,82 @@ def test_edit_requires_image():
     assert response.json()["error"]["param"] == "image"
 
 
+def test_caption_one_image_no_prompt():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/captions",
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 200
+    assert response.json() == {"text": "caption: describe", "model": MODEL_ID}
+    assert engine.caption_calls == [{"prompt": "", "n_images": 1}]
+
+
+def test_caption_prompt_and_two_images():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/captions",
+        data={"prompt": "what text is on the sign"},
+        files=[
+            ("image[]", ("a.png", _png_bytes(), "image/png")),
+            ("image[]", ("b.png", _png_bytes((80, 80)), "image/png")),
+        ],
+    )
+    assert response.status_code == 200
+    assert response.json()["text"] == "caption: what text is on the sign"
+    assert engine.caption_calls[0] == {"prompt": "what text is on the sign", "n_images": 2}
+
+
+def test_caption_requires_image():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post("/v1/images/captions", data={"prompt": "x"})
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "image"
+
+
+def test_caption_rejects_more_than_ten_images():
+    client = TestClient(create_app(FakeEngine()))
+    files = [("image", (f"{i}.png", _png_bytes(), "image/png")) for i in range(11)]
+    response = client.post("/v1/images/captions", files=files)
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "image"
+
+
+def test_caption_rejects_mask():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/images/captions",
+        files=[
+            ("image", ("a.png", _png_bytes(), "image/png")),
+            ("mask", ("m.png", _png_bytes(), "image/png")),
+        ],
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "mask"
+
+
+def test_caption_503_when_loading():
+    client = TestClient(create_app(LoadingEngine()))
+    response = client.post(
+        "/v1/images/captions",
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 503
+    assert response.json()["error"]["type"] == "server_error"
+
+
+def test_caption_500_when_engine_booms():
+    client = TestClient(create_app(BoomEngine()))
+    response = client.post(
+        "/v1/images/captions",
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 500
+    assert response.json()["error"]["type"] == "server_error"
+
+
 def test_edit_rejects_unreadable_image():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
