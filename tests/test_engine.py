@@ -256,6 +256,20 @@ def test_generate_when_children_died_is_503():
     engine._sd.generate.assert_not_called()
 
 
+def test_generate_after_ready_cleared_still_runs_if_clients_live():
+    engine = GGUFEngine()
+    engine._ready = False
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "long fox caption"
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    result = engine.generate("a fox", width=64, height=64, seed=None, steps=16)
+    assert isinstance(result, EngineResult)
+    assert result.revised_prompt == "long fox caption"
+    engine._pup.upsample.assert_called_once_with("a fox", images=None)
+
+
 def test_corrupt_png_is_500():
     engine = GGUFEngine()
     engine._ready = True

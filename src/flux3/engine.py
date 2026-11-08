@@ -186,10 +186,9 @@ class GGUFEngine:
 
     def caption(self, prompt: str, images: list[Image.Image]) -> str:
         with self._lock:
-            if not self.is_ready():
-                raise ServerError("model is still loading", status_code=503)
             pup = self._pup
-            if pup is None:
+            children = self._children
+            if pup is None or children is None or not children.alive():
                 raise ServerError("model is still loading", status_code=503)
             try:
                 return pup.upsample(prompt, images=images)
@@ -210,11 +209,10 @@ class GGUFEngine:
         loras: tuple[LoraSpec, ...] = (),
     ) -> EngineResult:
         with self._lock:
-            if not self.is_ready():
-                raise ServerError("model is still loading", status_code=503)
             pup = self._pup
             sd = self._sd
-            if pup is None or sd is None:
+            children = self._children
+            if pup is None or sd is None or children is None or not children.alive():
                 raise ServerError("model is still loading", status_code=503)
             try:
                 resolve_loras(loras)
