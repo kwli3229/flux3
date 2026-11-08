@@ -1,0 +1,64 @@
+from pathlib import Path
+
+import pytest
+
+from flux3.errors import InvalidRequestError
+from flux3.stack import list_stacks, load_stack, stacks_dir
+
+
+def test_stacks_dir_is_repo_stacks():
+    path = stacks_dir()
+    assert path.name == "stacks"
+    assert (path / "flux-3-klein.toml").is_file()
+    assert path == Path(__file__).resolve().parents[1] / "stacks"
+
+
+def test_load_shipped_klein():
+    stack = load_stack("flux-3-klein")
+    assert stack.id == "flux-3-klein"
+    assert stack.weights.pup_repo == "AtomicChat/FLUX-3-Image-Klein-pup-Uncensored-GGUF"
+    assert stack.weights.pup_file == "FLUX-3-Image-Klein-pup-Uncensored-AD-Q5_K_M.gguf"
+    assert stack.weights.mmproj_file == "mmproj-FLUX-3-Image-Klein-pup-Uncensored-F16.gguf"
+    assert stack.weights.prompts_file == "system_prompts.json"
+    assert stack.weights.te_repo == "AtomicChat/FLUX-3-Image-Klein-TE-Uncensored-GGUF"
+    assert stack.weights.te_file == "Qwen3-VL-4B-Instruct-Uncensored-Q8_0.gguf"
+    assert stack.weights.dit_repo == "AtomicChat/FLUX-3-Image-Klein-GGUF"
+    assert stack.weights.dit_file == "FLUX-3-Image-Klein-AD-Q5_K.gguf"
+    assert stack.weights.vae_repo == "AtomicChat/FLUX-3-Image-Klein-GGUF"
+    assert stack.weights.vae_file == "vae/ae.safetensors"
+    assert stack.llama.ngl == 99
+    assert stack.llama.ctx == 8192
+    assert stack.sd.cfg_scale == 1.0
+    assert stack.sd.sampling_method == "euler"
+    assert stack.limits.min_steps == 4
+    assert stack.limits.max_steps == 16
+    assert stack.limits.default_steps == 16
+    assert stack.limits.default_size == "1024x1024"
+    assert stack.limits.max_edit_images == 10
+    assert stack.pup.max_tokens == 3584
+    assert stack.pup.presence_penalty == 1.5
+    assert "User request: {instruction}" in stack.pup.i2i_scaffold
+
+
+def test_list_stacks_includes_klein():
+    ids = [s.id for s in list_stacks()]
+    assert "flux-3-klein" in ids
+
+
+def test_unknown_id_is_invalid_request():
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("definitely-missing")
+    assert exc.value.param == "id"
+    assert "stack not found" in exc.value.message
+    assert exc.value.status_code == 400
+
+
+def test_list_and_load_from_tmp_dir(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    (tmp_path / "flux-3-klein.toml").write_text(src.read_text())
+    extra = src.read_text().replace('id = "flux-3-klein"', 'id = "extra"', 1)
+    (tmp_path / "extra.toml").write_text(extra)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    ids = sorted(s.id for s in list_stacks())
+    assert ids == ["extra", "flux-3-klein"]
+    assert load_stack("extra").id == "extra"
