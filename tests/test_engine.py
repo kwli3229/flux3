@@ -1,4 +1,5 @@
 import threading
+import time
 from dataclasses import replace
 from io import BytesIO
 from unittest.mock import MagicMock, patch
@@ -475,4 +476,136 @@ def test_switch_waits_for_gpu_lock():
     assert "switch-enter" in order
     assert order[-1] == "switch-done"
     assert engine.stack_id == "other"
+
+
+def test_queued_generate_runs_on_new_stack_after_switch():
+    weights = MagicMock()
+    weights.prompts = "/tmp/system_prompts.json"
+    first = ChildServers(
+        llama=MagicMock(poll=MagicMock(return_value=None)),
+        sd=MagicMock(poll=MagicMock(return_value=None)),
+        llama_url="http://127.0.0.1:1",
+        sd_url="http://127.0.0.1:2",
+    )
+    second = ChildServers(
+        llama=MagicMock(poll=MagicMock(return_value=None)),
+        sd=MagicMock(poll=MagicMock(return_value=None)),
+        llama_url="http://127.0.0.1:3",
+        sd_url="http://127.0.0.1:4",
+    )
+    klein = load_stack("flux-3-klein")
+    other = replace(klein, id="other")
+
+    def fake_load(stack_id: str):
+        return klein if stack_id == "flux-3-klein" else other
+
+    pup = MagicMock()
+    pup.upsample.return_value = "cap"
+    sd = MagicMock()
+    sd.generate.return_value = tiny_png_bytes()
+    start_n = {"n": 0}
+    switch_in_load = threading.Event()
+    generate_entered = threading.Event()
+
+    def start_children(*args, **kwargs):
+        start_n["n"] += 1
+        if start_n["n"] == 2:
+            switch_in_load.set()
+            assert generate_entered.wait(timeout=2)
+            threading.Event().wait(0.1)
+            return second
+        return first
+
+    engine = GGUFEngine()
+    errors: list[BaseException] = []
+    results: list[EngineResult] = []
+    with (
+        patch("flux3.engine.load_stack", side_effect=fake_load),
+        patch("flux3.engine.download_weights", return_value=weights),
+        patch("flux3.engine.start_children", side_effect=start_children),
+        patch("flux3.engine.load_system_prompts", return_value={"t2i": "T", "i2i": "I"}),
+        patch("flux3.engine.PupClient", return_value=pup),
+        patch("flux3.engine.SdClient", return_value=sd),
+    ):
+        engine.load("flux-3-klein")
+        engine._lock.acquire()
+
+        def sw():
+            try:
+                engine.switch("other")
+            except BaseException as exc:
+                errors.append(exc)
+
+        t_sw = threading.Thread(target=sw)
+        t_sw.start()
+        deadline = time.monotonic() + 2
+        while engine.is_ready() and time.monotonic() < deadline:
+            threading.Event().wait(0.005)
+        assert engine.is_ready() is False
+        engine._lock.release()
+        assert switch_in_load.wait(timeout=2)
+
+        def gen():
+            generate_entered.set()
+            try:
+                results.append(
+                    engine.generate("second", width=64, height=64, seed=None, steps=16)
+                )
+            except BaseException as exc:
+                errors.append(exc)
+
+        t_gen = threading.Thread(target=gen)
+        t_gen.start()
+        t_sw.join(timeout=5)
+        t_gen.join(timeout=5)
+        assert not t_sw.is_alive() and not t_gen.is_alive()
+    assert errors == []
+    assert results and isinstance(results[0], EngineResult)
+    assert engine.stack_id == "other"
+    assert engine.is_ready()
+
+
+def test_load_waits_for_gpu_lock():
+    weights = MagicMock()
+    weights.prompts = "/tmp/system_prompts.json"
+    children = ChildServers(
+        llama=MagicMock(poll=MagicMock(return_value=None)),
+        sd=MagicMock(poll=MagicMock(return_value=None)),
+        llama_url="http://127.0.0.1:1",
+        sd_url="http://127.0.0.1:2",
+    )
+    klein = load_stack("flux-3-klein")
+    resolved = threading.Event()
+
+    def fake_load(stack_id: str):
+        resolved.set()
+        return klein
+
+    engine = GGUFEngine()
+    errors: list[BaseException] = []
+    with (
+        patch("flux3.engine.load_stack", side_effect=fake_load),
+        patch("flux3.engine.download_weights", return_value=weights),
+        patch("flux3.engine.start_children", return_value=children) as start,
+        patch("flux3.engine.load_system_prompts", return_value={"t2i": "T", "i2i": "I"}),
+    ):
+        engine._lock.acquire()
+
+        def load():
+            try:
+                engine.load("flux-3-klein")
+            except BaseException as exc:
+                errors.append(exc)
+
+        t = threading.Thread(target=load)
+        t.start()
+        assert resolved.wait(timeout=2)
+        threading.Event().wait(0.05)
+        start.assert_not_called()
+        engine._lock.release()
+        t.join(timeout=5)
+        assert not t.is_alive()
+        assert errors == []
+        start.assert_called_once()
+        assert engine.is_ready()
 

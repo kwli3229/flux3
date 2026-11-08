@@ -85,7 +85,13 @@ class GGUFEngine:
             stack = load_stack(name)
         except InvalidRequestError as exc:
             raise ServerError(exc.message, status_code=503) from exc
-        self._load_unlocked(stack)
+        with self._lock:
+            if self._children is not None:
+                self._children.stop()
+                self._children = None
+            self._pup = None
+            self._sd = None
+            self._load_unlocked(stack)
 
     def switch(self, stack_id: str) -> None:
         if stack_id == self.stack_id and self.is_ready():
@@ -179,8 +185,6 @@ class GGUFEngine:
         )
 
     def caption(self, prompt: str, images: list[Image.Image]) -> str:
-        if not self.is_ready():
-            raise ServerError("model is still loading", status_code=503)
         with self._lock:
             if not self.is_ready():
                 raise ServerError("model is still loading", status_code=503)
@@ -205,8 +209,6 @@ class GGUFEngine:
         steps: int,
         loras: tuple[LoraSpec, ...] = (),
     ) -> EngineResult:
-        if not self.is_ready():
-            raise ServerError("model is still loading", status_code=503)
         with self._lock:
             if not self.is_ready():
                 raise ServerError("model is still loading", status_code=503)
