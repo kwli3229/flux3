@@ -216,3 +216,17 @@ def test_negative_prompt_and_strength_sdxl_only():
             allow_strength=False,
         )
     assert exc.value.param == "strength"
+
+
+def test_strength_rejects_bool():
+    sdxl = load_stack("cyberrealistic-xl-v10-dmd2")
+    with pytest.raises(InvalidRequestError) as exc:
+        parse_image_request(
+            {"prompt": "x", "strength": True},
+            default_size=None,
+            model_id=sdxl.id,
+            limits=sdxl.limits,
+            family="sdxl",
+            allow_strength=True,
+        )
+    assert exc.value.param == "strength"

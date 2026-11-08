@@ -337,6 +337,16 @@ def test_klein_rejects_negative_prompt():
     assert response.json()["error"]["param"] == "negative_prompt"
 
 
+def test_generate_rejects_strength():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/images/generations",
+        json={"prompt": "x", "strength": 0.4},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "strength"
+
+
 def test_generate_rejects_n_greater_than_one():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
@@ -432,6 +442,32 @@ def test_sdxl_edit_rejects_two_images():
     )
     assert response.status_code == 400
     assert response.json()["error"]["param"] == "image"
+
+
+def test_klein_edit_rejects_strength():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "x", "strength": "0.4"},
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "strength"
+
+
+def test_sdxl_edit_passes_negative_prompt_and_strength():
+    engine = FakeEngine()
+    engine.switch("cyberrealistic-xl-v10-dmd2")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "x", "negative_prompt": "blurry", "strength": "0.4"},
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 202
+    _wait_job(client, response.json()["id"])
+    assert engine.edit_calls[0]["negative_prompt"] == "blurry"
+    assert engine.edit_calls[0]["strength"] == 0.4
 
 
 def test_edit_rejects_more_than_ten_images():
