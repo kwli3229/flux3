@@ -51,7 +51,9 @@ function loadCols() {
 let visibleCols = loadCols();
 
 function applyCols() {
-  localStorage.setItem(COLS_KEY, JSON.stringify(visibleCols));
+  try {
+    localStorage.setItem(COLS_KEY, JSON.stringify(visibleCols));
+  } catch (err) {}
   COL_IDS.forEach((id) => {
     const el = document.getElementById("col-" + id);
     el.hidden = visibleCols.indexOf(id) < 0;
