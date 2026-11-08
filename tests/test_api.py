@@ -111,6 +111,11 @@ def test_studio_css_background():
     assert ".studio-cols" in css
     assert "1fr" in css.split(".studio-cols")[1].split("}")[0]
     assert "@media (max-width: 799px)" not in css
+    assert "7.5rem" not in css
+    assert ".gallery .slot" in css
+    assert ".gallery textarea" in css
+    gallery_ta = css.split(".gallery textarea")[1].split("}")[0]
+    assert "0.75rem" in gallery_ta
 
 
 def test_generate_returns_b64_png_and_revised_prompt():
@@ -513,6 +518,20 @@ def test_studio_column_rail_js():
     assert "gridTemplateColumns" in js
     assert '"1fr"' in js
     assert "aria-pressed" in js
+
+
+def test_studio_recent_gallery_js():
+    js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
+    assert "slice(0, 48)" not in js
+    assert "/v1/jobs/" in js
+    assert "/jpeg" in js
+    assert "revised_prompt" in js
+    assert "mouseup" in js
+    assert "selectionStart" in js
+    assert "selectionEnd" in js
+    assert "className = \"slot\"" in js
+    assert "openJob" in js
+    assert "addEventListener(\"click\"" in js or "addEventListener('click'" in js
 
 
 def test_list_jobs_metadata_newest_first():

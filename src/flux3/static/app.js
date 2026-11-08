@@ -399,13 +399,48 @@ function renderLists(jobs) {
   galleryEl.innerHTML = "";
   for (const job of done) {
     const li = document.createElement("li");
-    const snippet = (job.prompt || "").slice(0, 48);
-    li.textContent = snippet + (job.status === "succeeded" ? "" : " · " + job.status);
     if (job.id === currentJobId) li.classList.add("current");
     if (job.status === "succeeded") {
-      li.classList.add("ok");
-      li.addEventListener("click", () => openJob(job.id));
+      const img = document.createElement("img");
+      img.alt = "recent";
+      img.src = "/v1/jobs/" + job.id + "/jpeg";
+      img.addEventListener("click", () => openJob(job.id));
+      li.appendChild(img);
+    } else {
+      const slot = document.createElement("div");
+      slot.className = "slot";
+      li.appendChild(slot);
     }
+    const texts = document.createElement("div");
+    texts.className = "texts";
+    const promptText = job.prompt || "";
+    const promptArea = document.createElement("textarea");
+    promptArea.readOnly = true;
+    promptArea.value = job.status === "succeeded" ? promptText : promptText + " · " + job.status;
+    promptArea.addEventListener("mouseup", () => {
+      const start = promptArea.selectionStart;
+      const end = promptArea.selectionEnd;
+      if (start === end) return;
+      const span = promptArea.value.slice(start, end);
+      const promptEl = document.getElementById("prompt");
+      promptEl.value = promptEl.value ? promptEl.value + "\n" + span : span;
+    });
+    texts.appendChild(promptArea);
+    if (job.status === "succeeded" && job.revised_prompt) {
+      const revisedArea = document.createElement("textarea");
+      revisedArea.readOnly = true;
+      revisedArea.value = job.revised_prompt;
+      revisedArea.addEventListener("mouseup", () => {
+        const start = revisedArea.selectionStart;
+        const end = revisedArea.selectionEnd;
+        if (start === end) return;
+        const span = revisedArea.value.slice(start, end);
+        const promptEl = document.getElementById("prompt");
+        promptEl.value = promptEl.value ? promptEl.value + "\n" + span : span;
+      });
+      texts.appendChild(revisedArea);
+    }
+    li.appendChild(texts);
     galleryEl.appendChild(li);
   }
 }

@@ -127,16 +127,31 @@ button[type="submit"] {
   background: #0c0d10; color: #e8e6e1; border: 1px solid #2a2d33;
   font: inherit; padding: 0.3rem; resize: vertical;
 }
-.queue li, .gallery li {
+.queue li {
   background: #15171c; border: 1px solid #2a2d33; padding: 0.45rem 0.55rem;
   margin-bottom: 0.35rem; font-size: 0.8rem;
 }
-.gallery { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .gallery li {
-  width: 7.5rem; min-height: 3.5rem; cursor: default; margin: 0;
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+  background: #15171c;
+  border: 1px solid #2a2d33;
+  padding: 0.45rem 0.55rem;
+  cursor: default;
 }
-.gallery li.ok { cursor: pointer; }
 .gallery li.current { border-color: #c4b5a0; }
+.gallery img, .gallery .slot {
+  width: 56px; height: 56px; object-fit: cover; display: block; background: #15171c;
+}
+.gallery img { cursor: pointer; }
+.gallery .texts { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.gallery textarea {
+  width: 100%; min-height: 2.4rem; box-sizing: border-box;
+  background: #0c0d10; color: #e8e6e1; border: 1px solid #2a2d33;
+  font: inherit; font-size: 0.75rem; padding: 0.25rem; resize: vertical;
+}
 .queue button {
   font: inherit; font-size: 0.75rem; background: none; color: #c4b5a0; border: 0; cursor: pointer; float: right;
 }
