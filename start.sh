@@ -81,7 +81,7 @@ GET  /v1/jobs                → list jobs (metadata; no PNG). Newest first.
     -F 'prompt=what is in this image' | jq -r .text
 
 OpenAI SDKs: base_url=http://${ts}:${PORT}/v1 with any dummy API key (ignored) for models/health.
-Image POSTs return 202 and need a job poller; images.generate does not return the PNG directly.
+Generate/edit POSTs return 202 and need a job poller; images.generate does not return the PNG directly. Captions is 200, no poll.
 EOF
 }
 

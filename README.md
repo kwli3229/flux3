@@ -129,7 +129,7 @@ curl -s http://$TS:3333/v1/images/captions \
 
 Prompt is optional. Up to 10 images (`image` or `image[]`). Waits on the same GPU lock as generate/edit.
 
-OpenAI SDKs can list models and hit health with `base_url` `http://<tailscale-ip>:3333/v1` and any dummy API key (ignored). Image POSTs return 202 and need a job poller; `images.generate` does not return the PNG directly.
+OpenAI SDKs can list models and hit health with `base_url` `http://<tailscale-ip>:3333/v1` and any dummy API key (ignored). Generate/edit POSTs return 202 and need a job poller; `images.generate` does not return the PNG directly. Captions is 200, no poll.
 
 ## Tests
 
