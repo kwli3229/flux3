@@ -314,11 +314,44 @@ def build_app(
     @cli.command()
     def serve(
         port: int = typer.Option(_port(), "--port"),
+        stack: str | None = typer.Option(None, "--stack"),
     ) -> None:
         from flux3.serve import run_serve
 
         try:
-            run_serve(port=port)
+            run_serve(port=port, stack=stack)
+        except Flux3Error as exc:
+            _exit_for(exc)
+
+    @cli.command("stacks")
+    def stacks_cmd() -> None:
+        try:
+            client, base, _engine = resolve()
+            assert client is not None and base is not None
+            response = client.get(f"{base}/v1/models", timeout=30.0)
+            if response.status_code >= 400:
+                _result_from_http(response)
+            body = response.json()
+            for row in body.get("data") or []:
+                mark = " (loaded)" if row.get("loaded") else ""
+                typer.echo(f"{row['id']}{mark}")
+        except Flux3Error as exc:
+            _exit_for(exc)
+
+    @cli.command("stack")
+    def stack_cmd(name: str = typer.Argument(...)) -> None:
+        try:
+            client, base, _engine = resolve()
+            assert client is not None and base is not None
+            response = client.post(
+                f"{base}/v1/stacks/load",
+                json={"id": name},
+                timeout=None,
+            )
+            if response.status_code >= 400:
+                _result_from_http(response)
+            body = response.json()
+            typer.echo(body.get("id", name))
         except Flux3Error as exc:
             _exit_for(exc)
 
