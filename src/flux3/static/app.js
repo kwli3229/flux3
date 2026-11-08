@@ -9,9 +9,9 @@ const revised = document.getElementById("revised");
 const downloadJpeg = document.getElementById("download-jpeg");
 const downloadPng = document.getElementById("download-png");
 const editFiles = document.getElementById("edit-files");
-const sizePreset = document.getElementById("size-preset");
+const sizePresets = document.getElementById("size-presets");
 const sizeCustom = document.getElementById("size-custom");
-const sizeOmit = document.getElementById("size-omit");
+let sizeChoice = "";
 const tabGenerate = document.getElementById("tab-generate");
 const tabEdit = document.getElementById("tab-edit");
 const drop = document.getElementById("drop");
@@ -117,22 +117,38 @@ let resultUrl = null;
 let currentJobId = null;
 let refFiles = [];
 
+function sizeButtons() {
+  return Array.from(sizePresets.querySelectorAll(".size-btn"));
+}
+
+function setSizeChoice(value) {
+  sizeChoice = value;
+  sizeButtons().forEach((btn) => {
+    const on = btn.getAttribute("data-size") === value;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
 function setTab(next) {
   mode = next;
   tabGenerate.classList.toggle("active", mode === "generate");
   tabEdit.classList.toggle("active", mode === "edit");
   editFiles.classList.toggle("hidden", mode !== "edit");
-  sizeOmit.disabled = mode !== "edit";
-  if (mode === "generate" && sizePreset.value === "") {
-    sizePreset.value = "1024x1024";
+  const omitBtn = sizePresets.querySelector('[data-size=""]');
+  omitBtn.disabled = mode !== "edit";
+  if (mode === "generate" && sizeChoice === "") {
+    setSizeChoice("1024x1024");
   }
 }
 
 setTab("edit");
 tabGenerate.addEventListener("click", () => setTab("generate"));
 tabEdit.addEventListener("click", () => setTab("edit"));
-sizePreset.addEventListener("change", () => {
-  sizeCustom.classList.toggle("hidden", sizePreset.value !== "custom");
+sizePresets.addEventListener("click", (event) => {
+  const btn = event.target.closest(".size-btn");
+  if (!btn || btn.disabled) return;
+  setSizeChoice(btn.getAttribute("data-size"));
 });
 
 function parseLora(raw) {
@@ -140,8 +156,8 @@ function parseLora(raw) {
 }
 
 function sizeValue() {
-  if (sizePreset.value === "custom") return sizeCustom.value.trim();
-  return sizePreset.value;
+  if (sizeChoice === "custom") return sizeCustom.value.trim();
+  return sizeChoice;
 }
 
 async function pollHealth() {

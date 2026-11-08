@@ -95,6 +95,17 @@ def test_root_serves_html_ui():
     gen_snip = body[gen_idx : gen_idx + 80]
     assert "active" in edit_snip
     assert "active" not in gen_snip
+    assert 'id="size-preset"' not in body
+    assert 'id="size-presets"' in body
+    assert 'id="size-custom"' in body
+    custom_snip = body[body.find('id="size-custom"') : body.find('id="size-custom"') + 80]
+    assert "hidden" not in custom_snip
+    assert 'data-size=""' in body
+    assert 'data-size="1024x1024"' in body
+    assert 'data-size="2048x2048"' in body
+    assert 'data-size="1920x1080"' in body
+    assert 'data-size="2048x1024"' in body
+    assert 'data-size="custom"' in body
 
 
 def test_static_css_served():
@@ -128,6 +139,7 @@ def test_studio_css_background():
     assert "white-space: nowrap" in css
     assert "li.expanded" in css
     assert ".expand" in css
+    assert ".size-btn" in css
     expanded_ta = css.split(".gallery li.expanded textarea")[1].split("}")[0]
     assert "overflow: hidden" in expanded_ta
     assert "#col-refs img" in css
@@ -503,6 +515,10 @@ def test_ui_js_polls_jobs():
     assert 'stem + ".jpg"' in js
     assert 'stem + ".png"' in js
     assert 'download="flux3.jpg"' not in js
+    assert "sizeChoice" in js
+    assert 'sizeChoice === "custom"' in js
+    assert "size-btn" in js
+    assert 'getElementById("size-preset")' not in js
     assert "data:image/png;base64" not in js
 
 
