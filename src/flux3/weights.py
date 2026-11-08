@@ -5,20 +5,9 @@ from pathlib import Path
 
 from huggingface_hub import hf_hub_download, try_to_load_from_cache
 
-from flux3.constants import (
-    DIT_GGUF,
-    HF_DIT_ID,
-    HF_KLEIN_ID,
-    HF_PUP_ID,
-    HF_TE_ID,
-    PUP_GGUF,
-    PUP_MMPROJ,
-    PUP_PROMPTS,
-    TE_GGUF,
-    VAE_NAME,
-    VAE_REPO_PATH,
-)
+from flux3.constants import HF_KLEIN_ID, VAE_NAME
 from flux3.errors import ServerError
+from flux3.stack import Stack
 
 
 @dataclass(frozen=True)
@@ -48,13 +37,14 @@ def _hub(repo_id: str, filename: str) -> str:
         ) from exc
 
 
-def download_weights() -> WeightPaths:
-    vae = _local_klein_vae() or _hub(HF_DIT_ID, VAE_REPO_PATH)
+def download_weights(stack: Stack) -> WeightPaths:
+    w = stack.weights
+    vae = _local_klein_vae() or _hub(w.vae_repo, w.vae_file)
     return WeightPaths(
-        pup=_hub(HF_PUP_ID, PUP_GGUF),
-        mmproj=_hub(HF_PUP_ID, PUP_MMPROJ),
-        prompts=_hub(HF_PUP_ID, PUP_PROMPTS),
-        te=_hub(HF_TE_ID, TE_GGUF),
-        dit=_hub(HF_DIT_ID, DIT_GGUF),
+        pup=_hub(w.pup_repo, w.pup_file),
+        mmproj=_hub(w.pup_repo, w.mmproj_file),
+        prompts=_hub(w.pup_repo, w.prompts_file),
+        te=_hub(w.te_repo, w.te_file),
+        dit=_hub(w.dit_repo, w.dit_file),
         vae=vae,
     )

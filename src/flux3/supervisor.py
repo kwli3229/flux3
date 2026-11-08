@@ -11,6 +11,7 @@ import httpx
 
 from flux3.errors import ServerError
 from flux3.lora import lora_dir
+from flux3.stack import Stack
 from flux3.weights import WeightPaths
 
 
@@ -103,6 +104,7 @@ def _wait_http(
 
 
 def start_children(
+    stack: Stack,
     weights: WeightPaths,
     *,
     ready_timeout_s: float = 600.0,
@@ -121,8 +123,8 @@ def start_children(
         "-m", weights.pup,
         "--mmproj", weights.mmproj,
         "--jinja",
-        "-ngl", "99",
-        "-c", "8192",
+        "-ngl", str(stack.llama.ngl),
+        "-c", str(stack.llama.ctx),
     ]
     lora_path = lora_dir()
     lora_path.mkdir(parents=True, exist_ok=True)
@@ -133,8 +135,8 @@ def start_children(
         "--diffusion-model", weights.dit,
         "--llm", weights.te,
         "--vae", weights.vae,
-        "--cfg-scale", "1.0",
-        "--sampling-method", "euler",
+        "--cfg-scale", str(stack.sd.cfg_scale),
+        "--sampling-method", stack.sd.sampling_method,
         "--lora-model-dir", str(lora_path),
     ]
     llama = subprocess.Popen(llama_cmd)

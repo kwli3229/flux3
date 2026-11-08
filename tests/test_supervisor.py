@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from flux3.errors import ServerError
+from flux3.stack import load_stack
 from flux3.supervisor import ChildServers, start_children
 from flux3.weights import WeightPaths
 
@@ -17,6 +18,8 @@ WEIGHTS = WeightPaths(
     dit="/w/dit.gguf",
     vae="/w/ae.safetensors",
 )
+
+KLEIN = load_stack("flux-3-klein")
 
 
 def test_start_spawns_llama_and_sd_with_localhost_and_weights():
@@ -49,7 +52,7 @@ def test_start_spawns_llama_and_sd_with_localhost_and_weights():
             side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
         ),
     ):
-        children = start_children(WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
+        children = start_children(KLEIN, WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
     assert isinstance(children, ChildServers)
     llama_argv, sd_argv = pops
     assert llama_argv[0] == "/bin/llama-server"
@@ -67,6 +70,10 @@ def test_start_spawns_llama_and_sd_with_localhost_and_weights():
     assert Path(sd_argv[idx + 1]).name == "loras" or Path(sd_argv[idx + 1]).exists()
     assert children.llama_url == "http://127.0.0.1:41001"
     assert children.sd_url == "http://127.0.0.1:41002"
+    assert "-ngl" in llama_argv and str(KLEIN.llama.ngl) in llama_argv
+    assert "-c" in llama_argv and str(KLEIN.llama.ctx) in llama_argv
+    assert "--cfg-scale" in sd_argv and str(KLEIN.sd.cfg_scale) in sd_argv
+    assert "--sampling-method" in sd_argv and KLEIN.sd.sampling_method in sd_argv
     children.stop()
 
 
@@ -101,7 +108,7 @@ def test_sd_argv_uses_flux3_lora_dir(tmp_path, monkeypatch):
             side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
         ),
     ):
-        children = start_children(WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
+        children = start_children(KLEIN, WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
     _llama_argv, sd_argv = pops
     custom = str(tmp_path / "custom")
     assert "--lora-model-dir" in sd_argv
@@ -114,7 +121,7 @@ def test_sd_argv_uses_flux3_lora_dir(tmp_path, monkeypatch):
 def test_missing_binary_is_503():
     with patch("flux3.supervisor._binary", side_effect=ServerError("missing", status_code=503)):
         with pytest.raises(ServerError, match="missing"):
-            start_children(WEIGHTS, ready_timeout_s=0.1)
+            start_children(KLEIN, WEIGHTS, ready_timeout_s=0.1)
 
 
 def test_child_exit_during_wait_is_503():
@@ -151,7 +158,7 @@ def test_child_exit_during_wait_is_503():
         ),
     ):
         with pytest.raises(ServerError, match=r"llama-server.*exit 1") as excinfo:
-            start_children(WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
+            start_children(KLEIN, WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
     assert excinfo.value.status_code == 503
     assert time.monotonic() - t0 < 0.5
     sd_proc.terminate.assert_called()
@@ -173,5 +180,51 @@ def test_sd_spawn_failure_stops_llama():
         patch("flux3.supervisor._binary", side_effect=lambda name, env: f"/bin/{name}"),
     ):
         with pytest.raises(PermissionError, match="sd-server"):
-            start_children(WEIGHTS, ready_timeout_s=0.1)
+            start_children(KLEIN, WEIGHTS, ready_timeout_s=0.1)
     llama_proc.terminate.assert_called()
+
+
+def test_start_children_uses_stack_llama_and_sd_fields():
+    from dataclasses import replace
+
+    stack = replace(
+        KLEIN,
+        llama=replace(KLEIN.llama, ngl=7, ctx=1024),
+        sd=replace(KLEIN.sd, cfg_scale=2.5, sampling_method="heun"),
+    )
+    pops = []
+
+    def fake_popen(argv, **kwargs):
+        pops.append(argv)
+        proc = MagicMock()
+        proc.poll.return_value = None
+        proc.pid = 1
+        return proc
+
+    llama_ok = httpx.Response(200, json={})
+    sd_ok = httpx.Response(200, json={"state": "ready"})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return llama_ok
+        if request.url.path == "/sdcpp/v1/models/status":
+            return sd_ok
+        return httpx.Response(404)
+
+    real_client = httpx.Client
+    with (
+        patch("flux3.supervisor.subprocess.Popen", side_effect=fake_popen),
+        patch("flux3.supervisor.free_localhost_port", side_effect=[41001, 41002]),
+        patch("flux3.supervisor._binary", side_effect=lambda name, env: f"/bin/{name}"),
+        patch("flux3.supervisor.httpx.Client",
+            side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
+        ),
+    ):
+        children = start_children(stack, WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
+    llama_argv, sd_argv = pops
+    assert llama_argv[llama_argv.index("-ngl") + 1] == "7"
+    assert llama_argv[llama_argv.index("-c") + 1] == "1024"
+    assert sd_argv[sd_argv.index("--cfg-scale") + 1] == "2.5"
+    assert sd_argv[sd_argv.index("--sampling-method") + 1] == "heun"
+    children.stop()
+
