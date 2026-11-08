@@ -7,8 +7,11 @@ from PIL import Image
 
 from flux3.constants import MODEL_ID
 from flux3.engine import EngineResult
-from flux3.errors import ServerError
+from flux3.errors import InvalidRequestError, ServerError
 from flux3.lora import LoraSpec
+from flux3.stack import load_stack
+
+_DEFAULT_STACK = load_stack(MODEL_ID)
 
 
 def tiny_png_bytes() -> bytes:
@@ -23,6 +26,10 @@ class FakeEngine:
         self.edit_calls: list[dict] = []
         self.caption_calls: list[dict] = []
         self.stack_id = MODEL_ID
+        try:
+            self.stack = load_stack(MODEL_ID)
+        except InvalidRequestError:
+            self.stack = _DEFAULT_STACK
         self.switch_calls: list[str] = []
 
     def is_ready(self) -> bool:
@@ -37,6 +44,7 @@ class FakeEngine:
         seed: int | None,
         steps: int,
         loras: tuple[LoraSpec, ...] = (),
+        negative_prompt: str | None = None,
     ) -> EngineResult:
         self.generate_calls.append(
             {
@@ -46,6 +54,7 @@ class FakeEngine:
                 "seed": seed,
                 "steps": steps,
                 "loras": loras,
+                "negative_prompt": negative_prompt,
             }
         )
         return EngineResult(
@@ -65,6 +74,8 @@ class FakeEngine:
         seed: int | None,
         steps: int,
         loras: tuple[LoraSpec, ...] = (),
+        negative_prompt: str | None = None,
+        strength: float | None = None,
     ) -> EngineResult:
         self.edit_calls.append(
             {
@@ -75,6 +86,8 @@ class FakeEngine:
                 "seed": seed,
                 "steps": steps,
                 "loras": loras,
+                "negative_prompt": negative_prompt,
+                "strength": strength,
             }
         )
         if width is None or height is None:
@@ -93,6 +106,10 @@ class FakeEngine:
     def switch(self, stack_id: str) -> None:
         self.switch_calls.append(stack_id)
         self.stack_id = stack_id
+        try:
+            self.stack = load_stack(stack_id)
+        except InvalidRequestError:
+            pass
 
 
 class LoadingEngine(FakeEngine):

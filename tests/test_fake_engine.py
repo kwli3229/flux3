@@ -14,6 +14,7 @@ def test_fake_generate_returns_png_and_caption():
     assert result.revised_prompt.startswith("upsampled:")
     assert result.width == 1024 and result.height == 1024
     assert engine.is_ready() is True
+    assert engine.stack.id == MODEL_ID
 
 
 def test_loading_engine_is_not_ready():
@@ -23,7 +24,16 @@ def test_loading_engine_is_not_ready():
 def test_fake_switch_updates_stack_id():
     engine = FakeEngine()
     assert engine.stack_id == MODEL_ID
+    assert engine.stack.id == MODEL_ID
     engine.switch("other")
     assert engine.stack_id == "other"
+    assert engine.stack.id == MODEL_ID
     assert engine.is_ready() is True
     assert engine.switch_calls == ["other"]
+
+
+def test_fake_engine_survives_broken_stacks_dir(tmp_path, monkeypatch):
+    (tmp_path / "flux-3-klein.toml").write_text("this is { not valid toml")
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    engine = FakeEngine()
+    assert engine.stack.id == MODEL_ID

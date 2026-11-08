@@ -29,6 +29,7 @@ class EngineResult:
 
 class Engine(Protocol):
     stack_id: str
+    stack: Stack
 
     def is_ready(self) -> bool: ...
 
@@ -43,6 +44,7 @@ class Engine(Protocol):
         seed: int | None,
         steps: int,
         loras: tuple[LoraSpec, ...] = (),
+        negative_prompt: str | None = None,
     ) -> EngineResult: ...
 
     def edit(
@@ -55,6 +57,8 @@ class Engine(Protocol):
         seed: int | None,
         steps: int,
         loras: tuple[LoraSpec, ...] = (),
+        negative_prompt: str | None = None,
+        strength: float | None = None,
     ) -> EngineResult: ...
 
     def caption(self, prompt: str, images: list[Image.Image]) -> str: ...
@@ -72,8 +76,15 @@ class GGUFEngine:
         self._children: ChildServers | None = None
         self._pup: PupClient | None = None
         self._sd: SdClient | None = None
+        self._stack: Stack | None = None
         self.stack_id = MODEL_ID
         atexit.register(self.close)
+
+    @property
+    def stack(self) -> Stack:
+        if self._stack is None:
+            raise ServerError("model is still loading", status_code=503)
+        return self._stack
 
     def is_ready(self) -> bool:
         children = self._children
@@ -127,6 +138,7 @@ class GGUFEngine:
         except Exception as exc:
             self.close()
             raise ServerError(f"failed to start GGUF engines: {exc}", status_code=503) from exc
+        self._stack = stack
         self._ready = True
 
     def close(self) -> None:
@@ -146,6 +158,7 @@ class GGUFEngine:
         seed: int | None,
         steps: int,
         loras: tuple[LoraSpec, ...] = (),
+        negative_prompt: str | None = None,
     ) -> EngineResult:
         return self._run(
             prompt,
@@ -155,6 +168,7 @@ class GGUFEngine:
             seed=seed,
             steps=steps,
             loras=loras,
+            negative_prompt=negative_prompt,
         )
 
     def edit(
@@ -167,6 +181,8 @@ class GGUFEngine:
         seed: int | None,
         steps: int,
         loras: tuple[LoraSpec, ...] = (),
+        negative_prompt: str | None = None,
+        strength: float | None = None,
     ) -> EngineResult:
         rgb = [im.convert("RGB") for im in images]
         ref_w, ref_h = rgb[0].size
@@ -182,6 +198,8 @@ class GGUFEngine:
             seed=seed,
             steps=steps,
             loras=loras,
+            negative_prompt=negative_prompt,
+            strength=strength,
         )
 
     def caption(self, prompt: str, images: list[Image.Image]) -> str:
@@ -207,6 +225,8 @@ class GGUFEngine:
         seed: int | None,
         steps: int,
         loras: tuple[LoraSpec, ...] = (),
+        negative_prompt: str | None = None,
+        strength: float | None = None,
     ) -> EngineResult:
         with self._lock:
             pup = self._pup
@@ -215,17 +235,32 @@ class GGUFEngine:
             if pup is None or sd is None or children is None or not children.alive():
                 raise ServerError("model is still loading", status_code=503)
             try:
+                family = self._stack.family if self._stack is not None else "klein"
                 resolve_loras(loras)
                 clean = strip_lora_tags(prompt)
-                caption = pup.upsample(clean, images=images)
-                png = sd.generate(
-                    prompt=append_lora_tags(caption, loras),
-                    width=width,
-                    height=height,
-                    seed=seed,
-                    steps=steps,
-                    images=images,
-                )
+                if family == "sdxl":
+                    caption = clean
+                    png = sd.generate(
+                        prompt=clean,
+                        width=width,
+                        height=height,
+                        seed=seed,
+                        steps=steps,
+                        images=images,
+                        loras=loras,
+                        negative_prompt=negative_prompt,
+                        strength=strength,
+                    )
+                else:
+                    caption = pup.upsample(clean, images=images)
+                    png = sd.generate(
+                        prompt=append_lora_tags(caption, loras),
+                        width=width,
+                        height=height,
+                        seed=seed,
+                        steps=steps,
+                        images=images,
+                    )
                 out_w, out_h = _png_size(png)
             except Flux3Error:
                 raise

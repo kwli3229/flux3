@@ -41,6 +41,7 @@ def test_load_starts_children_and_becomes_ready():
     assert engine._pup is not None
     assert engine._sd is not None
     assert engine.stack_id == MODEL_ID
+    assert engine.stack.id == MODEL_ID
     assert start.call_args.args[0].id == MODEL_ID
     assert start.call_args.args[1] is weights
 
@@ -48,6 +49,7 @@ def test_load_starts_children_and_becomes_ready():
 def test_generate_upsamples_then_img_gen_and_releases_lock():
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._pup.upsample.return_value = "long fox caption"
@@ -74,6 +76,7 @@ def test_generate_strips_tags_and_appends_after_pup(tmp_path, monkeypatch):
     monkeypatch.setenv("FLUX3_LORA_DIR", str(tmp_path))
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._pup.upsample.return_value = "long fox caption"
@@ -95,6 +98,7 @@ def test_generate_strips_tags_and_appends_after_pup(tmp_path, monkeypatch):
 def test_generate_without_lora_prompt_equals_caption():
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._pup.upsample.return_value = "long fox caption"
@@ -109,6 +113,7 @@ def test_generate_unknown_lora_is_invalid_request(tmp_path, monkeypatch):
     monkeypatch.setenv("FLUX3_LORA_DIR", str(tmp_path))
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._sd = MagicMock()
@@ -130,6 +135,7 @@ def test_generate_unknown_lora_is_invalid_request(tmp_path, monkeypatch):
 def test_edit_passes_images_to_both_clients():
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._pup.upsample.return_value = "edit caption"
@@ -150,6 +156,7 @@ def test_edit_passes_images_to_both_clients():
 def test_edit_fills_only_missing_size_from_first_image():
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._pup.upsample.return_value = "edit caption"
@@ -169,6 +176,7 @@ def test_edit_fills_only_missing_size_from_first_image():
 def test_overlapping_generate_serializes_on_gpu_lock():
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._sd = MagicMock()
@@ -224,6 +232,7 @@ def test_overlapping_generate_serializes_on_gpu_lock():
 def test_lock_released_on_crash():
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._pup.upsample.return_value = "c"
@@ -246,6 +255,7 @@ def test_generate_before_ready_is_503():
 def test_generate_when_children_died_is_503():
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=False))
     engine._pup = MagicMock()
     engine._sd = MagicMock()
@@ -259,6 +269,7 @@ def test_generate_when_children_died_is_503():
 def test_generate_after_ready_cleared_still_runs_if_clients_live():
     engine = GGUFEngine()
     engine._ready = False
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._pup.upsample.return_value = "long fox caption"
@@ -273,6 +284,7 @@ def test_generate_after_ready_cleared_still_runs_if_clients_live():
 def test_corrupt_png_is_500():
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._pup.upsample.return_value = "c"
@@ -288,6 +300,7 @@ def test_corrupt_png_is_500():
 def test_caption_upsamples_images_and_skips_sd():
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._pup.upsample.return_value = "a blue square"
@@ -304,6 +317,7 @@ def test_caption_upsamples_images_and_skips_sd():
 def test_caption_allows_empty_prompt():
     engine = GGUFEngine()
     engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._pup.upsample.return_value = "described"
@@ -313,6 +327,51 @@ def test_caption_allows_empty_prompt():
     assert text == "described"
     engine._pup.upsample.assert_called_once_with("", images=images)
     engine._sd.generate.assert_not_called()
+
+
+def test_sdxl_generate_skips_pup_and_passes_user_prompt():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    result = engine.generate("a fox", width=1024, height=1024, seed=4, steps=8)
+    engine._pup.upsample.assert_not_called()
+    assert result.revised_prompt == "a fox"
+    kwargs = engine._sd.generate.call_args.kwargs
+    assert kwargs["prompt"] == "a fox"
+    assert kwargs["images"] is None
+
+
+def test_sdxl_edit_sends_images_and_strength():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    img = Image.new("RGB", (8, 8), (1, 2, 3))
+    result = engine.edit("fix", [img], width=None, height=None, seed=None, steps=8, strength=0.4)
+    engine._pup.upsample.assert_not_called()
+    assert result.revised_prompt == "fix"
+    kwargs = engine._sd.generate.call_args.kwargs
+    assert kwargs["images"] == [img]
+    assert kwargs["strength"] == 0.4
+
+
+def test_sdxl_caption_still_calls_pup():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "a caption"
+    img = Image.new("RGB", (8, 8), (1, 2, 3))
+    assert engine.caption("what is this", [img]) == "a caption"
+    engine._pup.upsample.assert_called_once()
 
 
 def test_caption_503_when_not_ready():
