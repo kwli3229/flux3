@@ -119,3 +119,26 @@ def test_blank_id_sibling_does_not_poison_klein(tmp_path, monkeypatch):
     ids = [s.id for s in list_stacks()]
     assert ids == ["flux-3-klein"]
     assert load_stack("flux-3-klein").id == "flux-3-klein"
+
+
+def test_load_stack_broken_target_reports_parse_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    (tmp_path / "flux-3-klein.toml").write_text(src.read_text().replace("ngl = 99", 'ngl = "99"', 1))
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
+    assert "integer" in exc.value.message
+    assert "ngl" in exc.value.message
+    assert "stack not found" not in exc.value.message
+
+
+def test_load_stack_unknown_with_broken_sibling_raises_parse_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    extra = src.read_text().replace('id = "flux-3-klein"', 'id = "extra"', 1)
+    extra = extra.replace("ngl = 99", 'ngl = "99"', 1)
+    _install_klein_and_extra(tmp_path, monkeypatch, extra)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("nope")
+    assert "stack not found" not in exc.value.message
+    assert "integer" in exc.value.message
+    assert "ngl" in exc.value.message

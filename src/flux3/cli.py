@@ -195,7 +195,7 @@ def build_app(
 ) -> typer.Typer:
     cli = typer.Typer(no_args_is_help=True, add_completion=False)
 
-    def resolve() -> tuple[httpx.Client | None, str | None, Engine | None]:
+    def resolve(*, require_ready: bool = True) -> tuple[httpx.Client | None, str | None, Engine | None]:
         # None factory → production httpx.Client (refuse → ServerError).
         # Non-None factory returning None → tests use engine_factory(); otherwise use the client.
         if http_client_factory is not None:
@@ -205,6 +205,10 @@ def build_app(
         else:
             client = httpx.Client()
         base = base_url_factory()
+        if not require_ready:
+            if _health(client, base) is None:
+                raise ServerError("start flux3 serve", status_code=503)
+            return client, base, None
         if wait_for_server(client, base, wait_s=wait_s, poll_s=poll_s):
             return client, base, None
         raise ServerError("start flux3 serve", status_code=503)
@@ -326,7 +330,7 @@ def build_app(
     @cli.command("stacks")
     def stacks_cmd() -> None:
         try:
-            client, base, _engine = resolve()
+            client, base, _engine = resolve(require_ready=False)
             assert client is not None and base is not None
             response = client.get(f"{base}/v1/models", timeout=30.0)
             if response.status_code >= 400:
@@ -341,7 +345,7 @@ def build_app(
     @cli.command("stack")
     def stack_cmd(name: str = typer.Argument(...)) -> None:
         try:
-            client, base, _engine = resolve()
+            client, base, _engine = resolve(require_ready=False)
             assert client is not None and base is not None
             response = client.post(
                 f"{base}/v1/stacks/load",

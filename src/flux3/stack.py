@@ -163,7 +163,18 @@ def list_stacks() -> list[Stack]:
 
 
 def load_stack(stack_id: str) -> Stack:
-    for stack in list_stacks():
-        if stack.id == stack_id:
-            return stack
+    root = stacks_dir()
+    parse_error: InvalidRequestError | None = None
+    if root.is_dir():
+        for path in sorted(root.glob("*.toml")):
+            try:
+                stack = _load_stack_file(path)
+            except InvalidRequestError as exc:
+                if parse_error is None:
+                    parse_error = exc
+                continue
+            if stack.id == stack_id:
+                return stack
+    if parse_error is not None:
+        raise parse_error
     raise InvalidRequestError("stack not found", param="id")

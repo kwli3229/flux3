@@ -83,6 +83,20 @@ def test_stacks_load_unknown_id_is_404():
     assert "stack not found" in response.json()["error"]["message"]
 
 
+def test_stacks_load_broken_target_is_400_not_404(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    (tmp_path / "flux-3-klein.toml").write_text(src.read_text().replace("ngl = 99", 'ngl = "99"', 1))
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post("/v1/stacks/load", json={"id": "flux-3-klein"})
+    assert response.status_code == 400
+    body = response.json()["error"]
+    assert body["type"] == "invalid_request_error"
+    assert "integer" in body["message"]
+    assert "ngl" in body["message"]
+    assert "stack not found" not in body["message"]
+
+
 def test_stacks_load_missing_id_is_400():
     client = TestClient(create_app(FakeEngine()))
     response = client.post("/v1/stacks/load", json={})

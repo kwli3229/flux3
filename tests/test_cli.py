@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from flux3.api import create_app
 from flux3.cli import build_app
 from flux3.errors import ServerError
-from tests.fake_engine import FakeEngine, tiny_png_bytes
+from tests.fake_engine import FakeEngine, LoadingEngine, tiny_png_bytes
 
 runner = CliRunner()
 
@@ -398,6 +398,80 @@ def test_stacks_when_serve_down_exits_1(tmp_path, monkeypatch):
     result = runner.invoke(
         build_app(wait_s=0.05, poll_s=0.01),
         ["stacks"],
+    )
+    assert result.exit_code == 1
+    assert "flux3 serve" in f"{result.stderr}{result.output}".lower()
+
+
+def test_stacks_when_health_503_still_lists(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    server_engine = LoadingEngine()
+    http = TestClient(create_app(server_engine))
+
+    class ClientAdapter:
+        def get(self, url, **kwargs):
+            kwargs.pop("timeout", None)
+            return http.get(urlparse(url).path, **kwargs)
+
+        def post(self, url, **kwargs):
+            kwargs.pop("timeout", None)
+            return http.post(urlparse(url).path, **kwargs)
+
+    result = runner.invoke(
+        build_app(
+            engine_factory=lambda: FakeEngine(),
+            http_client_factory=lambda: ClientAdapter(),
+            base_url_factory=lambda: "http://test",
+            wait_s=0.05,
+            poll_s=0.01,
+        ),
+        ["stacks"],
+    )
+    assert result.exit_code == 0, result.output
+    assert "flux-3-klein" in result.stdout
+
+
+def test_stack_when_health_503_still_posts_load(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from flux3.stack import load_stack
+
+    monkeypatch.chdir(tmp_path)
+    klein = load_stack("flux-3-klein")
+    other = replace(klein, id="other")
+    monkeypatch.setattr("flux3.api.list_stacks", lambda: [klein, other])
+    server_engine = LoadingEngine()
+    http = TestClient(create_app(server_engine))
+
+    class ClientAdapter:
+        def get(self, url, **kwargs):
+            kwargs.pop("timeout", None)
+            return http.get(urlparse(url).path, **kwargs)
+
+        def post(self, url, **kwargs):
+            kwargs.pop("timeout", None)
+            return http.post(urlparse(url).path, **kwargs)
+
+    result = runner.invoke(
+        build_app(
+            engine_factory=lambda: FakeEngine(),
+            http_client_factory=lambda: ClientAdapter(),
+            base_url_factory=lambda: "http://test",
+            wait_s=0.05,
+            poll_s=0.01,
+        ),
+        ["stack", "other"],
+    )
+    assert result.exit_code == 0, result.output
+    assert server_engine.switch_calls == ["other"]
+
+
+def test_stack_when_serve_down_exits_1(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FLUX3_BASE_URL", "http://127.0.0.1:1")
+    result = runner.invoke(
+        build_app(wait_s=0.05, poll_s=0.01),
+        ["stack", "flux-3-klein"],
     )
     assert result.exit_code == 1
     assert "flux3 serve" in f"{result.stderr}{result.output}".lower()

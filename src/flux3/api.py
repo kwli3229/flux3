@@ -18,7 +18,7 @@ from flux3.filenames import filename_stem
 from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
 from flux3.schemas import parse_image_request
-from flux3.stack import list_stacks
+from flux3.stack import list_stacks, load_stack
 
 
 def _stack_id(engine: Engine) -> str:
@@ -129,13 +129,18 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         stack_id = stack_id.strip()
         known = {stack.id for stack in list_stacks()}
         if stack_id not in known:
-            raise ServerError("stack not found", status_code=404)
+            try:
+                load_stack(stack_id)
+            except InvalidRequestError as exc:
+                if exc.message == "stack not found":
+                    raise ServerError("stack not found", status_code=404) from exc
+                raise
         if _stack_id(engine) == stack_id and engine.is_ready():
             return JSONResponse({"id": stack_id, "status": "ok"})
         try:
             await asyncio.to_thread(engine.switch, stack_id)
         except InvalidRequestError as exc:
-            if exc.param == "id":
+            if exc.message == "stack not found":
                 raise ServerError("stack not found", status_code=404) from exc
             raise
         except Flux3Error:
