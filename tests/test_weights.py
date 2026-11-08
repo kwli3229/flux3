@@ -2,6 +2,7 @@ from dataclasses import replace
 from unittest.mock import patch
 
 from flux3.constants import HF_KLEIN_ID
+from flux3.lora import lora_dir
 from flux3.stack import load_stack
 from flux3.weights import download_weights
 
@@ -64,3 +65,29 @@ def test_download_uses_stack_fields_not_klein_names():
         paths = download_weights(stack)
     assert ("org/other", "other.gguf") in calls
     assert paths.pup.endswith("other.gguf")
+
+
+def test_sdxl_downloads_checkpoint_and_skips_klein_vae(tmp_path, monkeypatch):
+    stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    monkeypatch.setenv("FLUX3_LORA_DIR", str(tmp_path))
+    calls = []
+
+    def fake_hub(repo_id, filename, **kwargs):
+        calls.append((repo_id, filename))
+        path = tmp_path / filename.replace("/", "_")
+        path.write_bytes(b"x")
+        return str(path)
+
+    with (
+        patch("flux3.weights.hf_hub_download", side_effect=fake_hub),
+        patch("flux3.weights._local_klein_vae", return_value="/klein/ae.safetensors"),
+    ):
+        paths = download_weights(stack)
+    assert paths.checkpoint.endswith("CyberRealisticXLPlay_V10.0_FP16.safetensors") or "CyberRealisticXLPlay_V10.0_FP16.safetensors" in paths.checkpoint
+    assert paths.te == ""
+    assert paths.dit == ""
+    assert paths.vae == ""
+    assert not any(repo == HF_KLEIN_ID for repo, _ in calls)
+    assert (stack.weights.checkpoint_repo, stack.weights.checkpoint_file) in calls
+    dest = tmp_path / "dmd2_sdxl_4step_lora_fp16.safetensors"
+    assert dest.is_file()

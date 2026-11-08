@@ -132,13 +132,20 @@ def start_children(
         sd_bin,
         "--listen-ip", sd_host,
         "--listen-port", str(sd_port),
-        "--diffusion-model", weights.dit,
-        "--llm", weights.te,
-        "--vae", weights.vae,
+    ]
+    if stack.family == "sdxl":
+        sd_cmd.extend(["--model", weights.checkpoint])
+    else:
+        sd_cmd.extend([
+            "--diffusion-model", weights.dit,
+            "--llm", weights.te,
+            "--vae", weights.vae,
+        ])
+    sd_cmd.extend([
         "--cfg-scale", str(stack.sd.cfg_scale),
         "--sampling-method", stack.sd.sampling_method,
         "--lora-model-dir", str(lora_path),
-    ]
+    ])
     llama = subprocess.Popen(llama_cmd)
     try:
         sd = subprocess.Popen(sd_cmd)

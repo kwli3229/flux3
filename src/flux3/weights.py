@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from huggingface_hub import hf_hub_download, try_to_load_from_cache
 
 from flux3.constants import HF_KLEIN_ID, VAE_NAME
 from flux3.errors import ServerError
+from flux3.lora import lora_dir
 from flux3.stack import Stack
 
 
@@ -15,9 +17,10 @@ class WeightPaths:
     pup: str
     mmproj: str
     prompts: str
-    te: str
-    dit: str
-    vae: str
+    te: str = ""
+    dit: str = ""
+    vae: str = ""
+    checkpoint: str = ""
 
 
 def _local_klein_vae() -> str | None:
@@ -39,11 +42,27 @@ def _hub(repo_id: str, filename: str) -> str:
 
 def download_weights(stack: Stack) -> WeightPaths:
     w = stack.weights
+    pup = _hub(w.pup_repo, w.pup_file)
+    mmproj = _hub(w.pup_repo, w.mmproj_file)
+    prompts = _hub(w.pup_repo, w.prompts_file)
+    for lora in stack.always_loras:
+        src = _hub(lora.repo, lora.file)
+        dest = lora_dir() / Path(lora.file).name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if Path(src).resolve() != dest.resolve():
+            shutil.copy2(src, dest)
+    if stack.family == "sdxl":
+        assert w.checkpoint_repo is not None and w.checkpoint_file is not None
+        return WeightPaths(
+            pup=pup, mmproj=mmproj, prompts=prompts,
+            checkpoint=_hub(w.checkpoint_repo, w.checkpoint_file),
+        )
+    assert w.te_repo is not None and w.te_file is not None
+    assert w.dit_repo is not None and w.dit_file is not None
+    assert w.vae_repo is not None and w.vae_file is not None
     vae = _local_klein_vae() or _hub(w.vae_repo, w.vae_file)
     return WeightPaths(
-        pup=_hub(w.pup_repo, w.pup_file),
-        mmproj=_hub(w.pup_repo, w.mmproj_file),
-        prompts=_hub(w.pup_repo, w.prompts_file),
+        pup=pup, mmproj=mmproj, prompts=prompts,
         te=_hub(w.te_repo, w.te_file),
         dit=_hub(w.dit_repo, w.dit_file),
         vae=vae,

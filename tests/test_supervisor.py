@@ -19,6 +19,16 @@ WEIGHTS = WeightPaths(
     vae="/w/ae.safetensors",
 )
 
+SDXL_WEIGHTS = WeightPaths(
+    pup="/w/pup.gguf",
+    mmproj="/w/mmproj.gguf",
+    prompts="/w/system_prompts.json",
+    te="",
+    dit="",
+    vae="",
+    checkpoint="/w/xl.safetensors",
+)
+
 KLEIN = load_stack("flux-3-klein")
 
 
@@ -226,5 +236,47 @@ def test_start_children_uses_stack_llama_and_sd_fields():
     assert llama_argv[llama_argv.index("-c") + 1] == "1024"
     assert sd_argv[sd_argv.index("--cfg-scale") + 1] == "2.5"
     assert sd_argv[sd_argv.index("--sampling-method") + 1] == "heun"
+    children.stop()
+
+
+def test_sdxl_start_uses_model_flag_not_trio():
+    stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    pops = []
+
+    def fake_popen(argv, **kwargs):
+        pops.append(argv)
+        proc = MagicMock()
+        proc.poll.return_value = None
+        proc.pid = 1
+        return proc
+
+    llama_ok = httpx.Response(200, json={})
+    sd_ok = httpx.Response(200, json={"state": "ready"})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return llama_ok
+        if request.url.path == "/sdcpp/v1/models/status":
+            return sd_ok
+        return httpx.Response(404)
+
+    real_client = httpx.Client
+    with (
+        patch("flux3.supervisor.subprocess.Popen", side_effect=fake_popen),
+        patch("flux3.supervisor.free_localhost_port", side_effect=[41001, 41002]),
+        patch("flux3.supervisor._binary", side_effect=lambda name, env: f"/bin/{name}"),
+        patch(
+            "flux3.supervisor.httpx.Client",
+            side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
+        ),
+    ):
+        children = start_children(stack, SDXL_WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
+    llama_argv, sd_argv = pops
+    assert "-m" in llama_argv and "/w/pup.gguf" in llama_argv
+    assert "--model" in sd_argv and "/w/xl.safetensors" in sd_argv
+    assert "--diffusion-model" not in sd_argv
+    assert "--llm" not in sd_argv
+    assert "--vae" not in sd_argv
+    assert "--sampling-method" in sd_argv and "lcm" in sd_argv
     children.stop()
 
