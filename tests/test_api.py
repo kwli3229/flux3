@@ -79,6 +79,7 @@ def test_root_serves_html_ui():
     assert 'title="Recent"' in body
     rail = body[body.find('id="rail"') : body.find('id="studio-cols"')]
     assert rail.find('title="Live"') < rail.find('title="Edit"') < rail.find('title="Queue"') < rail.find('title="Recent"')
+    assert rail.count('aria-pressed="true"') == 4
     cols = body[body.find('id="studio-cols"') : body.find('id="caption-card"')]
     assert cols.find('id="col-edit"') < cols.find('id="col-queue"') < cols.find('id="col-recent"') < cols.find('id="col-live"')
     edit_idx = body.find('id="tab-edit"')
