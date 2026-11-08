@@ -6,8 +6,10 @@ from PIL import Image
 
 from flux3.errors import ServerError
 from flux3.pup_client import PupClient
+from flux3.stack import load_stack
 
 PROMPTS = {"t2i": "T2I SYSTEM", "i2i": "I2I SYSTEM"}
+KLEIN = load_stack("flux-3-klein")
 
 
 def _client(handler) -> PupClient:
@@ -15,6 +17,9 @@ def _client(handler) -> PupClient:
     return PupClient(
         "http://127.0.0.1:9",
         prompts=PROMPTS,
+        max_tokens=KLEIN.pup.max_tokens,
+        presence_penalty=KLEIN.pup.presence_penalty,
+        i2i_scaffold=KLEIN.pup.i2i_scaffold,
         http=httpx.Client(transport=transport, base_url="http://127.0.0.1:9"),
     )
 

@@ -1,13 +1,16 @@
 import threading
+from dataclasses import replace
 from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 import pytest
 from PIL import Image
 
+from flux3.constants import MODEL_ID
 from flux3.engine import EngineResult, GGUFEngine
 from flux3.errors import InvalidRequestError, ServerError
 from flux3.lora import LoraSpec
+from flux3.stack import load_stack
 from flux3.supervisor import ChildServers
 from tests.fake_engine import tiny_png_bytes
 
@@ -36,6 +39,9 @@ def test_load_starts_children_and_becomes_ready():
     assert engine.is_ready()
     assert engine._pup is not None
     assert engine._sd is not None
+    assert engine.stack_id == MODEL_ID
+    assert start.call_args.args[0].id == MODEL_ID
+    assert start.call_args.args[1] is weights
 
 
 def test_generate_upsamples_then_img_gen_and_releases_lock():
@@ -299,4 +305,174 @@ def test_caption_503_when_not_ready():
     with pytest.raises(ServerError) as exc:
         engine.caption("x", [_png_image()])
     assert exc.value.status_code == 503
+
+
+def test_load_unknown_stack_is_503():
+    engine = GGUFEngine()
+    with pytest.raises(ServerError) as exc:
+        engine.load("definitely-missing")
+    assert exc.value.status_code == 503
+    assert "stack not found" in exc.value.message
+    assert engine.is_ready() is False
+
+
+def test_switch_same_id_does_not_recycle():
+    weights = MagicMock()
+    weights.prompts = "/tmp/system_prompts.json"
+    children = ChildServers(
+        llama=MagicMock(poll=MagicMock(return_value=None)),
+        sd=MagicMock(poll=MagicMock(return_value=None)),
+        llama_url="http://127.0.0.1:1",
+        sd_url="http://127.0.0.1:2",
+    )
+    engine = GGUFEngine()
+    with (
+        patch("flux3.engine.download_weights", return_value=weights),
+        patch("flux3.engine.start_children", return_value=children) as start,
+        patch("flux3.engine.load_system_prompts", return_value={"t2i": "T", "i2i": "I"}),
+    ):
+        engine.load("flux-3-klein")
+        start.reset_mock()
+        engine.switch("flux-3-klein")
+    start.assert_not_called()
+    assert engine.is_ready()
+    assert engine.stack_id == "flux-3-klein"
+
+
+def test_switch_recycles_children_and_updates_stack_id():
+    weights = MagicMock()
+    weights.prompts = "/tmp/system_prompts.json"
+    first = ChildServers(
+        llama=MagicMock(poll=MagicMock(return_value=None)),
+        sd=MagicMock(poll=MagicMock(return_value=None)),
+        llama_url="http://127.0.0.1:1",
+        sd_url="http://127.0.0.1:2",
+    )
+    second = ChildServers(
+        llama=MagicMock(poll=MagicMock(return_value=None)),
+        sd=MagicMock(poll=MagicMock(return_value=None)),
+        llama_url="http://127.0.0.1:3",
+        sd_url="http://127.0.0.1:4",
+    )
+    klein = load_stack("flux-3-klein")
+    other = replace(klein, id="other")
+
+    def fake_load(stack_id: str):
+        return klein if stack_id == "flux-3-klein" else other
+
+    engine = GGUFEngine()
+    with (
+        patch("flux3.engine.load_stack", side_effect=fake_load),
+        patch("flux3.engine.download_weights", return_value=weights),
+        patch("flux3.engine.start_children", side_effect=[first, second]) as start,
+        patch("flux3.engine.load_system_prompts", return_value={"t2i": "T", "i2i": "I"}),
+    ):
+        engine.load("flux-3-klein")
+        engine.switch("other")
+    assert start.call_count == 2
+    assert start.call_args.args[0].id == "other"
+    first.llama.terminate.assert_called()
+    first.sd.terminate.assert_called()
+    assert engine.stack_id == "other"
+    assert engine.is_ready()
+    assert engine._sd is not None
+
+
+def test_switch_failure_stops_children_and_stays_not_ready():
+    weights = MagicMock()
+    weights.prompts = "/tmp/system_prompts.json"
+    first = ChildServers(
+        llama=MagicMock(poll=MagicMock(return_value=None)),
+        sd=MagicMock(poll=MagicMock(return_value=None)),
+        llama_url="http://127.0.0.1:1",
+        sd_url="http://127.0.0.1:2",
+    )
+    klein = load_stack("flux-3-klein")
+    other = replace(klein, id="other")
+
+    def fake_load(stack_id: str):
+        return klein if stack_id == "flux-3-klein" else other
+
+    engine = GGUFEngine()
+    with (
+        patch("flux3.engine.load_stack", side_effect=fake_load),
+        patch("flux3.engine.download_weights", return_value=weights),
+        patch(
+            "flux3.engine.start_children",
+            side_effect=[first, ServerError("child died", status_code=503)],
+        ),
+        patch("flux3.engine.load_system_prompts", return_value={"t2i": "T", "i2i": "I"}),
+    ):
+        engine.load("flux-3-klein")
+        with pytest.raises(ServerError, match="child died"):
+            engine.switch("other")
+    first.llama.terminate.assert_called()
+    assert engine.is_ready() is False
+
+
+def test_switch_waits_for_gpu_lock():
+    weights = MagicMock()
+    weights.prompts = "/tmp/system_prompts.json"
+    first = ChildServers(
+        llama=MagicMock(poll=MagicMock(return_value=None)),
+        sd=MagicMock(poll=MagicMock(return_value=None)),
+        llama_url="http://127.0.0.1:1",
+        sd_url="http://127.0.0.1:2",
+    )
+    second = ChildServers(
+        llama=MagicMock(poll=MagicMock(return_value=None)),
+        sd=MagicMock(poll=MagicMock(return_value=None)),
+        llama_url="http://127.0.0.1:3",
+        sd_url="http://127.0.0.1:4",
+    )
+    klein = load_stack("flux-3-klein")
+    other = replace(klein, id="other")
+
+    def fake_load(stack_id: str):
+        return klein if stack_id == "flux-3-klein" else other
+
+    engine = GGUFEngine()
+    with (
+        patch("flux3.engine.load_stack", side_effect=fake_load),
+        patch("flux3.engine.download_weights", return_value=weights),
+        patch("flux3.engine.start_children", side_effect=[first, second]),
+        patch("flux3.engine.load_system_prompts", return_value={"t2i": "T", "i2i": "I"}),
+    ):
+        engine.load("flux-3-klein")
+        engine._pup = MagicMock()
+        engine._sd = MagicMock()
+        engine._sd.generate.return_value = tiny_png_bytes()
+        first_in = threading.Event()
+        switch_started = threading.Event()
+        order: list[str] = []
+
+        def upsample(prompt, images=None):
+            order.append("upsample")
+            first_in.set()
+            assert switch_started.wait(timeout=2)
+            return "cap"
+
+        engine._pup.upsample.side_effect = upsample
+
+        def gen():
+            engine.generate("first", width=64, height=64, seed=None, steps=16)
+
+        def sw():
+            assert first_in.wait(timeout=2)
+            switch_started.set()
+            order.append("switch-enter")
+            engine.switch("other")
+            order.append("switch-done")
+
+        t1 = threading.Thread(target=gen)
+        t2 = threading.Thread(target=sw)
+        t1.start()
+        t2.start()
+        t1.join(timeout=5)
+        t2.join(timeout=5)
+        assert not t1.is_alive() and not t2.is_alive()
+    assert order[0] == "upsample"
+    assert "switch-enter" in order
+    assert order[-1] == "switch-done"
+    assert engine.stack_id == "other"
 

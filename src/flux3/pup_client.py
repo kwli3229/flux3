@@ -8,7 +8,6 @@ from pathlib import Path
 import httpx
 from PIL import Image
 
-from flux3.constants import I2I_USER_SCAFFOLD, PUP_MAX_TOKENS, PUP_PRESENCE_PENALTY
 from flux3.errors import ServerError
 
 
@@ -30,10 +29,16 @@ class PupClient:
         base_url: str,
         *,
         prompts: dict[str, str],
+        max_tokens: int,
+        presence_penalty: float,
+        i2i_scaffold: str,
         http: httpx.Client | None = None,
     ) -> None:
         self._base = base_url.rstrip("/")
         self._prompts = prompts
+        self._max_tokens = max_tokens
+        self._presence_penalty = presence_penalty
+        self._i2i_scaffold = i2i_scaffold
         self._http = http or httpx.Client(timeout=120.0)
 
     def upsample(
@@ -47,7 +52,7 @@ class PupClient:
                 ],
                 {
                     "type": "text",
-                    "text": I2I_USER_SCAFFOLD.format(instruction=prompt),
+                    "text": self._i2i_scaffold.format(instruction=prompt),
                 },
             ]
             system = self._prompts["i2i"]
@@ -64,8 +69,8 @@ class PupClient:
                     ],
                     "chat_template_kwargs": {"enable_thinking": False},
                     "temperature": 0,
-                    "presence_penalty": PUP_PRESENCE_PENALTY,
-                    "max_tokens": PUP_MAX_TOKENS,
+                    "presence_penalty": self._presence_penalty,
+                    "max_tokens": self._max_tokens,
                 },
             )
             response.raise_for_status()

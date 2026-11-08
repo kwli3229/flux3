@@ -5,6 +5,7 @@ from io import BytesIO
 
 from PIL import Image
 
+from flux3.constants import MODEL_ID
 from flux3.engine import EngineResult
 from flux3.errors import ServerError
 from flux3.lora import LoraSpec
@@ -21,6 +22,8 @@ class FakeEngine:
         self.generate_calls: list[dict] = []
         self.edit_calls: list[dict] = []
         self.caption_calls: list[dict] = []
+        self.stack_id = MODEL_ID
+        self.switch_calls: list[str] = []
 
     def is_ready(self) -> bool:
         return True
@@ -86,6 +89,10 @@ class FakeEngine:
     def caption(self, prompt: str, images: list[Image.Image]) -> str:
         self.caption_calls.append({"prompt": prompt, "n_images": len(images)})
         return f"caption: {prompt}" if prompt else "caption: describe"
+
+    def switch(self, stack_id: str) -> None:
+        self.switch_calls.append(stack_id)
+        self.stack_id = stack_id
 
 
 class LoadingEngine(FakeEngine):

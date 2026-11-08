@@ -15,7 +15,7 @@ def test_serve_binds_tailscale_ip(monkeypatch):
         def is_ready(self):
             return False
 
-        def load(self):
+        def load(self, stack_id=None):
             pass
 
     monkeypatch.setattr("flux3.serve.tailscale_ipv4", lambda: "100.64.9.9")
@@ -34,3 +34,55 @@ def test_serve_exits_without_tailscale(monkeypatch):
         assert False, "should have raised"
     except ServerError as exc:
         assert "Tailscale" in exc.message
+
+
+def test_serve_load_uses_stack_arg(monkeypatch):
+    import threading
+
+    calls = {}
+    loaded = threading.Event()
+
+    class FakeUvicorn:
+        @staticmethod
+        def run(app, host, port):
+            assert loaded.wait(timeout=2)
+
+    class StubEngine:
+        def is_ready(self):
+            return False
+
+        def load(self, stack_id=None):
+            calls["stack_id"] = stack_id
+            loaded.set()
+
+    monkeypatch.setattr("flux3.serve.tailscale_ipv4", lambda: "100.64.9.9")
+    monkeypatch.setattr("flux3.serve.uvicorn", FakeUvicorn)
+    monkeypatch.delenv("FLUX3_STACK", raising=False)
+    run_serve(port=3333, engine=StubEngine(), stack="flux-3-klein")
+    assert calls["stack_id"] == "flux-3-klein"
+
+
+def test_serve_load_uses_env_when_stack_omitted(monkeypatch):
+    import threading
+
+    calls = {}
+    loaded = threading.Event()
+
+    class FakeUvicorn:
+        @staticmethod
+        def run(app, host, port):
+            assert loaded.wait(timeout=2)
+
+    class StubEngine:
+        def is_ready(self):
+            return False
+
+        def load(self, stack_id=None):
+            calls["stack_id"] = stack_id
+            loaded.set()
+
+    monkeypatch.setattr("flux3.serve.tailscale_ipv4", lambda: "100.64.9.9")
+    monkeypatch.setattr("flux3.serve.uvicorn", FakeUvicorn)
+    monkeypatch.setenv("FLUX3_STACK", "from-env")
+    run_serve(port=3333, engine=StubEngine())
+    assert calls["stack_id"] == "from-env"
