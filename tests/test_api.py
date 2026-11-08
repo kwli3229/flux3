@@ -67,6 +67,20 @@ def test_root_serves_html_ui():
     assert 'hidden' in body[body.find('id="caption-card"') : body.find('id="caption-card"') + 80]
     assert "Append" not in body[body.find("caption-card") : body.find("caption-card") + 400]
     assert "Close" not in body[body.find("caption-card") : body.find("caption-card") + 400]
+    assert 'id="rail"' in body
+    assert 'id="studio-cols"' in body
+    assert 'id="col-live"' in body
+    assert 'id="col-edit"' in body
+    assert 'id="col-queue"' in body
+    assert 'id="col-recent"' in body
+    assert 'title="Live"' in body
+    assert 'title="Edit"' in body
+    assert 'title="Queue"' in body
+    assert 'title="Recent"' in body
+    rail = body[body.find('id="rail"') : body.find('id="studio-cols"')]
+    assert rail.find('title="Live"') < rail.find('title="Edit"') < rail.find('title="Queue"') < rail.find('title="Recent"')
+    cols = body[body.find('id="studio-cols"') : body.find('id="caption-card"')]
+    assert cols.find('id="col-edit"') < cols.find('id="col-queue"') < cols.find('id="col-recent"') < cols.find('id="col-live"')
     edit_idx = body.find('id="tab-edit"')
     gen_idx = body.find('id="tab-generate"')
     assert 0 <= edit_idx < gen_idx
@@ -91,6 +105,10 @@ def test_studio_css_background():
     show_css = css.split(".thumbs .show")[1].split("}")[0]
     assert "position: static" in show_css
     assert "width: 100%" in show_css
+    assert "grid-template-columns: 36px 1fr" in css
+    assert ".studio-cols" in css
+    assert "1fr" in css.split(".studio-cols")[1].split("}")[0]
+    assert "@media (max-width: 799px)" not in css
 
 
 def test_generate_returns_b64_png_and_revised_prompt():
