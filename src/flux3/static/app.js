@@ -17,16 +17,14 @@ const tabEdit = document.getElementById("tab-edit");
 const drop = document.getElementById("drop");
 const fileInput = document.getElementById("images");
 const thumbs = document.getElementById("thumbs");
-const captionCard = document.getElementById("caption-card");
-const captionText = document.getElementById("caption-text");
+const captionList = document.getElementById("caption-list");
 const captionCache = new WeakMap();
 const captionBusy = new WeakSet();
-let captionFile = null;
 const queueEl = document.getElementById("queue");
 const galleryEl = document.getElementById("gallery");
 const rail = document.getElementById("rail");
 const studioCols = document.getElementById("studio-cols");
-const COL_IDS = ["edit","queue","recent","live"];
+const COL_IDS = ["edit","queue","recent","live","caption"];
 const DEFAULT_COLS = ["edit","queue","recent","live"];
 const COLS_KEY = "flux3.studio.columns";
 
@@ -97,9 +95,6 @@ function setTab(next) {
   tabEdit.classList.toggle("active", mode === "edit");
   editFiles.classList.toggle("hidden", mode !== "edit");
   sizeOmit.disabled = mode !== "edit";
-  if (mode !== "edit") {
-    captionCard.hidden = true;
-  }
   if (mode === "generate" && sizePreset.value === "") {
     sizePreset.value = "1024x1024";
   }
@@ -165,12 +160,9 @@ function renderThumbs() {
     btn.addEventListener("click", (event) => {
       event.stopPropagation();
       captionCache.delete(file);
-      if (captionFile === file) {
-        captionCard.hidden = true;
-        captionFile = null;
-      }
       refFiles.splice(index, 1);
       renderThumbs();
+      renderCaptionList();
     });
     const show = document.createElement("button");
     show.type = "button";
@@ -189,27 +181,44 @@ function renderThumbs() {
   });
 }
 
-function hideCaptionCard() {
-  captionCard.hidden = true;
+function revealCaptionCol() {
+  if (visibleCols.indexOf("caption") >= 0) return;
+  visibleCols.push("caption");
+  applyCols();
 }
 
-function appendCaption() {
-  const value = captionText.value || "";
-  const start = captionText.selectionStart;
-  const end = captionText.selectionEnd;
-  const span = start !== end ? value.slice(start, end) : value;
-  if (!span) return;
-  const promptEl = document.getElementById("prompt");
-  promptEl.value = promptEl.value ? promptEl.value + "\n" + span : span;
+function renderCaptionList() {
+  captionList.innerHTML = "";
+  refFiles.forEach((file) => {
+    const text = captionCache.get(file);
+    if (text === undefined) return;
+    const li = document.createElement("li");
+    const img = document.createElement("img");
+    img.alt = "caption ref";
+    img.src = URL.createObjectURL(file);
+    const area = document.createElement("textarea");
+    area.readOnly = true;
+    area.value = text;
+    area.addEventListener("mouseup", () => {
+      const start = area.selectionStart;
+      const end = area.selectionEnd;
+      if (start === end) return;
+      const span = area.value.slice(start, end);
+      const promptEl = document.getElementById("prompt");
+      promptEl.value = promptEl.value ? promptEl.value + "\n" + span : span;
+    });
+    li.appendChild(img);
+    li.appendChild(area);
+    captionList.appendChild(li);
+  });
 }
 
 async function showCaption(file, button) {
   hideError();
   const cached = captionCache.get(file);
   if (cached !== undefined) {
-    captionFile = file;
-    captionText.value = cached;
-    captionCard.hidden = false;
+    renderCaptionList();
+    revealCaptionCol();
     return;
   }
   if (captionBusy.has(file)) return;
@@ -232,9 +241,8 @@ async function showCaption(file, button) {
     if (!refFiles.includes(file)) return;
     const text = json && json.text ? json.text : "";
     captionCache.set(file, text);
-    captionFile = file;
-    captionText.value = text;
-    captionCard.hidden = false;
+    renderCaptionList();
+    revealCaptionCol();
   } catch (err) {
     showError(String(err && err.message ? err.message : err));
   } finally {
@@ -242,15 +250,6 @@ async function showCaption(file, button) {
     renderThumbs();
   }
 }
-
-captionCard.addEventListener("click", (event) => {
-  if (event.target === captionText) return;
-  appendCaption();
-});
-captionCard.addEventListener("contextmenu", (event) => {
-  event.preventDefault();
-  hideCaptionCard();
-});
 
 function isImageFile(file) {
   const type = file.type || "";

@@ -492,12 +492,14 @@ def test_studio_caption_helper_js():
     assert "WeakMap" in js
     assert "selectionStart" in js
     assert "selectionEnd" in js
-    assert "contextmenu" in js
-    assert "preventDefault" in js
-    assert "caption-text" in js
+    assert "mouseup" in js
+    assert 'visibleCols.push("caption")' in js
+    assert "caption-card" not in js
     assert "model is still loading" in js
     assert "refFiles.includes" in js
     assert "captionCache.delete" in js
+    assert "caption" in js
+    assert '["edit","queue","recent","live"]' in js
 
 
 def test_studio_column_rail_js():
