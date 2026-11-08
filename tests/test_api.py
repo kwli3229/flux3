@@ -499,6 +499,19 @@ def test_studio_caption_helper_js():
     assert "captionCache.delete" in js
 
 
+def test_studio_column_rail_js():
+    js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
+    assert "flux3.studio.columns" in js
+    assert '["edit","queue","recent","live"]' in js
+    assert "visibleCols" in js
+    assert "splice" in js
+    assert "push" in js
+    assert "length === 1" in js or "length == 1" in js
+    assert "gridTemplateColumns" in js
+    assert '"1fr"' in js
+    assert "aria-pressed" in js
+
+
 def test_list_jobs_metadata_newest_first():
     now = [1000.0]
     seq = {"n": 0}

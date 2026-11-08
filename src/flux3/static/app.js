@@ -24,6 +24,64 @@ const captionBusy = new WeakSet();
 let captionFile = null;
 const queueEl = document.getElementById("queue");
 const galleryEl = document.getElementById("gallery");
+const rail = document.getElementById("rail");
+const studioCols = document.getElementById("studio-cols");
+const COL_IDS = ["edit","queue","recent","live"];
+const DEFAULT_COLS = ["edit","queue","recent","live"];
+const COLS_KEY = "flux3.studio.columns";
+
+function loadCols() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COLS_KEY) || "null");
+    if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_COLS.slice();
+    const seen = {};
+    const out = [];
+    raw.forEach((id) => {
+      if (COL_IDS.indexOf(id) >= 0 && !seen[id]) {
+        seen[id] = true;
+        out.push(id);
+      }
+    });
+    return out.length ? out : DEFAULT_COLS.slice();
+  } catch (err) {
+    return DEFAULT_COLS.slice();
+  }
+}
+
+let visibleCols = loadCols();
+
+function applyCols() {
+  localStorage.setItem(COLS_KEY, JSON.stringify(visibleCols));
+  COL_IDS.forEach((id) => {
+    const el = document.getElementById("col-" + id);
+    el.hidden = visibleCols.indexOf(id) < 0;
+  });
+  visibleCols.forEach((id) => {
+    studioCols.appendChild(document.getElementById("col-" + id));
+  });
+  studioCols.style.gridTemplateColumns = visibleCols.map(() => "1fr").join(" ");
+  Array.from(rail.querySelectorAll("[data-col]")).forEach((btn) => {
+    const on = visibleCols.indexOf(btn.getAttribute("data-col")) >= 0;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+rail.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-col]");
+  if (!btn) return;
+  const id = btn.getAttribute("data-col");
+  const idx = visibleCols.indexOf(id);
+  if (idx >= 0) {
+    if (visibleCols.length === 1) return;
+    visibleCols.splice(idx, 1);
+  } else {
+    visibleCols.push(id);
+  }
+  applyCols();
+});
+
+applyCols();
 
 const JOB_WAIT_MS = 1800000;
 let mode = "edit";
