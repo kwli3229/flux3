@@ -38,6 +38,16 @@ Base: http://${ts}:${PORT}
 GET /health
   curl http://${ts}:${PORT}/health
 
+GET  /v1/models              → list stack ids; loaded one has loaded: true
+POST /v1/stacks/load         → {"id":"<stack>"} recycle GPU children (health 503 while swapping)
+
+  curl http://${ts}:${PORT}/v1/models
+  curl -s -X POST http://${ts}:${PORT}/v1/stacks/load \
+    -H 'content-type: application/json' \
+    -d '{"id":"flux-3-klein"}'
+
+FLUX3_STACK selects the stack at start (default flux-3-klein). ./start.sh start leaves it in the environment for exec flux3 serve.
+
 POST /v1/images/generations  → 202 job (queue cap 8 waiting, then 429 Retry-After: 30)
 POST /v1/images/edits        → 202 job
 POST /v1/images/captions     → 200 {text, model} (multipart image, optional prompt)

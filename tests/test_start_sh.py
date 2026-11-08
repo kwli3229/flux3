@@ -86,6 +86,9 @@ def test_api_manual_contains_routes():
         "GET" in ln and "/v1/jobs" in ln and "{id}" not in ln
         for ln in text.splitlines()
     )
+    assert "/v1/models" in text
+    assert "/v1/stacks/load" in text
+    assert "FLUX3_STACK" in text
 
 
 def test_start_missing_venv(tmp_path):

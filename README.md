@@ -41,7 +41,7 @@ zsh completion:
 eval "$(./start.sh completion zsh)"
 ```
 
-`GET /health` is 503 until both children have loaded. CLI `generate` / `edit` need this server; they do not load models in-process. `./start.sh start` sets `HF_HOME` (default `.hf-cache`), `HF_HUB_DISABLE_XET=1`, and unsets `HF_ENDPOINT` / `HF_HUB_OFFLINE`.
+`GET /health` is 503 until both children have loaded. Switching stacks recycles llama-server and sd-server inside the same process; health is 503 while swapping; queued jobs run on the new stack. CLI `generate` / `edit` need this server; they do not load models in-process. `./start.sh start` sets `HF_HOME` (default `.hf-cache`), `HF_HUB_DISABLE_XET=1`, and unsets `HF_ENDPOINT` / `HF_HUB_OFFLINE`.
 
 ## Config
 
@@ -53,12 +53,16 @@ eval "$(./start.sh completion zsh)"
 | `FLUX3_LLAMA_SERVER` | `bin/llama-server` | llama-server binary |
 | `FLUX3_SD_SERVER` | `bin/sd-server` | sd-server binary |
 | `FLUX3_LORA_DIR` | `loras/` | Local Klein/Comfy-named LoRA adapters (`*.safetensors` / `*.ckpt`) |
+| `FLUX3_STACK` | `flux-3-klein` | Stack id (`stacks/<id>.toml`); `flux3 serve --stack` overrides |
 
 Drop adapters in `loras/` (or `FLUX3_LORA_DIR`). Restart serve once after this feature so sd-server has `--lora-model-dir`; new files after that load without another restart.
 
 ## CLI
 
 ```bash
+flux3 serve --stack flux-3-klein
+flux3 stacks
+flux3 stack flux-3-klein
 flux3 generate "a red bicycle against a white wall" -o bike.png
 flux3 generate "a red bicycle" --lora my_style --lora film:0.6 -o out.png
 flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
@@ -74,6 +78,10 @@ POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until 
 TS=$(tailscale ip -4 | head -1)
 
 curl http://$TS:3333/health
+curl http://$TS:3333/v1/models
+curl -X POST http://$TS:3333/v1/stacks/load \
+  -H 'content-type: application/json' \
+  -d '{"id":"flux-3-klein"}'
 
 JOB=$(curl -s -D - http://$TS:3333/v1/images/generations \
   -H 'Content-Type: application/json' \
