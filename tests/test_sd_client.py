@@ -5,7 +5,9 @@ from io import BytesIO
 import httpx
 from PIL import Image
 
+from flux3.lora import LoraSpec
 from flux3.sd_client import SdClient
+from flux3.stack import load_stack
 from tests.fake_engine import tiny_png_bytes
 
 PNG_B64 = base64.b64encode(tiny_png_bytes()).decode("ascii")
@@ -36,6 +38,7 @@ def test_generate_posts_img_gen_and_polls():
 
     client = SdClient(
         "http://127.0.0.1:9",
+        stack=load_stack("flux-3-klein"),
         http=httpx.Client(transport=httpx.MockTransport(handler), base_url="http://127.0.0.1:9"),
         poll_s=0.01,
     )
@@ -78,6 +81,7 @@ def test_edit_sends_ref_images_and_omits_size():
 
     client = SdClient(
         "http://127.0.0.1:9",
+        stack=load_stack("flux-3-klein"),
         http=httpx.Client(transport=httpx.MockTransport(handler)),
         poll_s=0.01,
     )
@@ -99,3 +103,85 @@ def test_edit_sends_ref_images_and_omits_size():
     if "," in raw:
         raw = raw.split(",", 1)[1]
     Image.open(BytesIO(base64.b64decode(raw)))
+
+
+def test_sdxl_generate_sends_lcm_structured_lora_and_negative():
+    posts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            posts.append(json.loads(request.content))
+            return httpx.Response(200, json={"id": "job1", "status": "queued"})
+        return httpx.Response(
+            200,
+            json={"id": "job1", "status": "completed", "result": {"images": [{"b64_json": PNG_B64}]}},
+        )
+
+    stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    client = SdClient(
+        "http://127.0.0.1:9",
+        stack=stack,
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+        poll_s=0.01,
+    )
+    client.generate(
+        prompt="a fox",
+        width=1024,
+        height=1024,
+        seed=4,
+        steps=8,
+        images=None,
+        loras=(LoraSpec("film", 0.6),),
+        negative_prompt=None,
+        strength=None,
+    )
+    body = posts[0]
+    assert body["prompt"] == "a fox"
+    assert body["negative_prompt"] == stack.sd.negative_prompt
+    assert body["clip_skip"] == 1
+    assert body["sample_params"]["sample_method"] == "lcm"
+    assert body["sample_params"]["sample_steps"] == 8
+    assert body["sample_params"]["guidance"]["txt_cfg"] == 1.5
+    assert "ref_images" not in body or body["ref_images"] in (None, [])
+    assert body["lora"][0]["path"] == "dmd2_sdxl_4step_lora_fp16.safetensors"
+    assert body["lora"][0]["multiplier"] == 0.7
+    assert body["lora"][1]["path"] == "film"
+    assert body["lora"][1]["multiplier"] == 0.6
+
+
+def test_sdxl_edit_sends_init_image_and_strength():
+    posts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            posts.append(json.loads(request.content))
+            return httpx.Response(200, json={"id": "job2", "status": "queued"})
+        return httpx.Response(
+            200,
+            json={"id": "job2", "status": "completed", "result": {"images": [{"b64_json": PNG_B64}]}},
+        )
+
+    stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    client = SdClient(
+        "http://127.0.0.1:9",
+        stack=stack,
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+        poll_s=0.01,
+    )
+    img = Image.new("RGB", (64, 48), (9, 8, 7))
+    client.generate(
+        prompt="edit",
+        width=None,
+        height=None,
+        seed=None,
+        steps=8,
+        images=[img],
+        loras=(),
+        negative_prompt="blurry",
+        strength=0.4,
+    )
+    body = posts[0]
+    assert "ref_images" not in body or body["ref_images"] in (None, [])
+    assert body["init_image"]
+    assert body["strength"] == 0.4
+    assert body["negative_prompt"] == "blurry"

@@ -119,7 +119,7 @@ class GGUFEngine:
                 presence_penalty=stack.pup.presence_penalty,
                 i2i_scaffold=stack.pup.i2i_scaffold,
             )
-            self._sd = SdClient(children.sd_url)
+            self._sd = SdClient(children.sd_url, stack=stack)
             self.stack_id = stack.id
         except ServerError:
             self.close()

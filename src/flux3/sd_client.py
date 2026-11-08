@@ -3,11 +3,14 @@ from __future__ import annotations
 import base64
 import io
 import time
+from pathlib import Path
 
 import httpx
 from PIL import Image
 
 from flux3.errors import ServerError
+from flux3.lora import LoraSpec
+from flux3.stack import Stack
 
 
 def _png_b64(image: Image.Image) -> str:
@@ -21,11 +24,13 @@ class SdClient:
         self,
         base_url: str,
         *,
+        stack: Stack,
         http: httpx.Client | None = None,
         poll_s: float = 0.5,
         timeout_s: float = 600.0,
     ) -> None:
         self._base = base_url.rstrip("/")
+        self._stack = stack
         self._http = http or httpx.Client(timeout=600.0)
         self._poll_s = poll_s
         self._timeout_s = timeout_s
@@ -39,14 +44,18 @@ class SdClient:
         seed: int | None,
         steps: int,
         images: list[Image.Image] | None,
+        loras: tuple[LoraSpec, ...] = (),
+        negative_prompt: str | None = None,
+        strength: float | None = None,
     ) -> bytes:
+        stack = self._stack
         body: dict = {
             "prompt": prompt,
             "output_format": "png",
             "sample_params": {
-                "sample_method": "euler",
+                "sample_method": stack.sd.sampling_method,
                 "sample_steps": steps,
-                "guidance": {"txt_cfg": 1.0},
+                "guidance": {"txt_cfg": stack.sd.cfg_scale},
             },
         }
         if width is not None:
@@ -55,7 +64,22 @@ class SdClient:
             body["height"] = height
         if seed is not None:
             body["seed"] = seed
-        if images:
+        if stack.family == "sdxl":
+            body["negative_prompt"] = (
+                stack.sd.negative_prompt if negative_prompt is None else negative_prompt
+            )
+            if stack.sd.clip_skip is not None:
+                body["clip_skip"] = stack.sd.clip_skip
+            lora_items = [
+                {"path": Path(item.file).name, "multiplier": item.strength}
+                for item in stack.always_loras
+            ]
+            lora_items.extend({"path": spec.name, "multiplier": spec.strength} for spec in loras)
+            body["lora"] = lora_items
+            if images:
+                body["init_image"] = _png_b64(images[0])
+                body["strength"] = 0.75 if strength is None else strength
+        elif images:
             body["ref_images"] = [_png_b64(im) for im in images]
         try:
             queued = self._http.post(f"{self._base}/sdcpp/v1/img_gen", json=body)
