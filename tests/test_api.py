@@ -116,6 +116,11 @@ def test_studio_css_background():
     assert ".gallery textarea" in css
     gallery_ta = css.split(".gallery textarea")[1].split("}")[0]
     assert "0.75rem" in gallery_ta
+    assert "56px 1fr auto" in css
+    assert "text-overflow: ellipsis" in css
+    assert "white-space: nowrap" in css
+    assert "li.expanded" in css
+    assert ".expand" in css
 
 
 def test_generate_returns_b64_png_and_revised_prompt():
