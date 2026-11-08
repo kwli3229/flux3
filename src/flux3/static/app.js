@@ -22,12 +22,39 @@ const captionCache = new WeakMap();
 const captionBusy = new WeakSet();
 const galleryExpanded = new Set();
 const captionExpanded = new WeakSet();
+const refView = document.getElementById("ref-view");
+const refImg = document.getElementById("ref-img");
+const refCaption = document.getElementById("ref-caption");
+let refUrl = null;
+let refFile = null;
+
+function clearRef() {
+  if (refUrl) {
+    URL.revokeObjectURL(refUrl);
+    refUrl = null;
+  }
+  refFile = null;
+  refView.hidden = true;
+  refImg.removeAttribute("src");
+  refCaption.textContent = "";
+}
+
+function showRef(file) {
+  const text = captionCache.get(file);
+  if (text === undefined) return;
+  if (refUrl) URL.revokeObjectURL(refUrl);
+  refFile = file;
+  refUrl = URL.createObjectURL(file);
+  refImg.src = refUrl;
+  refCaption.textContent = text;
+  refView.hidden = false;
+}
 const queueEl = document.getElementById("queue");
 const galleryEl = document.getElementById("gallery");
 const rail = document.getElementById("rail");
 const studioCols = document.getElementById("studio-cols");
-const COL_IDS = ["edit","queue","recent","live","caption"];
-const DEFAULT_COLS = ["edit","queue","recent","live"];
+const COL_IDS = ["edit","queue","recent","live","caption","refs"];
+const DEFAULT_COLS = ["edit","queue","recent","live","refs"];
 const COLS_KEY = "flux3.studio.columns";
 
 function loadCols() {
@@ -42,6 +69,7 @@ function loadCols() {
         out.push(id);
       }
     });
+    if (out.indexOf("refs") < 0) out.push("refs");
     return out.length ? out : DEFAULT_COLS.slice();
   } catch (err) {
     return DEFAULT_COLS.slice();
@@ -51,6 +79,7 @@ function loadCols() {
 let visibleCols = loadCols();
 
 function applyCols() {
+  if (visibleCols.indexOf("refs") < 0) visibleCols.push("refs");
   try {
     localStorage.setItem(COLS_KEY, JSON.stringify(visibleCols));
   } catch (err) {}
@@ -73,6 +102,7 @@ rail.addEventListener("click", (event) => {
   const btn = event.target.closest("[data-col]");
   if (!btn) return;
   const id = btn.getAttribute("data-col");
+  if (id === "refs") return;
   const idx = visibleCols.indexOf(id);
   if (idx >= 0) {
     if (visibleCols.length === 1) return;
@@ -162,6 +192,7 @@ function renderThumbs() {
     btn.addEventListener("click", (event) => {
       event.stopPropagation();
       captionCache.delete(file);
+      if (refFile === file) clearRef();
       refFiles.splice(index, 1);
       renderThumbs();
       renderCaptionList();
@@ -236,6 +267,7 @@ function renderCaptionList() {
     const img = document.createElement("img");
     img.alt = "caption ref";
     img.src = URL.createObjectURL(file);
+    img.addEventListener("click", () => showRef(file));
     const area = selectableArea(text);
     li.appendChild(img);
     li.appendChild(area);

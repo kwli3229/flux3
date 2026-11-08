@@ -517,13 +517,14 @@ def test_studio_caption_helper_js():
     assert "refFiles.includes" in js
     assert "captionCache.delete" in js
     assert "caption" in js
-    assert '["edit","queue","recent","live"]' in js
+    assert '["edit","queue","recent","live","refs"]' in js
 
 
 def test_studio_column_rail_js():
     js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
     assert "flux3.studio.columns" in js
-    assert '["edit","queue","recent","live"]' in js
+    assert '["edit","queue","recent","live","refs"]' in js
+    assert '["edit","queue","recent","live","caption","refs"]' in js
     assert "visibleCols" in js
     assert "splice" in js
     assert "push" in js
@@ -562,6 +563,23 @@ def test_studio_row_expand_js():
     assert "classList.add(\"expanded\")" in js or "classList.add('expanded')" in js
     assert "caption-card" not in js
     assert "slice(0, 48)" not in js
+
+
+def test_studio_refs_js():
+    js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
+    assert "showRef" in js
+    assert "clearRef" in js
+    assert 'id === "refs"' in js or "id === 'refs'" in js
+    assert 'indexOf("refs")' in js
+    assert "refUrl" in js
+    assert "refFile" in js
+    assert "ref-view" in js
+    assert "ref-img" in js
+    assert "ref-caption" in js
+    assert "createObjectURL" in js
+    assert "revokeObjectURL" in js
+    assert "showRef(file)" in js
+    assert "clearRef()" in js
 
 
 def test_list_jobs_metadata_newest_first():
