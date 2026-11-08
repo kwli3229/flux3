@@ -69,7 +69,6 @@ function loadCols() {
         out.push(id);
       }
     });
-    if (out.indexOf("refs") < 0) out.push("refs");
     return out.length ? out : DEFAULT_COLS.slice();
   } catch (err) {
     return DEFAULT_COLS.slice();
@@ -79,7 +78,6 @@ function loadCols() {
 let visibleCols = loadCols();
 
 function applyCols() {
-  if (visibleCols.indexOf("refs") < 0) visibleCols.push("refs");
   try {
     localStorage.setItem(COLS_KEY, JSON.stringify(visibleCols));
   } catch (err) {}
@@ -102,7 +100,6 @@ rail.addEventListener("click", (event) => {
   const btn = event.target.closest("[data-col]");
   if (!btn) return;
   const id = btn.getAttribute("data-col");
-  if (id === "refs") return;
   const idx = visibleCols.indexOf(id);
   if (idx >= 0) {
     if (visibleCols.length === 1) return;

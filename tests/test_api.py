@@ -573,8 +573,8 @@ def test_studio_refs_js():
     js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
     assert "showRef" in js
     assert "clearRef" in js
-    assert 'id === "refs"' in js or "id === 'refs'" in js
-    assert 'indexOf("refs")' in js
+    assert 'id === "refs"' not in js
+    assert "id === 'refs'" not in js
     assert "refUrl" in js
     assert "refFile" in js
     assert "ref-view" in js

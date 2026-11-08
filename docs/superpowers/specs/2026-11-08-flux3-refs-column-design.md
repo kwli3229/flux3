@@ -19,11 +19,10 @@ Click a Caption thumb → Refs shows that `File`. Live is unchanged.
 - Download of the original file
 - Persist which ref is open across reload
 - Drag-reorder columns
-- Hide Refs
 
 ## Rail
 
-Icon after Caption (two stacked frames). `title` / `aria-label` **Refs**. Always `on` / `aria-pressed="true"`. Click is a no-op (cannot hide Refs).
+Icon after Caption (two stacked frames). `title` / `aria-label` **Refs**. Toggle like the other panes: off hides, on docks last. Last remaining pane still cannot hide.
 
 Rail order: Live, Edit, Queue, Recent, Caption, Refs.
 
@@ -33,7 +32,7 @@ Rail order: Live, Edit, Queue, Recent, Caption, Refs.
 
 `#col-refs`: heading **Refs**, then a `<figure>` (hidden until a thumb click) with `<img>` and `<figcaption>`. Empty until the first Caption thumb click.
 
-On load: after reading `flux3.studio.columns`, if `"refs"` is missing, append it. Unknown ids still ignored. Toggle still cannot remove `"refs"`. Other panes still hide/show and dock last. Last remaining *other* pane can hide because Refs remains.
+On load: `flux3.studio.columns` is a list of known ids. Unknown ids ignored. If `"refs"` is missing from a saved list, it stays hidden (same as Caption). Default includes Refs.
 
 Equal `1fr` among visible panes.
 
@@ -55,7 +54,7 @@ Select-append and chevron on the Caption row stay. Thumb click does not append a
 String contracts, no GPU.
 
 - HTML: `#col-refs`, `data-col="refs"`, Caption rail still present
-- JS: `COL_IDS` includes `"refs"`; `DEFAULT_COLS` includes `"refs"` and not `"caption"`; toggle skips `"refs"`; Caption thumb `click` fills Refs; × clears Refs
+- JS: `COL_IDS` includes `"refs"`; `DEFAULT_COLS` includes `"refs"` and not `"caption"`; toggle does not skip `"refs"`; Caption thumb `click` fills Refs; × clears Refs
 - CSS: Refs image `max-width: 100%` like Live
 
 ## Files
