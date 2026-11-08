@@ -128,9 +128,9 @@ button[type="submit"] {
   width: 56px; height: 56px; object-fit: cover; display: block; background: #15171c;
 }
 .caption-list textarea {
-  width: 100%; box-sizing: border-box;
+  width: 100%; min-width: 0; box-sizing: border-box;
   background: #0c0d10; color: #e8e6e1; border: 1px solid #2a2d33;
-  font: inherit; padding: 0.3rem;
+  font: inherit; line-height: 1.2; padding: 0.1rem 0.3rem;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   resize: none; height: 1.6rem; min-height: 1.6rem;
 }
