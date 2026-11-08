@@ -22,7 +22,7 @@ Click a Caption thumb → Refs shows that `File`. Live is unchanged.
 
 ## Rail
 
-Icon after Caption (two stacked frames). `title` / `aria-label` **Refs**. Toggle like the other panes: off hides, on docks last. Last remaining pane still cannot hide.
+Icon after Caption (two stacked frames). `title` / `aria-label` **Refs**. Toggle like the other panes: off hides, on docks last. Every pane can hide, including the last one.
 
 Rail order: Live, Edit, Queue, Recent, Caption, Refs.
 

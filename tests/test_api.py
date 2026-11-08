@@ -530,7 +530,8 @@ def test_studio_column_rail_js():
     assert "visibleCols" in js
     assert "splice" in js
     assert "push" in js
-    assert "length === 1" in js or "length == 1" in js
+    assert "length === 1" not in js
+    assert "length == 1" not in js
     assert "gridTemplateColumns" in js
     assert '"1fr"' in js
     assert "aria-pressed" in js

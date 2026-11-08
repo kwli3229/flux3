@@ -37,7 +37,7 @@ Click toggles that pane:
 
 - **Off:** remove it from the visible order. It disappears. Remaining panes stay `1fr` each.
 - **On:** append it as the **last** column on the right (not back to its default slot).
-- If it is the only visible pane, the click is a no-op (cannot hide the last column).
+- Every pane can hide, including the last one. An empty saved list reloads as the default.
 
 Rail icon order never changes.
 

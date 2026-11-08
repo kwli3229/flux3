@@ -102,7 +102,6 @@ rail.addEventListener("click", (event) => {
   const id = btn.getAttribute("data-col");
   const idx = visibleCols.indexOf(id);
   if (idx >= 0) {
-    if (visibleCols.length === 1) return;
     visibleCols.splice(idx, 1);
   } else {
     visibleCols.push(id);
