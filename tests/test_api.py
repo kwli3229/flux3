@@ -541,6 +541,21 @@ def test_studio_recent_gallery_js():
     assert "_jobsSnap" in js
 
 
+def test_studio_row_expand_js():
+    js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
+    assert "galleryExpanded" in js
+    assert "captionExpanded" in js
+    assert "new Set()" in js
+    assert "captionExpanded = new WeakSet()" in js
+    assert "stopPropagation" in js
+    assert "scrollHeight" in js
+    assert "aria-expanded" in js
+    assert 'aria-label"' in js or "aria-label'" in js
+    assert "classList.add(\"expanded\")" in js or "classList.add('expanded')" in js
+    assert "caption-card" not in js
+    assert "slice(0, 48)" not in js
+
+
 def test_list_jobs_metadata_newest_first():
     now = [1000.0]
     seq = {"n": 0}

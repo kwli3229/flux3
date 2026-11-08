@@ -20,6 +20,8 @@ const thumbs = document.getElementById("thumbs");
 const captionList = document.getElementById("caption-list");
 const captionCache = new WeakMap();
 const captionBusy = new WeakSet();
+const galleryExpanded = new Set();
+const captionExpanded = new WeakSet();
 const queueEl = document.getElementById("queue");
 const galleryEl = document.getElementById("gallery");
 const rail = document.getElementById("rail");
@@ -187,29 +189,63 @@ function revealCaptionCol() {
   applyCols();
 }
 
+function appendPromptSelection(area) {
+  const start = area.selectionStart;
+  const end = area.selectionEnd;
+  if (start === end) return;
+  const span = area.value.slice(start, end);
+  const promptEl = document.getElementById("prompt");
+  promptEl.value = promptEl.value ? promptEl.value + "\n" + span : span;
+}
+
+function selectableArea(text) {
+  const area = document.createElement("textarea");
+  area.readOnly = true;
+  area.value = text;
+  area.addEventListener("mouseup", () => appendPromptSelection(area));
+  return area;
+}
+
+function fitTextarea(area) {
+  area.style.height = "auto";
+  area.style.height = area.scrollHeight + "px";
+}
+
+function expandButton(expanded, onToggle) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "expand";
+  btn.setAttribute("aria-expanded", expanded ? "true" : "false");
+  btn.setAttribute("aria-label", expanded ? "shrink" : "expand");
+  btn.textContent = expanded ? "▴" : "▾";
+  btn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onToggle();
+  });
+  return btn;
+}
+
 function renderCaptionList() {
   captionList.innerHTML = "";
   refFiles.forEach((file) => {
     const text = captionCache.get(file);
     if (text === undefined) return;
+    const expanded = captionExpanded.has(file);
     const li = document.createElement("li");
+    if (expanded) li.classList.add("expanded");
     const img = document.createElement("img");
     img.alt = "caption ref";
     img.src = URL.createObjectURL(file);
-    const area = document.createElement("textarea");
-    area.readOnly = true;
-    area.value = text;
-    area.addEventListener("mouseup", () => {
-      const start = area.selectionStart;
-      const end = area.selectionEnd;
-      if (start === end) return;
-      const span = area.value.slice(start, end);
-      const promptEl = document.getElementById("prompt");
-      promptEl.value = promptEl.value ? promptEl.value + "\n" + span : span;
-    });
+    const area = selectableArea(text);
     li.appendChild(img);
     li.appendChild(area);
+    li.appendChild(expandButton(expanded, () => {
+      if (captionExpanded.has(file)) captionExpanded.delete(file);
+      else captionExpanded.add(file);
+      renderCaptionList();
+    }));
     captionList.appendChild(li);
+    if (expanded) fitTextarea(area);
   });
 }
 
@@ -399,7 +435,9 @@ function renderLists(jobs) {
   galleryEl.innerHTML = "";
   for (const job of done) {
     const li = document.createElement("li");
+    const expanded = galleryExpanded.has(job.id);
     if (job.id === currentJobId) li.classList.add("current");
+    if (expanded) li.classList.add("expanded");
     if (job.status === "succeeded") {
       const img = document.createElement("img");
       img.alt = "recent";
@@ -414,34 +452,23 @@ function renderLists(jobs) {
     const texts = document.createElement("div");
     texts.className = "texts";
     const promptText = job.prompt || "";
-    const promptArea = document.createElement("textarea");
-    promptArea.readOnly = true;
-    promptArea.value = job.status === "succeeded" ? promptText : promptText + " · " + job.status;
-    promptArea.addEventListener("mouseup", () => {
-      const start = promptArea.selectionStart;
-      const end = promptArea.selectionEnd;
-      if (start === end) return;
-      const span = promptArea.value.slice(start, end);
-      const promptEl = document.getElementById("prompt");
-      promptEl.value = promptEl.value ? promptEl.value + "\n" + span : span;
-    });
+    const promptArea = selectableArea(
+      job.status === "succeeded" ? promptText : promptText + " · " + job.status
+    );
     texts.appendChild(promptArea);
-    if (job.status === "succeeded" && job.revised_prompt) {
-      const revisedArea = document.createElement("textarea");
-      revisedArea.readOnly = true;
-      revisedArea.value = job.revised_prompt;
-      revisedArea.addEventListener("mouseup", () => {
-        const start = revisedArea.selectionStart;
-        const end = revisedArea.selectionEnd;
-        if (start === end) return;
-        const span = revisedArea.value.slice(start, end);
-        const promptEl = document.getElementById("prompt");
-        promptEl.value = promptEl.value ? promptEl.value + "\n" + span : span;
-      });
-      texts.appendChild(revisedArea);
+    if (expanded && job.status === "succeeded" && job.revised_prompt) {
+      texts.appendChild(selectableArea(job.revised_prompt));
     }
     li.appendChild(texts);
+    li.appendChild(expandButton(expanded, () => {
+      if (galleryExpanded.has(job.id)) galleryExpanded.delete(job.id);
+      else galleryExpanded.add(job.id);
+      renderLists(window._jobsCache || []);
+    }));
     galleryEl.appendChild(li);
+    if (expanded) {
+      texts.querySelectorAll("textarea").forEach(fitTextarea);
+    }
   }
 }
 
