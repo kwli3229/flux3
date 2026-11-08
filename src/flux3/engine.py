@@ -148,6 +148,7 @@ class GGUFEngine:
             self._children = None
         self._pup = None
         self._sd = None
+        self._stack = None
 
     def generate(
         self,

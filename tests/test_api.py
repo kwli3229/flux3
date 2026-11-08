@@ -747,6 +747,8 @@ def test_ui_js_polls_jobs():
     assert "size-btn" in js
     assert 'getElementById("size-preset")' not in js
     assert "data:image/png;base64" not in js
+    assert 'model: "flux-3-klein"' not in js
+    assert "model: 'flux-3-klein'" not in js
 
 
 def test_studio_caption_helper_js():

@@ -75,6 +75,21 @@ def lora_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "loras"
 
 
+def resolve_lora_filename(
+    spec: LoraSpec,
+    *,
+    directory: Path | None = None,
+) -> str:
+    folder = directory if directory is not None else lora_dir()
+    safetensors = folder / f"{spec.name}.safetensors"
+    ckpt = folder / f"{spec.name}.ckpt"
+    if safetensors.is_file():
+        return safetensors.name
+    if ckpt.is_file():
+        return ckpt.name
+    raise InvalidRequestError("unknown lora", param="lora")
+
+
 def resolve_loras(
     loras: tuple[LoraSpec, ...],
     *,
@@ -82,9 +97,5 @@ def resolve_loras(
 ) -> None:
     if not loras:
         return
-    folder = directory if directory is not None else lora_dir()
     for spec in loras:
-        safetensors = folder / f"{spec.name}.safetensors"
-        ckpt = folder / f"{spec.name}.ckpt"
-        if not safetensors.is_file() and not ckpt.is_file():
-            raise InvalidRequestError("unknown lora", param="lora")
+        resolve_lora_filename(spec, directory=directory)

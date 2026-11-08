@@ -145,7 +145,9 @@ def test_klein_generate_omits_structured_lora_and_sdxl_fields():
     assert "strength" not in body
 
 
-def test_sdxl_generate_sends_lcm_structured_lora_and_negative():
+def test_sdxl_generate_sends_lcm_structured_lora_and_negative(tmp_path, monkeypatch):
+    (tmp_path / "film.safetensors").write_bytes(b"x")
+    monkeypatch.setenv("FLUX3_LORA_DIR", str(tmp_path))
     posts = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -185,7 +187,7 @@ def test_sdxl_generate_sends_lcm_structured_lora_and_negative():
     assert "ref_images" not in body or body["ref_images"] in (None, [])
     assert body["lora"][0]["path"] == "dmd2_sdxl_4step_lora_fp16.safetensors"
     assert body["lora"][0]["multiplier"] == 0.7
-    assert body["lora"][1]["path"] == "film"
+    assert body["lora"][1]["path"] == "film.safetensors"
     assert body["lora"][1]["multiplier"] == 0.6
 
 

@@ -567,7 +567,7 @@ form.addEventListener("submit", async (event) => {
   try {
     let res;
     if (mode === "generate") {
-      const body = { model: "flux-3-klein", prompt };
+      const body = { prompt };
       if (size) body.size = size;
       if (steps) body.steps = steps;
       if (seedRaw !== "") body.seed = Number(seedRaw);

@@ -9,7 +9,7 @@ import httpx
 from PIL import Image
 
 from flux3.errors import ServerError
-from flux3.lora import LoraSpec
+from flux3.lora import LoraSpec, resolve_lora_filename
 from flux3.stack import Stack
 
 
@@ -74,7 +74,9 @@ class SdClient:
                 {"path": Path(item.file).name, "multiplier": item.strength}
                 for item in stack.always_loras
             ]
-            lora_items.extend({"path": spec.name, "multiplier": spec.strength} for spec in loras)
+            lora_items.extend(
+                {"path": resolve_lora_filename(spec), "multiplier": spec.strength} for spec in loras
+            )
             body["lora"] = lora_items
             if images:
                 body["init_image"] = _png_b64(images[0])

@@ -252,6 +252,23 @@ def test_generate_before_ready_is_503():
     assert exc.value.status_code == 503
 
 
+def test_close_clears_stack():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
+    engine._children = MagicMock()
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    engine.close()
+    with pytest.raises(ServerError) as exc:
+        engine.stack
+    assert exc.value.status_code == 503
+    assert engine._stack is None
+    assert engine._pup is None
+    assert engine._sd is None
+    assert engine._children is None
+
+
 def test_generate_when_children_died_is_503():
     engine = GGUFEngine()
     engine._ready = True
@@ -482,6 +499,9 @@ def test_switch_failure_stops_children_and_stays_not_ready():
             engine.switch("other")
     first.llama.terminate.assert_called()
     assert engine.is_ready() is False
+    with pytest.raises(ServerError) as exc:
+        engine.stack
+    assert exc.value.status_code == 503
 
 
 def test_switch_waits_for_gpu_lock():
