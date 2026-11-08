@@ -63,14 +63,26 @@ def stacks_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "stacks"
 
 
+def _type_label(typ) -> str:
+    if typ is int:
+        return "an integer"
+    if typ is str:
+        return "a string"
+    if typ is float or typ == (int, float):
+        return "a number"
+    return "the expected type"
+
+
 def _need(table: dict, key: str, typ, *, param: str):
-    value = table.get(key)
-    if not isinstance(value, typ):
+    if key not in table:
         raise InvalidRequestError(f"{param} is required", param=param)
+    value = table[key]
     if isinstance(value, str):
         value = value.strip()
         if not value:
             raise InvalidRequestError(f"{param} is required", param=param)
+    if not isinstance(value, typ):
+        raise InvalidRequestError(f"{param} must be {_type_label(typ)}", param=param)
     return value
 
 
@@ -126,6 +138,17 @@ def _stack_from_data(data: dict) -> Stack:
     )
 
 
+def _load_stack_file(path: Path) -> Stack:
+    try:
+        data = tomllib.loads(path.read_text())
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise InvalidRequestError(f"invalid stack file {path.name}", param="id") from exc
+    try:
+        return _stack_from_data(data)
+    except InvalidRequestError as exc:
+        raise InvalidRequestError(f"{path.name}: {exc.message}", param=exc.param) from exc
+
+
 def list_stacks() -> list[Stack]:
     root = stacks_dir()
     if not root.is_dir():
@@ -133,10 +156,9 @@ def list_stacks() -> list[Stack]:
     stacks: list[Stack] = []
     for path in sorted(root.glob("*.toml")):
         try:
-            data = tomllib.loads(path.read_text())
-        except (OSError, tomllib.TOMLDecodeError) as exc:
-            raise InvalidRequestError(f"invalid stack file {path.name}", param="id") from exc
-        stacks.append(_stack_from_data(data))
+            stacks.append(_load_stack_file(path))
+        except InvalidRequestError:
+            continue
     return stacks
 
 

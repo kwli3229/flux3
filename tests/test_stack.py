@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from flux3.errors import InvalidRequestError
-from flux3.stack import list_stacks, load_stack, stacks_dir
+from flux3.stack import _load_stack_file, list_stacks, load_stack, stacks_dir
 
 
 def test_stacks_dir_is_repo_stacks():
@@ -62,3 +62,60 @@ def test_list_and_load_from_tmp_dir(tmp_path, monkeypatch):
     ids = sorted(s.id for s in list_stacks())
     assert ids == ["extra", "flux-3-klein"]
     assert load_stack("extra").id == "extra"
+
+
+def _install_klein_and_extra(tmp_path, monkeypatch, extra_text: str) -> None:
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    (tmp_path / "flux-3-klein.toml").write_text(src.read_text())
+    (tmp_path / "extra.toml").write_text(extra_text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+
+
+def test_invalid_toml_sibling_does_not_poison_klein(tmp_path, monkeypatch):
+    _install_klein_and_extra(tmp_path, monkeypatch, "this is { not valid toml")
+    ids = [s.id for s in list_stacks()]
+    assert ids == ["flux-3-klein"]
+    assert load_stack("flux-3-klein").id == "flux-3-klein"
+
+
+def test_missing_weights_sibling_does_not_poison_klein(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    extra = src.read_text().replace('id = "flux-3-klein"', 'id = "extra"', 1)
+    extra = extra[: extra.index("[weights]")] + extra[extra.index("[llama]"):]
+    _install_klein_and_extra(tmp_path, monkeypatch, extra)
+    ids = [s.id for s in list_stacks()]
+    assert ids == ["flux-3-klein"]
+    assert load_stack("flux-3-klein").id == "flux-3-klein"
+
+
+def test_wrong_type_ngl_sibling_skipped(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    extra = src.read_text().replace('id = "flux-3-klein"', 'id = "extra"', 1)
+    extra = extra.replace("ngl = 99", 'ngl = "99"', 1)
+    _install_klein_and_extra(tmp_path, monkeypatch, extra)
+    ids = [s.id for s in list_stacks()]
+    assert ids == ["flux-3-klein"]
+    assert load_stack("flux-3-klein").id == "flux-3-klein"
+
+
+def test_wrong_type_ngl_message_is_not_required(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    extra = src.read_text().replace("ngl = 99", 'ngl = "99"', 1)
+    path = tmp_path / "broken.toml"
+    path.write_text(extra)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        _load_stack_file(path)
+    assert "required" not in exc.value.message
+    assert "integer" in exc.value.message
+    assert "ngl" in exc.value.message
+    assert "broken.toml" in exc.value.message
+
+
+def test_blank_id_sibling_does_not_poison_klein(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    extra = src.read_text().replace('id = "flux-3-klein"', 'id = ""', 1)
+    _install_klein_and_extra(tmp_path, monkeypatch, extra)
+    ids = [s.id for s in list_stacks()]
+    assert ids == ["flux-3-klein"]
+    assert load_stack("flux-3-klein").id == "flux-3-klein"
