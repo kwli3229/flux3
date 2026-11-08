@@ -16,6 +16,7 @@ def test_stacks_dir_is_repo_stacks():
 def test_load_shipped_klein():
     stack = load_stack("flux-3-klein")
     assert stack.id == "flux-3-klein"
+    assert stack.family == "klein"
     assert stack.weights.pup_repo == "AtomicChat/FLUX-3-Image-Klein-pup-Uncensored-GGUF"
     assert stack.weights.pup_file == "FLUX-3-Image-Klein-pup-Uncensored-AD-Q5_K_M.gguf"
     assert stack.weights.mmproj_file == "mmproj-FLUX-3-Image-Klein-pup-Uncensored-F16.gguf"
@@ -40,9 +41,77 @@ def test_load_shipped_klein():
     assert "User request: {instruction}" in stack.pup.i2i_scaffold
 
 
+def test_load_shipped_sdxl():
+    stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    assert stack.id == "cyberrealistic-xl-v10-dmd2"
+    assert stack.family == "sdxl"
+    assert stack.weights.checkpoint_repo == "cyberdelia/CyberRealisticXL"
+    assert stack.weights.checkpoint_file == "CyberRealisticXLPlay_V10.0_FP16.safetensors"
+    assert stack.weights.pup_repo == "AtomicChat/FLUX-3-Image-Klein-pup-Uncensored-GGUF"
+    assert stack.weights.te_repo is None
+    assert stack.weights.dit_file is None
+    assert stack.sd.sampling_method == "lcm"
+    assert stack.sd.cfg_scale == 1.5
+    assert stack.sd.clip_skip == 1
+    assert "worst quality" in stack.sd.negative_prompt
+    assert stack.limits.min_steps == 8
+    assert stack.limits.max_steps == 12
+    assert stack.limits.default_steps == 8
+    assert stack.limits.max_edit_images == 1
+    assert len(stack.always_loras) == 1
+    assert stack.always_loras[0].repo == "tianweiy/DMD2"
+    assert stack.always_loras[0].file == "dmd2_sdxl_4step_lora_fp16.safetensors"
+    assert stack.always_loras[0].strength == 0.7
+
+
 def test_list_stacks_includes_klein():
     ids = [s.id for s in list_stacks()]
     assert "flux-3-klein" in ids
+
+
+def test_list_stacks_includes_sdxl():
+    ids = [s.id for s in list_stacks()]
+    assert "flux-3-klein" in ids
+    assert "cyberrealistic-xl-v10-dmd2" in ids
+
+
+def test_unknown_family_is_parse_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    (tmp_path / "flux-3-klein.toml").write_text(
+        src.read_text().replace('family = "klein"', 'family = "flux"', 1)
+    )
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
+    assert "family" in exc.value.message
+
+
+def test_klein_with_checkpoint_is_mix_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    text = src.read_text().replace(
+        'vae_file = "vae/ae.safetensors"',
+        'vae_file = "vae/ae.safetensors"\ncheckpoint_repo = "x"\ncheckpoint_file = "y.safetensors"',
+        1,
+    )
+    (tmp_path / "flux-3-klein.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
+    assert "checkpoint" in exc.value.message
+
+
+def test_sdxl_with_dit_is_mix_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "cyberrealistic-xl-v10-dmd2.toml"
+    text = src.read_text().replace(
+        'prompts_file = "system_prompts.json"',
+        'prompts_file = "system_prompts.json"\ndit_repo = "x"\ndit_file = "y.gguf"',
+        1,
+    )
+    (tmp_path / "cyberrealistic-xl-v10-dmd2.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("cyberrealistic-xl-v10-dmd2")
+    assert "dit" in exc.value.message
 
 
 def test_unknown_id_is_invalid_request():

@@ -1,0 +1,39 @@
+id = "cyberrealistic-xl-v10-dmd2"
+family = "sdxl"
+
+[weights]
+checkpoint_repo = "cyberdelia/CyberRealisticXL"
+checkpoint_file = "CyberRealisticXLPlay_V10.0_FP16.safetensors"
+pup_repo = "AtomicChat/FLUX-3-Image-Klein-pup-Uncensored-GGUF"
+pup_file = "FLUX-3-Image-Klein-pup-Uncensored-AD-Q5_K_M.gguf"
+mmproj_file = "mmproj-FLUX-3-Image-Klein-pup-Uncensored-F16.gguf"
+prompts_file = "system_prompts.json"
+
+[llama]
+ngl = 99
+ctx = 8192
+
+[sd]
+cfg_scale = 1.5
+sampling_method = "lcm"
+clip_skip = 1
+negative_prompt = "worst quality, low quality, blurry, deformed, extra fingers, watermark, logo"
+
+[limits]
+min_steps = 8
+max_steps = 12
+default_steps = 8
+default_size = "1024x1024"
+max_edit_images = 1
+
+[pup]
+max_tokens = 3584
+presence_penalty = 1.5
+i2i_scaffold = """Reference images follow in order (the first image, the second image, ...).
+User request: {instruction}
+Output the caption."""
+
+[[always_loras]]
+repo = "tianweiy/DMD2"
+file = "dmd2_sdxl_4step_lora_fp16.safetensors"
+strength = 0.7

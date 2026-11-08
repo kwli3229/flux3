@@ -6,6 +6,17 @@ from pathlib import Path
 
 from flux3.errors import InvalidRequestError
 
+_FAMILIES = {"klein", "sdxl"}
+_KLEIN_MIX_WEIGHTS = ("checkpoint_repo", "checkpoint_file")
+_SDXL_MIX_WEIGHTS = ("te_repo", "te_file", "dit_repo", "dit_file", "vae_repo", "vae_file")
+
+
+@dataclass(frozen=True)
+class AlwaysLora:
+    repo: str
+    file: str
+    strength: float
+
 
 @dataclass(frozen=True)
 class StackWeights:
@@ -13,12 +24,14 @@ class StackWeights:
     pup_file: str
     mmproj_file: str
     prompts_file: str
-    te_repo: str
-    te_file: str
-    dit_repo: str
-    dit_file: str
-    vae_repo: str
-    vae_file: str
+    te_repo: str | None = None
+    te_file: str | None = None
+    dit_repo: str | None = None
+    dit_file: str | None = None
+    vae_repo: str | None = None
+    vae_file: str | None = None
+    checkpoint_repo: str | None = None
+    checkpoint_file: str | None = None
 
 
 @dataclass(frozen=True)
@@ -31,6 +44,8 @@ class StackLlama:
 class StackSd:
     cfg_scale: float
     sampling_method: str
+    clip_skip: int | None = None
+    negative_prompt: str = ""
 
 
 @dataclass(frozen=True)
@@ -52,11 +67,13 @@ class StackPup:
 @dataclass(frozen=True)
 class Stack:
     id: str
+    family: str
     weights: StackWeights
     llama: StackLlama
     sd: StackSd
     limits: StackLimits
     pup: StackPup
+    always_loras: tuple[AlwaysLora, ...] = ()
 
 
 def stacks_dir() -> Path:
@@ -93,26 +110,106 @@ def _table(data: dict, key: str) -> dict:
     return value
 
 
+def _optional(table: dict, key: str, typ, *, param: str):
+    if key not in table:
+        return None
+    value = table[key]
+    if isinstance(value, str):
+        value = value.strip()
+    if not isinstance(value, typ):
+        raise InvalidRequestError(f"{param} must be {_type_label(typ)}", param=param)
+    return value
+
+
+def _forbid_keys(table: dict, keys: tuple[str, ...], *, family: str, prefix: str) -> None:
+    # Mix errors use key presence, not values.
+    for key in keys:
+        if key in table:
+            raise InvalidRequestError(
+                f"{prefix}{key} is not valid for family {family}",
+                param=f"{prefix}{key}",
+            )
+
+
+def _parse_always_loras(data: dict) -> tuple[AlwaysLora, ...]:
+    if "always_loras" not in data:
+        return ()
+    raw = data["always_loras"]
+    if not isinstance(raw, list):
+        raise InvalidRequestError("always_loras must be a list of tables", param="always_loras")
+    parsed: list[AlwaysLora] = []
+    for i, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise InvalidRequestError(
+                f"always_loras[{i}] must be a table",
+                param="always_loras",
+            )
+        strength = _need(item, "strength", (int, float), param=f"always_loras[{i}].strength")
+        if not 0 <= float(strength) <= 2:
+            raise InvalidRequestError(
+                f"always_loras[{i}].strength must be between 0 and 2",
+                param=f"always_loras[{i}].strength",
+            )
+        parsed.append(
+            AlwaysLora(
+                repo=_need(item, "repo", str, param=f"always_loras[{i}].repo"),
+                file=_need(item, "file", str, param=f"always_loras[{i}].file"),
+                strength=float(strength),
+            )
+        )
+    return tuple(parsed)
+
+
 def _stack_from_data(data: dict) -> Stack:
+    family = _need(data, "family", str, param="family")
+    if family not in _FAMILIES:
+        raise InvalidRequestError("family must be klein or sdxl", param="family")
     weights = _table(data, "weights")
     llama = _table(data, "llama")
     sd = _table(data, "sd")
     limits = _table(data, "limits")
     pup = _table(data, "pup")
-    return Stack(
-        id=_need(data, "id", str, param="id"),
-        weights=StackWeights(
-            pup_repo=_need(weights, "pup_repo", str, param="weights.pup_repo"),
-            pup_file=_need(weights, "pup_file", str, param="weights.pup_file"),
-            mmproj_file=_need(weights, "mmproj_file", str, param="weights.mmproj_file"),
-            prompts_file=_need(weights, "prompts_file", str, param="weights.prompts_file"),
+    shared = dict(
+        pup_repo=_need(weights, "pup_repo", str, param="weights.pup_repo"),
+        pup_file=_need(weights, "pup_file", str, param="weights.pup_file"),
+        mmproj_file=_need(weights, "mmproj_file", str, param="weights.mmproj_file"),
+        prompts_file=_need(weights, "prompts_file", str, param="weights.prompts_file"),
+    )
+    if family == "klein":
+        _forbid_keys(weights, _KLEIN_MIX_WEIGHTS, family=family, prefix="weights.")
+        if "always_loras" in data:
+            raise InvalidRequestError(
+                "always_loras is not valid for family klein",
+                param="always_loras",
+            )
+        stack_weights = StackWeights(
+            **shared,
             te_repo=_need(weights, "te_repo", str, param="weights.te_repo"),
             te_file=_need(weights, "te_file", str, param="weights.te_file"),
             dit_repo=_need(weights, "dit_repo", str, param="weights.dit_repo"),
             dit_file=_need(weights, "dit_file", str, param="weights.dit_file"),
             vae_repo=_need(weights, "vae_repo", str, param="weights.vae_repo"),
             vae_file=_need(weights, "vae_file", str, param="weights.vae_file"),
-        ),
+        )
+        always_loras: tuple[AlwaysLora, ...] = ()
+        clip_skip = _optional(sd, "clip_skip", int, param="sd.clip_skip")
+        negative_prompt = _optional(sd, "negative_prompt", str, param="sd.negative_prompt")
+        if negative_prompt is None:
+            negative_prompt = ""
+    else:
+        _forbid_keys(weights, _SDXL_MIX_WEIGHTS, family=family, prefix="weights.")
+        stack_weights = StackWeights(
+            **shared,
+            checkpoint_repo=_need(weights, "checkpoint_repo", str, param="weights.checkpoint_repo"),
+            checkpoint_file=_need(weights, "checkpoint_file", str, param="weights.checkpoint_file"),
+        )
+        always_loras = _parse_always_loras(data)
+        clip_skip = _need(sd, "clip_skip", int, param="sd.clip_skip")
+        negative_prompt = _need(sd, "negative_prompt", str, param="sd.negative_prompt")
+    return Stack(
+        id=_need(data, "id", str, param="id"),
+        family=family,
+        weights=stack_weights,
         llama=StackLlama(
             ngl=_need(llama, "ngl", int, param="llama.ngl"),
             ctx=_need(llama, "ctx", int, param="llama.ctx"),
@@ -120,6 +217,8 @@ def _stack_from_data(data: dict) -> Stack:
         sd=StackSd(
             cfg_scale=float(_need(sd, "cfg_scale", (int, float), param="sd.cfg_scale")),
             sampling_method=_need(sd, "sampling_method", str, param="sd.sampling_method"),
+            clip_skip=clip_skip,
+            negative_prompt=negative_prompt,
         ),
         limits=StackLimits(
             min_steps=_need(limits, "min_steps", int, param="limits.min_steps"),
@@ -135,6 +234,7 @@ def _stack_from_data(data: dict) -> Stack:
             ),
             i2i_scaffold=_need(pup, "i2i_scaffold", str, param="pup.i2i_scaffold"),
         ),
+        always_loras=always_loras,
     )
 
 

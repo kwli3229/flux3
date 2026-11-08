@@ -1,4 +1,5 @@
 id = "flux-3-klein"
+family = "klein"
 
 [weights]
 pup_repo = "AtomicChat/FLUX-3-Image-Klein-pup-Uncensored-GGUF"
