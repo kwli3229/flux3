@@ -9,6 +9,7 @@ from PIL import Image
 
 from flux3.api import create_app
 from flux3.constants import MODEL_ID
+from flux3.errors import ServerError
 from flux3.filenames import filename_stem
 from tests.fake_engine import BlockingEngine, BoomEngine, FakeEngine, LoadingEngine
 
@@ -20,6 +21,14 @@ def test_health_ok_when_ready():
     assert response.json() == {"status": "ok", "model": MODEL_ID}
 
 
+def test_health_model_is_loaded_stack_id():
+    engine = FakeEngine()
+    engine.stack_id = "other"
+    response = TestClient(create_app(engine)).get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "model": "other"}
+
+
 def test_health_503_when_loading():
     client = TestClient(create_app(LoadingEngine()))
     response = client.get("/health")
@@ -27,13 +36,115 @@ def test_health_503_when_loading():
     assert response.json() == {"status": "loading"}
 
 
-def test_models_lists_klein():
-    client = TestClient(create_app(FakeEngine()))
+def test_models_lists_every_stack_with_loaded_flag():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
     response = client.get("/v1/models")
     assert response.status_code == 200
     body = response.json()
     assert body["object"] == "list"
-    assert body["data"][0]["id"] == MODEL_ID
+    ids = [row["id"] for row in body["data"]]
+    assert "flux-3-klein" in ids
+    for row in body["data"]:
+        assert row["object"] == "model"
+        assert row["owned_by"] == "flux3"
+        assert row["loaded"] is (row["id"] == engine.stack_id)
+
+
+def test_models_loaded_true_only_on_current(monkeypatch):
+    from dataclasses import replace
+
+    from flux3.stack import load_stack
+
+    klein = load_stack("flux-3-klein")
+    other = replace(klein, id="other")
+    monkeypatch.setattr("flux3.api.list_stacks", lambda: [klein, other])
+    engine = FakeEngine()
+    engine.stack_id = "other"
+    body = TestClient(create_app(engine)).get("/v1/models").json()
+    loaded = {row["id"]: row["loaded"] for row in body["data"]}
+    assert loaded == {"flux-3-klein": False, "other": True}
+
+
+def test_stacks_load_same_id_is_noop_200():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post("/v1/stacks/load", json={"id": "flux-3-klein"})
+    assert response.status_code == 200
+    assert response.json() == {"id": "flux-3-klein", "status": "ok"}
+    assert engine.switch_calls == []
+
+
+def test_stacks_load_unknown_id_is_404():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post("/v1/stacks/load", json={"id": "nope"})
+    assert response.status_code == 404
+    assert response.json()["error"]["type"] == "server_error"
+    assert "stack not found" in response.json()["error"]["message"]
+
+
+def test_stacks_load_missing_id_is_400():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post("/v1/stacks/load", json={})
+    assert response.status_code == 400
+    assert response.json()["error"]["type"] == "invalid_request_error"
+    assert response.json()["error"]["param"] == "id"
+
+
+def test_stacks_load_non_string_id_is_400():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post("/v1/stacks/load", json={"id": 1})
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "id"
+
+
+def test_stacks_load_calls_switch_and_returns_200(monkeypatch):
+    from dataclasses import replace
+
+    from flux3.stack import load_stack
+
+    klein = load_stack("flux-3-klein")
+    other = replace(klein, id="other")
+    monkeypatch.setattr("flux3.api.list_stacks", lambda: [klein, other])
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post("/v1/stacks/load", json={"id": "other"})
+    assert response.status_code == 200
+    assert response.json() == {"id": "other", "status": "ok"}
+    assert engine.switch_calls == ["other"]
+    assert engine.stack_id == "other"
+    assert client.get("/health").json() == {"status": "ok", "model": "other"}
+
+
+def test_stacks_load_503_when_switch_fails(monkeypatch):
+    from dataclasses import replace
+
+    from flux3.stack import load_stack
+
+    klein = load_stack("flux-3-klein")
+    other = replace(klein, id="other")
+    monkeypatch.setattr("flux3.api.list_stacks", lambda: [klein, other])
+
+    class FailSwitch(FakeEngine):
+        def switch(self, stack_id: str) -> None:
+            raise ServerError("child died", status_code=503)
+
+    client = TestClient(create_app(FailSwitch()))
+    response = client.post("/v1/stacks/load", json={"id": "other"})
+    assert response.status_code == 503
+    assert response.json()["error"]["type"] == "server_error"
+
+
+def test_generate_model_must_match_loaded_stack():
+    engine = FakeEngine()
+    engine.stack_id = "other"
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/generations",
+        json={"prompt": "x", "model": "flux-3-klein"},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "model"
 
 
 def test_ignores_authorization_header():
@@ -298,6 +409,18 @@ def test_caption_one_image_no_prompt():
     assert response.status_code == 200
     assert response.json() == {"text": "caption: describe", "model": MODEL_ID}
     assert engine.caption_calls == [{"prompt": "", "n_images": 1}]
+
+
+def test_caption_model_is_loaded_stack_id():
+    engine = FakeEngine()
+    engine.stack_id = "other"
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/captions",
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 200
+    assert response.json()["model"] == "other"
 
 
 def test_caption_prompt_and_two_images():

@@ -36,15 +36,16 @@ def parse_image_request(
     data: dict,
     *,
     default_size: str | None,
+    model_id: str = MODEL_ID,
 ) -> ImageRequest:
     prompt = data.get("prompt")
     if not isinstance(prompt, str) or not prompt.strip():
         raise InvalidRequestError("prompt is required", param="prompt")
 
     model = data.get("model")
-    if model is not None and model != MODEL_ID:
+    if model is not None and model != model_id:
         raise InvalidRequestError(
-            f"model must be {MODEL_ID}",
+            f"model must be {model_id}",
             param="model",
         )
 

@@ -18,6 +18,11 @@ from flux3.filenames import filename_stem
 from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
 from flux3.schemas import parse_image_request
+from flux3.stack import list_stacks
+
+
+def _stack_id(engine: Engine) -> str:
+    return getattr(engine, "stack_id", MODEL_ID)
 
 
 def _require_ready(engine: Engine) -> None:
@@ -98,25 +103,53 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
     async def health() -> JSONResponse:
         if not engine.is_ready():
             return JSONResponse(status_code=503, content={"status": "loading"})
-        return JSONResponse({"status": "ok", "model": MODEL_ID})
+        return JSONResponse({"status": "ok", "model": _stack_id(engine)})
 
     @app.get("/v1/models")
     async def models() -> dict:
+        loaded = _stack_id(engine)
         return {
             "object": "list",
             "data": [
                 {
-                    "id": MODEL_ID,
+                    "id": stack.id,
                     "object": "model",
-                    "owned_by": "black-forest-labs",
+                    "owned_by": "flux3",
+                    "loaded": stack.id == loaded,
                 }
+                for stack in list_stacks()
             ],
         }
+
+    @app.post("/v1/stacks/load")
+    async def load_stack_route(payload: dict) -> JSONResponse:
+        stack_id = payload.get("id") if isinstance(payload, dict) else None
+        if not isinstance(stack_id, str) or not stack_id.strip():
+            raise InvalidRequestError("id is required", param="id")
+        stack_id = stack_id.strip()
+        known = {stack.id for stack in list_stacks()}
+        if stack_id not in known:
+            raise ServerError("stack not found", status_code=404)
+        if _stack_id(engine) == stack_id and engine.is_ready():
+            return JSONResponse({"id": stack_id, "status": "ok"})
+        try:
+            await asyncio.to_thread(engine.switch, stack_id)
+        except InvalidRequestError as exc:
+            if exc.param == "id":
+                raise ServerError("stack not found", status_code=404) from exc
+            raise
+        except Flux3Error:
+            raise
+        except Exception as exc:
+            raise ServerError(str(exc), status_code=503) from exc
+        return JSONResponse({"id": stack_id, "status": "ok"})
 
     @app.post("/v1/images/generations")
     async def generations(payload: dict) -> JSONResponse:
         _require_ready(engine)
-        req = parse_image_request(payload, default_size="1024x1024")
+        req = parse_image_request(
+            payload, default_size="1024x1024", model_id=_stack_id(engine)
+        )
         job = store.enqueue(
             kind="generate",
             prompt=req.prompt,
@@ -171,7 +204,9 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             payload["lora"] = [p.strip() for p in lora_vals[0].split(",") if p.strip()]
         else:
             payload["lora"] = lora_vals
-        req = parse_image_request(payload, default_size=None)
+        req = parse_image_request(
+            payload, default_size=None, model_id=_stack_id(engine)
+        )
         job = store.enqueue(
             kind="edit",
             prompt=req.prompt,
@@ -217,7 +252,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         if not isinstance(prompt, str) or not prompt.strip():
             prompt = ""
         text = await asyncio.to_thread(engine.caption, prompt, images)
-        return JSONResponse({"text": text, "model": MODEL_ID})
+        return JSONResponse({"text": text, "model": _stack_id(engine)})
 
     @app.get("/v1/jobs")
     async def list_jobs() -> dict:

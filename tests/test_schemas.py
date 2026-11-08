@@ -42,6 +42,22 @@ def test_rejects_unknown_model():
     assert exc.value.param == "model"
 
 
+def test_model_must_equal_loaded_stack_id():
+    req = parse_image_request(
+        {"prompt": "x", "model": "other"},
+        default_size="1024x1024",
+        model_id="other",
+    )
+    assert req.prompt == "x"
+    with pytest.raises(InvalidRequestError) as exc:
+        parse_image_request(
+            {"prompt": "x", "model": "flux-3-klein"},
+            default_size="1024x1024",
+            model_id="other",
+        )
+    assert exc.value.param == "model"
+
+
 def test_rejects_url_response_format():
     with pytest.raises(InvalidRequestError) as exc:
         parse_image_request(
