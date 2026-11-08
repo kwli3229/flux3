@@ -118,6 +118,7 @@ function renderThumbs() {
     show.textContent = "show";
     show.disabled = captionBusy.has(file);
     show.addEventListener("click", (event) => {
+      event.preventDefault();
       event.stopPropagation();
       showCaption(file, show);
     });

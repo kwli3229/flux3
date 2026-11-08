@@ -67,14 +67,14 @@ button[type="submit"] {
 .drop.drag { border-color: #c4b5a0; }
 .thumbs, .gallery, .queue { list-style: none; margin: 0; padding: 0; }
 .thumbs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.thumbs li { position: relative; }
+.thumbs li { position: relative; width: 56px; }
 .thumbs img { width: 56px; height: 56px; object-fit: cover; display: block; background: #15171c; }
 .thumbs button {
-  position: absolute; top: 0; right: 0; background: #111; color: #e8e6e1; border: 0; cursor: pointer;
+  position: absolute; top: 0; right: 0; z-index: 1; background: #111; color: #e8e6e1; border: 0; cursor: pointer;
   font-size: 0.7rem; line-height: 1; padding: 0.1rem 0.25rem;
 }
 .thumbs .show {
-  top: auto; bottom: 0; right: 0; left: auto;
+  position: static; width: 100%; padding: 0.25rem 0; margin-top: 0.15rem;
 }
 #caption-card {
   position: fixed; z-index: 20; left: 50%; top: 20%; transform: translateX(-50%);

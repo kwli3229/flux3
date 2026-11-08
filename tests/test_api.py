@@ -88,6 +88,9 @@ def test_studio_css_background():
     assert "#c4b5a0" in css
     assert "#caption-card" in css
     assert ".thumbs .show" in css
+    show_css = css.split(".thumbs .show")[1].split("}")[0]
+    assert "position: static" in show_css
+    assert "width: 100%" in show_css
 
 
 def test_generate_returns_b64_png_and_revised_prompt():
