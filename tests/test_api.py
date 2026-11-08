@@ -532,6 +532,8 @@ def test_studio_recent_gallery_js():
     assert "className = \"slot\"" in js
     assert "openJob" in js
     assert "addEventListener(\"click\"" in js or "addEventListener('click'" in js
+    assert "JSON.stringify" in js
+    assert "_jobsSnap" in js
 
 
 def test_list_jobs_metadata_newest_first():

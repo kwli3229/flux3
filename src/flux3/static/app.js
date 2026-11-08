@@ -450,7 +450,11 @@ async function pollJobs() {
     const res = await fetch("/v1/jobs");
     if (!res.ok) return;
     const body = await res.json();
-    renderLists(body.data || []);
+    const jobs = body.data || [];
+    const snap = JSON.stringify(jobs);
+    if (window._jobsSnap === snap) return;
+    window._jobsSnap = snap;
+    renderLists(jobs);
   } catch {
     /* keep last list */
   }
