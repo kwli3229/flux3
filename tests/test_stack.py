@@ -114,6 +114,45 @@ def test_sdxl_with_dit_is_mix_error(tmp_path, monkeypatch):
     assert "dit" in exc.value.message
 
 
+def test_klein_with_always_loras_is_mix_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    text = src.read_text().replace(
+        'family = "klein"',
+        'family = "klein"\nalways_loras = []',
+        1,
+    )
+    (tmp_path / "flux-3-klein.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
+    assert "always_loras" in exc.value.message
+    assert exc.value.param == "always_loras"
+
+
+def test_sdxl_always_lora_strength_out_of_range(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "cyberrealistic-xl-v10-dmd2.toml"
+    (tmp_path / "cyberrealistic-xl-v10-dmd2.toml").write_text(
+        src.read_text().replace("strength = 0.7", "strength = 3", 1)
+    )
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("cyberrealistic-xl-v10-dmd2")
+    assert "strength" in exc.value.message
+    assert "0" in exc.value.message and "2" in exc.value.message
+
+
+def test_sdxl_always_loras_must_be_list(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "cyberrealistic-xl-v10-dmd2.toml"
+    text = src.read_text()
+    text = text[: text.index("[[always_loras]]")]
+    text = text.replace('family = "sdxl"', 'family = "sdxl"\nalways_loras = "nope"', 1)
+    (tmp_path / "cyberrealistic-xl-v10-dmd2.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("cyberrealistic-xl-v10-dmd2")
+    assert "always_loras" in exc.value.message
+
+
 def test_unknown_id_is_invalid_request():
     with pytest.raises(InvalidRequestError) as exc:
         load_stack("definitely-missing")
