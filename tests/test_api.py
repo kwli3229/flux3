@@ -541,6 +541,8 @@ def test_list_jobs_metadata_newest_first():
     prompts = [item["prompt"] for item in body["data"]]
     assert prompts[0] == "new"
     assert prompts[1] == "old"
+    assert body["data"][0]["revised_prompt"] == "upsampled: new"
+    assert body["data"][1]["revised_prompt"] == "upsampled: old"
     assert all(item["result"] is None for item in body["data"])
     raw = json.dumps(body)
     assert "b64_json" not in raw
@@ -561,8 +563,22 @@ def test_list_jobs_includes_queued():
         assert statuses[first.json()["id"]] == "running"
         assert statuses[second.json()["id"]] == "queued"
         assert body["data"][0]["result"] is None
+        assert all(item["revised_prompt"] is None for item in body["data"])
     finally:
         engine.release.set()
+
+
+def test_list_jobs_failed_revised_prompt_null():
+    client = TestClient(create_app(BoomEngine()))
+    posted = client.post("/v1/images/generations", json={"prompt": "x"})
+    assert posted.status_code == 202
+    done = _wait_job(client, posted.json()["id"])
+    assert done["status"] == "failed"
+    listed = client.get("/v1/jobs").json()["data"]
+    assert listed[0]["id"] == posted.json()["id"]
+    assert listed[0]["prompt"] == "x"
+    assert listed[0]["revised_prompt"] is None
+    assert listed[0]["result"] is None
 
 
 def test_job_jpeg_and_png_file_routes():

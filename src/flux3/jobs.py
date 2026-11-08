@@ -157,6 +157,14 @@ class JobStore:
         body = self.to_dict(job)
         body["result"] = None
         body["prompt"] = job.prompt
+        revised = None
+        if job.status == "succeeded" and isinstance(job.result, dict):
+            data = job.result.get("data")
+            if isinstance(data, list) and data:
+                value = data[0].get("revised_prompt") if isinstance(data[0], dict) else None
+                if isinstance(value, str):
+                    revised = value
+        body["revised_prompt"] = revised
         return body
 
     def _expire_locked(self) -> None:

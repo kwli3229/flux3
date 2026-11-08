@@ -387,3 +387,41 @@ def test_list_jobs_newest_first_no_result_bytes():
     assert "prompt" not in detail
     assert detail["result"]["data"][0]["b64_json"] == "QUFB"
 
+
+def test_list_item_revised_prompt_succeeded_only():
+    store = JobStore()
+    job = store.enqueue(
+        kind="generate",
+        prompt="fox",
+        width=64,
+        height=64,
+        seed=None,
+        steps=16,
+        loras=(),
+    )
+    item = store.to_list_item(job)
+    assert item["prompt"] == "fox"
+    assert item["revised_prompt"] is None
+    assert item["result"] is None
+
+    job.status = "succeeded"
+    job.result = image_payload(
+        EngineResult(png=tiny_png_bytes(), revised_prompt="upsampled fox", width=64, height=64),
+        created=job.created,
+    )
+    item = store.to_list_item(job)
+    assert item["revised_prompt"] == "upsampled fox"
+    assert item["result"] is None
+    assert "b64_json" not in str(item)
+
+    job.status = "succeeded"
+    job.result = {"data": [{"b64_json": "QUFB"}]}
+    item = store.to_list_item(job)
+    assert item["revised_prompt"] is None
+
+    job.status = "failed"
+    job.error = {"message": "boom"}
+    item = store.to_list_item(job)
+    assert item["revised_prompt"] is None
+    assert item["result"] is None
+
