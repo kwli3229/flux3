@@ -52,10 +52,12 @@ eval "$(./start.sh completion zsh)"
 | `FLUX3_BASE_URL` | `http://<tailscale-ip>:3333` | CLI override |
 | `FLUX3_LLAMA_SERVER` | `bin/llama-server` | llama-server binary |
 | `FLUX3_SD_SERVER` | `bin/sd-server` | sd-server binary |
-| `FLUX3_LORA_DIR` | `loras/` | Local Klein/Comfy-named LoRA adapters (`*.safetensors` / `*.ckpt`) |
-| `FLUX3_STACK` | `flux-3-klein` | Stack id (`stacks/<id>.toml`); `flux3 serve --stack` overrides |
+| `FLUX3_LORA_DIR` | `loras/` | Local Klein/Comfy-named LoRA adapters (`*.safetensors` / `*.ckpt`); also the downloaded DMD2 file |
+| `FLUX3_STACK` | `flux-3-klein` | Stack id (`stacks/<id>.toml`); stacks have `family` (`klein` or `sdxl`); `flux3 serve --stack` overrides |
 
 Drop adapters in `loras/` (or `FLUX3_LORA_DIR`). Restart serve once after this feature so sd-server has `--lora-model-dir`; new files after that load without another restart.
+
+CyberRealistic XL v10.0 FP16 + DMD2 LoRA (`tianweiy/DMD2`, CC-BY-NC-4.0) is the shipped `sdxl` stack. Generate is txt2img; edit is img2img with one image and optional `strength` (default 0.75); captions still use llama-server. Prompt upsample (pup) is skipped on generate/edit. The DMD2 file is copied into `loras/` (same dir as request LoRAs). CLI `--size` default stays `1024x1024`; the server applies the loaded stack's step/size/edit limits. One live stack at a time.
 
 ## CLI
 
@@ -63,6 +65,7 @@ Drop adapters in `loras/` (or `FLUX3_LORA_DIR`). Restart serve once after this f
 flux3 serve --stack flux-3-klein
 flux3 stacks
 flux3 stack flux-3-klein
+flux3 stack cyberrealistic-xl-v10-dmd2
 flux3 generate "a red bicycle against a white wall" -o bike.png
 flux3 generate "a red bicycle" --lora my_style --lora film:0.6 -o out.png
 flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
@@ -72,7 +75,7 @@ flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 
 ## API
 
-POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`.
+POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`. `GET /v1/models` lists stacks with `family` (`klein` or `sdxl`) and `loaded`.
 
 ```bash
 TS=$(tailscale ip -4 | head -1)
