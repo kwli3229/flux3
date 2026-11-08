@@ -103,7 +103,7 @@ def test_root_serves_html_ui():
     assert 'data-size=""' in body
     assert 'data-size="1024x1024"' in body
     assert 'data-size="2048x2048"' in body
-    assert 'data-size="1920x1080"' in body
+    assert 'data-size="1920x1088"' in body
     assert 'data-size="2048x1024"' in body
     assert 'data-size="custom"' in body
 
