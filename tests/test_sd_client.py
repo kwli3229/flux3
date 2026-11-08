@@ -105,6 +105,46 @@ def test_edit_sends_ref_images_and_omits_size():
     Image.open(BytesIO(base64.b64decode(raw)))
 
 
+def test_klein_generate_omits_structured_lora_and_sdxl_fields():
+    posts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            posts.append(json.loads(request.content))
+            return httpx.Response(200, json={"id": "job1", "status": "queued"})
+        return httpx.Response(
+            200,
+            json={"id": "job1", "status": "completed", "result": {"images": [{"b64_json": PNG_B64}]}},
+        )
+
+    client = SdClient(
+        "http://127.0.0.1:9",
+        stack=load_stack("flux-3-klein"),
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+        poll_s=0.01,
+    )
+    client.generate(
+        prompt="a fox",
+        width=1024,
+        height=1024,
+        seed=4,
+        steps=16,
+        images=None,
+        loras=(LoraSpec("film", 0.6),),
+        negative_prompt="blurry",
+        strength=0.4,
+    )
+    body = posts[0]
+    assert body["prompt"] == "a fox"
+    assert body["sample_params"]["sample_method"] == "euler"
+    assert body["sample_params"]["guidance"]["txt_cfg"] == 1.0
+    assert "lora" not in body
+    assert "clip_skip" not in body
+    assert "negative_prompt" not in body
+    assert "init_image" not in body
+    assert "strength" not in body
+
+
 def test_sdxl_generate_sends_lcm_structured_lora_and_negative():
     posts = []
 
