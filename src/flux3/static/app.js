@@ -17,6 +17,11 @@ const tabEdit = document.getElementById("tab-edit");
 const drop = document.getElementById("drop");
 const fileInput = document.getElementById("images");
 const thumbs = document.getElementById("thumbs");
+const captionCard = document.getElementById("caption-card");
+const captionText = document.getElementById("caption-text");
+const captionCache = new WeakMap();
+const captionBusy = new WeakSet();
+let captionFile = null;
 const queueEl = document.getElementById("queue");
 const galleryEl = document.getElementById("gallery");
 
@@ -96,14 +101,90 @@ function renderThumbs() {
     btn.textContent = "×";
     btn.addEventListener("click", (event) => {
       event.stopPropagation();
+      if (captionFile === file) {
+        captionCard.hidden = true;
+        captionFile = null;
+      }
       refFiles.splice(index, 1);
       renderThumbs();
     });
+    const show = document.createElement("button");
+    show.type = "button";
+    show.className = "show";
+    show.textContent = "show";
+    show.disabled = captionBusy.has(file);
+    show.addEventListener("click", (event) => {
+      event.stopPropagation();
+      showCaption(file, show);
+    });
     li.appendChild(img);
     li.appendChild(btn);
+    li.appendChild(show);
     thumbs.appendChild(li);
   });
 }
+
+function hideCaptionCard() {
+  captionCard.hidden = true;
+}
+
+function appendCaption() {
+  const value = captionText.value || "";
+  const start = captionText.selectionStart;
+  const end = captionText.selectionEnd;
+  const span = start !== end ? value.slice(start, end) : value;
+  if (!span) return;
+  const promptEl = document.getElementById("prompt");
+  promptEl.value = promptEl.value ? promptEl.value + "\n" + span : span;
+}
+
+async function showCaption(file, button) {
+  hideError();
+  const cached = captionCache.get(file);
+  if (cached !== undefined) {
+    captionFile = file;
+    captionText.value = cached;
+    captionCard.hidden = false;
+    return;
+  }
+  if (captionBusy.has(file)) return;
+  captionBusy.add(file);
+  button.disabled = true;
+  try {
+    const data = new FormData();
+    data.append("image", file);
+    const res = await fetch("/v1/images/captions", { method: "POST", body: data });
+    if (res.status === 503) {
+      showError("model is still loading");
+      return;
+    }
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = json && json.error && json.error.message ? json.error.message : res.statusText;
+      showError(msg);
+      return;
+    }
+    const text = json && json.text ? json.text : "";
+    captionCache.set(file, text);
+    captionFile = file;
+    captionText.value = text;
+    captionCard.hidden = false;
+  } catch (err) {
+    showError(String(err && err.message ? err.message : err));
+  } finally {
+    captionBusy.delete(file);
+    button.disabled = false;
+  }
+}
+
+captionCard.addEventListener("click", (event) => {
+  if (event.target === captionText) return;
+  appendCaption();
+});
+captionCard.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+  hideCaptionCard();
+});
 
 function isImageFile(file) {
   const type = file.type || "";

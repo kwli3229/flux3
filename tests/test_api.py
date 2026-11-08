@@ -461,6 +461,20 @@ def test_ui_js_polls_jobs():
     assert "data:image/png;base64" not in js
 
 
+def test_studio_caption_helper_js():
+    js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
+    assert "/v1/images/captions" in js
+    assert 'textContent = "show"' in js or "textContent = 'show'" in js
+    assert "captionCache" in js
+    assert "WeakMap" in js
+    assert "selectionStart" in js
+    assert "selectionEnd" in js
+    assert "contextmenu" in js
+    assert "preventDefault" in js
+    assert "caption-text" in js
+    assert "model is still loading" in js
+
+
 def test_list_jobs_metadata_newest_first():
     now = [1000.0]
     seq = {"n": 0}
