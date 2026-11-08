@@ -40,6 +40,7 @@ GET /health
 
 POST /v1/images/generations  → 202 job (queue cap 8 waiting, then 429 Retry-After: 30)
 POST /v1/images/edits        → 202 job
+POST /v1/images/captions     → 200 {text, model} (multipart image, optional prompt)
 GET  /v1/jobs/{id}           → poll until succeeded (JPEG in result.data[0].b64_json)
 GET  /v1/jobs/{id}/jpeg      → JPEG sidecar (quality 85)
 GET  /v1/jobs/{id}/png       → lossless PNG file
@@ -74,6 +75,10 @@ GET  /v1/jobs                → list jobs (metadata; no PNG). Newest first.
     sleep 1
   done
   printf '%s' "\$body" | jq -r '.result.data[0].b64_json' | base64 -d > night.jpg
+
+  curl -s http://${ts}:${PORT}/v1/images/captions \\
+    -F 'image=@fox.png' \\
+    -F 'prompt=what is in this image' | jq -r .text
 
 OpenAI SDKs: base_url=http://${ts}:${PORT}/v1 with any dummy API key (ignored) for models/health.
 Image POSTs return 202 and need a job poller; images.generate does not return the PNG directly.
