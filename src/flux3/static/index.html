@@ -25,6 +25,9 @@
       <button type="button" data-col="recent" title="Recent" aria-label="Recent" class="on" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
       </button>
+      <button type="button" data-col="caption" title="Caption" aria-label="Caption" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </button>
     </nav>
     <div id="studio-cols" class="studio-cols">
       <section id="col-edit">
@@ -82,11 +85,12 @@
           <a id="download-png">png</a>
         </figure>
       </section>
+      <section id="col-caption" hidden>
+        <h2>Caption</h2>
+        <ul id="caption-list" class="caption-list"></ul>
+      </section>
     </div>
   </main>
-  <aside id="caption-card" hidden>
-    <textarea id="caption-text" readonly rows="8"></textarea>
-  </aside>
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -112,15 +112,20 @@ button[type="submit"] {
 .thumbs .show {
   position: static; width: 100%; padding: 0.25rem 0; margin-top: 0.15rem;
 }
-#caption-card {
-  position: fixed; z-index: 20; left: 50%; top: 20%; transform: translateX(-50%);
-  background: #15171c; border: 1px solid #2a2d33; padding: 0.75rem;
-  max-width: 28rem; width: calc(100% - 2rem);
+.caption-list { list-style: none; margin: 0; padding: 0; }
+.caption-list li {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
 }
-#caption-text {
-  display: block; width: 100%; min-height: 8rem; box-sizing: border-box;
+.caption-list img {
+  width: 56px; height: 56px; object-fit: cover; display: block; background: #15171c;
+}
+.caption-list textarea {
+  width: 100%; min-height: 56px; box-sizing: border-box;
   background: #0c0d10; color: #e8e6e1; border: 1px solid #2a2d33;
-  font: inherit; padding: 0.4rem;
+  font: inherit; padding: 0.3rem; resize: vertical;
 }
 .queue li, .gallery li {
   background: #15171c; border: 1px solid #2a2d33; padding: 0.45rem 0.55rem;

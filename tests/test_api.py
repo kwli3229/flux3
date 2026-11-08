@@ -62,11 +62,10 @@ def test_root_serves_html_ui():
     jpeg_idx = body.find('id="download-jpeg"')
     png_idx = body.find('id="download-png"')
     assert 0 <= jpeg_idx < png_idx
-    assert 'id="caption-card"' in body
-    assert 'id="caption-text"' in body
-    assert 'hidden' in body[body.find('id="caption-card"') : body.find('id="caption-card"') + 80]
-    assert "Append" not in body[body.find("caption-card") : body.find("caption-card") + 400]
-    assert "Close" not in body[body.find("caption-card") : body.find("caption-card") + 400]
+    assert 'id="caption-card"' not in body
+    assert 'id="col-caption"' in body
+    assert 'id="caption-list"' in body
+    assert 'title="Caption"' in body
     assert 'id="rail"' in body
     assert 'id="studio-cols"' in body
     assert 'id="col-live"' in body
@@ -78,10 +77,10 @@ def test_root_serves_html_ui():
     assert 'title="Queue"' in body
     assert 'title="Recent"' in body
     rail = body[body.find('id="rail"') : body.find('id="studio-cols"')]
-    assert rail.find('title="Live"') < rail.find('title="Edit"') < rail.find('title="Queue"') < rail.find('title="Recent"')
+    assert rail.find('title="Live"') < rail.find('title="Edit"') < rail.find('title="Queue"') < rail.find('title="Recent"') < rail.find('title="Caption"')
     assert rail.count('aria-pressed="true"') == 4
-    cols = body[body.find('id="studio-cols"') : body.find('id="caption-card"')]
-    assert cols.find('id="col-edit"') < cols.find('id="col-queue"') < cols.find('id="col-recent"') < cols.find('id="col-live"')
+    cols = body[body.find('id="studio-cols"') : body.find("</main>")]
+    assert cols.find('id="col-edit"') < cols.find('id="col-queue"') < cols.find('id="col-recent"') < cols.find('id="col-live"') < cols.find('id="col-caption"')
     edit_idx = body.find('id="tab-edit"')
     gen_idx = body.find('id="tab-generate"')
     assert 0 <= edit_idx < gen_idx
@@ -101,7 +100,9 @@ def test_studio_css_background():
     css = (Path(__file__).resolve().parents[1] / "src/flux3/static/style.css").read_text()
     assert "#0c0d10" in css
     assert "#c4b5a0" in css
-    assert "#caption-card" in css
+    assert "#caption-card" not in css
+    assert ".caption-list" in css
+    assert "56px 1fr" in css
     assert ".thumbs .show" in css
     show_css = css.split(".thumbs .show")[1].split("}")[0]
     assert "position: static" in show_css
