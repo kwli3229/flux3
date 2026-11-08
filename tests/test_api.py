@@ -126,6 +126,8 @@ def test_studio_css_background():
     assert "white-space: nowrap" in css
     assert "li.expanded" in css
     assert ".expand" in css
+    expanded_ta = css.split(".gallery li.expanded textarea")[1].split("}")[0]
+    assert "overflow: hidden" in expanded_ta
     assert "#col-refs img" in css
     refs_img = css.split("#col-refs img")[1].split("}")[0]
     assert "max-width: 100%" in refs_img
@@ -558,6 +560,8 @@ def test_studio_row_expand_js():
     assert "captionExpanded = new WeakSet()" in js
     assert "stopPropagation" in js
     assert "scrollHeight" in js
+    assert "borderTopWidth" in js
+    assert "getComputedStyle" in js
     assert "aria-expanded" in js
     assert 'aria-label"' in js or "aria-label'" in js
     assert "classList.add(\"expanded\")" in js or "classList.add('expanded')" in js

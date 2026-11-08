@@ -166,7 +166,7 @@ button[type="submit"] {
   font-size: 0.9rem; line-height: 1; padding: 0.15rem 0.2rem;
 }
 .gallery li.expanded textarea, .caption-list li.expanded textarea {
-  white-space: pre-wrap; overflow: auto; text-overflow: clip;
+  white-space: pre-wrap; overflow: hidden; text-overflow: clip;
   height: auto;
 }
 .queue button {

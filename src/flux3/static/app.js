@@ -239,7 +239,12 @@ function selectableArea(text) {
 
 function fitTextarea(area) {
   area.style.height = "auto";
-  area.style.height = area.scrollHeight + "px";
+  const cs = getComputedStyle(area);
+  const extra =
+    (parseFloat(cs.borderTopWidth) || 0) +
+    (parseFloat(cs.borderBottomWidth) || 0) +
+    4;
+  area.style.height = area.scrollHeight + extra + "px";
 }
 
 function expandButton(expanded, onToggle) {
