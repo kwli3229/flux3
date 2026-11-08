@@ -37,6 +37,9 @@ function setTab(next) {
   tabEdit.classList.toggle("active", mode === "edit");
   editFiles.classList.toggle("hidden", mode !== "edit");
   sizeOmit.disabled = mode !== "edit";
+  if (mode !== "edit") {
+    captionCard.hidden = true;
+  }
   if (mode === "generate" && sizePreset.value === "") {
     sizePreset.value = "1024x1024";
   }
@@ -101,6 +104,7 @@ function renderThumbs() {
     btn.textContent = "×";
     btn.addEventListener("click", (event) => {
       event.stopPropagation();
+      captionCache.delete(file);
       if (captionFile === file) {
         captionCard.hidden = true;
         captionFile = null;
@@ -164,6 +168,7 @@ async function showCaption(file, button) {
       showError(msg);
       return;
     }
+    if (!refFiles.includes(file)) return;
     const text = json && json.text ? json.text : "";
     captionCache.set(file, text);
     captionFile = file;
@@ -173,7 +178,7 @@ async function showCaption(file, button) {
     showError(String(err && err.message ? err.message : err));
   } finally {
     captionBusy.delete(file);
-    button.disabled = false;
+    renderThumbs();
   }
 }
 

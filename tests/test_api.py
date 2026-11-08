@@ -473,6 +473,8 @@ def test_studio_caption_helper_js():
     assert "preventDefault" in js
     assert "caption-text" in js
     assert "model is still loading" in js
+    assert "refFiles.includes" in js
+    assert "captionCache.delete" in js
 
 
 def test_list_jobs_metadata_newest_first():
