@@ -132,13 +132,22 @@ def test_load_stack_broken_target_reports_parse_error(tmp_path, monkeypatch):
     assert "stack not found" not in exc.value.message
 
 
-def test_load_stack_unknown_with_broken_sibling_raises_parse_error(tmp_path, monkeypatch):
+def test_load_stack_unknown_with_broken_sibling_is_not_found(tmp_path, monkeypatch):
     src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
     extra = src.read_text().replace('id = "flux-3-klein"', 'id = "extra"', 1)
     extra = extra.replace("ngl = 99", 'ngl = "99"', 1)
     _install_klein_and_extra(tmp_path, monkeypatch, extra)
     with pytest.raises(InvalidRequestError) as exc:
         load_stack("nope")
+    assert exc.value.message == "stack not found"
+    assert "integer" not in exc.value.message
+    assert "ngl" not in exc.value.message
+
+
+def test_load_stack_broken_target_invalid_toml(tmp_path, monkeypatch):
+    (tmp_path / "flux-3-klein.toml").write_text("this is { not valid toml")
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
     assert "stack not found" not in exc.value.message
-    assert "integer" in exc.value.message
-    assert "ngl" in exc.value.message
+    assert "invalid stack file" in exc.value.message or "flux-3-klein.toml" in exc.value.message

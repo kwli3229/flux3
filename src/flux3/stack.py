@@ -162,19 +162,30 @@ def list_stacks() -> list[Stack]:
     return stacks
 
 
+def _declared_id(path: Path) -> str | None:
+    try:
+        data = tomllib.loads(path.read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        return path.stem
+    ident = data.get("id")
+    if isinstance(ident, str) and ident.strip():
+        return ident.strip()
+    return path.stem
+
+
 def load_stack(stack_id: str) -> Stack:
     root = stacks_dir()
-    parse_error: InvalidRequestError | None = None
+    target_error: InvalidRequestError | None = None
     if root.is_dir():
         for path in sorted(root.glob("*.toml")):
             try:
                 stack = _load_stack_file(path)
             except InvalidRequestError as exc:
-                if parse_error is None:
-                    parse_error = exc
+                if _declared_id(path) == stack_id and target_error is None:
+                    target_error = exc
                 continue
             if stack.id == stack_id:
                 return stack
-    if parse_error is not None:
-        raise parse_error
+    if target_error is not None:
+        raise target_error
     raise InvalidRequestError("stack not found", param="id")

@@ -97,6 +97,31 @@ def test_stacks_load_broken_target_is_400_not_404(tmp_path, monkeypatch):
     assert "stack not found" not in body["message"]
 
 
+def test_stacks_load_unknown_id_with_broken_sibling_is_404(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    (tmp_path / "flux-3-klein.toml").write_text(src.read_text())
+    extra = src.read_text().replace('id = "flux-3-klein"', 'id = "extra"', 1)
+    extra = extra.replace("ngl = 99", 'ngl = "99"', 1)
+    (tmp_path / "extra.toml").write_text(extra)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post("/v1/stacks/load", json={"id": "nope"})
+    assert response.status_code == 404
+    assert "stack not found" in response.json()["error"]["message"]
+
+
+def test_stacks_load_broken_target_invalid_toml_is_400(tmp_path, monkeypatch):
+    (tmp_path / "flux-3-klein.toml").write_text("this is { not valid toml")
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post("/v1/stacks/load", json={"id": "flux-3-klein"})
+    assert response.status_code == 400
+    body = response.json()["error"]
+    assert body["type"] == "invalid_request_error"
+    assert "stack not found" not in body["message"]
+    assert "invalid stack file" in body["message"] or "flux-3-klein.toml" in body["message"]
+
+
 def test_stacks_load_missing_id_is_400():
     client = TestClient(create_app(FakeEngine()))
     response = client.post("/v1/stacks/load", json={})
