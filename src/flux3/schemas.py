@@ -1,16 +1,13 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
-from flux3.constants import (
-    DEFAULT_STEPS,
-    MAX_STEPS,
-    MIN_STEPS,
-    MODEL_ID,
-)
+from flux3.constants import MODEL_ID
 from flux3.errors import InvalidRequestError
 from flux3.lora import LoraSpec, parse_lora_field
 from flux3.sizes import SizeError, parse_size
+from flux3.stack import StackLimits
 
 
 @dataclass(frozen=True)
@@ -21,6 +18,8 @@ class ImageRequest:
     seed: int | None
     steps: int
     loras: tuple[LoraSpec, ...] = ()
+    negative_prompt: str | None = None
+    strength: float | None = None
 
 
 def _as_int(value: object, *, param: str) -> int:
@@ -32,11 +31,23 @@ def _as_int(value: object, *, param: str) -> int:
         raise InvalidRequestError(f"{param} must be an integer", param=param) from exc
 
 
+def _as_float(value: object, *, param: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise InvalidRequestError(f"{param} must be a number", param=param)
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise InvalidRequestError(f"{param} must be a number", param=param) from exc
+
+
 def parse_image_request(
     data: dict,
     *,
     default_size: str | None,
     model_id: str = MODEL_ID,
+    limits: StackLimits,
+    family: str,
+    allow_strength: bool = False,
 ) -> ImageRequest:
     prompt = data.get("prompt")
     if not isinstance(prompt, str) or not prompt.strip():
@@ -65,12 +76,12 @@ def parse_image_request(
     if data.get("seed") is not None:
         seed = _as_int(data["seed"], param="seed")
 
-    steps = DEFAULT_STEPS
+    steps = limits.default_steps
     if data.get("steps") is not None:
         steps = _as_int(data["steps"], param="steps")
-        if steps < MIN_STEPS or steps > MAX_STEPS:
+        if steps < limits.min_steps or steps > limits.max_steps:
             raise InvalidRequestError(
-                f"steps must be between {MIN_STEPS} and {MAX_STEPS}",
+                f"steps must be between {limits.min_steps} and {limits.max_steps}",
                 param="steps",
             )
 
@@ -82,6 +93,35 @@ def parse_image_request(
         except SizeError as exc:
             raise InvalidRequestError(str(exc), param="size") from exc
 
+    negative_prompt = None
+    if data.get("negative_prompt") is not None:
+        if family == "klein":
+            raise InvalidRequestError(
+                "negative_prompt is not supported",
+                param="negative_prompt",
+            )
+        value = data["negative_prompt"]
+        if not isinstance(value, str):
+            raise InvalidRequestError(
+                "negative_prompt must be a string",
+                param="negative_prompt",
+            )
+        negative_prompt = value
+
+    strength = None
+    if data.get("strength") is not None:
+        if not allow_strength or family == "klein":
+            raise InvalidRequestError(
+                "strength is not supported",
+                param="strength",
+            )
+        strength = _as_float(data["strength"], param="strength")
+        if not math.isfinite(strength) or strength < 0 or strength > 1:
+            raise InvalidRequestError(
+                "strength must be between 0 and 1",
+                param="strength",
+            )
+
     loras = parse_lora_field(data.get("lora"))
     return ImageRequest(
         prompt=prompt.strip(),
@@ -90,4 +130,6 @@ def parse_image_request(
         seed=seed,
         steps=steps,
         loras=loras,
+        negative_prompt=negative_prompt,
+        strength=strength,
     )

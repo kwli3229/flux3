@@ -49,6 +49,9 @@ def test_models_lists_every_stack_with_loaded_flag():
         assert row["object"] == "model"
         assert row["owned_by"] == "flux3"
         assert row["loaded"] is (row["id"] == engine.stack_id)
+        assert row["family"] in {"klein", "sdxl"}
+    klein = next(row for row in body["data"] if row["id"] == "flux-3-klein")
+    assert klein["family"] == "klein"
 
 
 def test_models_loaded_true_only_on_current(monkeypatch):
@@ -324,6 +327,16 @@ def test_generate_returns_b64_png_and_revised_prompt():
     assert "url" not in body["data"][0]
 
 
+def test_klein_rejects_negative_prompt():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/images/generations",
+        json={"prompt": "x", "negative_prompt": "blurry"},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "negative_prompt"
+
+
 def test_generate_rejects_n_greater_than_one():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
@@ -403,6 +416,22 @@ def test_edit_accepts_image_bracket_name_and_two_files():
     assert response.status_code == 202
     _wait_job(client, response.json()["id"])
     assert engine.edit_calls[0]["n_images"] == 2
+
+
+def test_sdxl_edit_rejects_two_images():
+    engine = FakeEngine()
+    engine.switch("cyberrealistic-xl-v10-dmd2")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "combine"},
+        files=[
+            ("image[]", ("a.png", _png_bytes(), "image/png")),
+            ("image[]", ("b.png", _png_bytes((80, 80)), "image/png")),
+        ],
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "image"
 
 
 def test_edit_rejects_more_than_ten_images():

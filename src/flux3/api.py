@@ -116,6 +116,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                     "object": "model",
                     "owned_by": "flux3",
                     "loaded": stack.id == loaded,
+                    "family": stack.family,
                 }
                 for stack in list_stacks()
             ],
@@ -152,8 +153,14 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
     @app.post("/v1/images/generations")
     async def generations(payload: dict) -> JSONResponse:
         _require_ready(engine)
+        limits = engine.stack.limits
+        family = engine.stack.family
         req = parse_image_request(
-            payload, default_size="1024x1024", model_id=_stack_id(engine)
+            payload,
+            default_size=limits.default_size,
+            model_id=_stack_id(engine),
+            limits=limits,
+            family=family,
         )
         job = store.enqueue(
             kind="generate",
@@ -163,12 +170,16 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             seed=req.seed,
             steps=req.steps,
             loras=req.loras,
+            negative_prompt=req.negative_prompt,
+            strength=req.strength,
         )
         return _job_response(store, job, status_code=202)
 
     @app.post("/v1/images/edits")
     async def edits(request: Request) -> JSONResponse:
         _require_ready(engine)
+        limits = engine.stack.limits
+        family = engine.stack.family
         form = await request.form()
         if form.get("mask") is not None:
             raise InvalidRequestError("mask is not supported", param="mask")
@@ -180,9 +191,9 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         ]
         if not files:
             raise InvalidRequestError("at least one image is required", param="image")
-        if len(files) > MAX_EDIT_IMAGES:
+        if len(files) > limits.max_edit_images:
             raise InvalidRequestError(
-                f"at most {MAX_EDIT_IMAGES} images are allowed",
+                f"at most {limits.max_edit_images} images are allowed",
                 param="image",
             )
         images: list[Image.Image] = []
@@ -203,6 +214,8 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             "seed": form.get("seed"),
             "steps": form.get("steps"),
             "response_format": form.get("response_format"),
+            "negative_prompt": form.get("negative_prompt"),
+            "strength": form.get("strength"),
         }
         lora_vals = [str(v) for v in form.getlist("lora") if v]
         if len(lora_vals) == 1 and "," in lora_vals[0]:
@@ -210,7 +223,12 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         else:
             payload["lora"] = lora_vals
         req = parse_image_request(
-            payload, default_size=None, model_id=_stack_id(engine)
+            payload,
+            default_size=None,
+            model_id=_stack_id(engine),
+            limits=limits,
+            family=family,
+            allow_strength=True,
         )
         job = store.enqueue(
             kind="edit",
@@ -221,6 +239,8 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             steps=req.steps,
             loras=req.loras,
             images=images,
+            negative_prompt=req.negative_prompt,
+            strength=req.strength,
         )
         return _job_response(store, job, status_code=202)
 

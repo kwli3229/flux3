@@ -43,6 +43,8 @@ class Job:
     seed: int | None
     steps: int
     loras: tuple[LoraSpec, ...] = ()
+    negative_prompt: str | None = None
+    strength: float | None = None
     images: list[Image.Image] | None = None
     result: dict | None = None
     error: dict | None = None
@@ -81,6 +83,8 @@ class JobStore:
         steps: int,
         loras: tuple[LoraSpec, ...] = (),
         images: list[Image.Image] | None = None,
+        negative_prompt: str | None = None,
+        strength: float | None = None,
     ) -> Job:
         with self._cv:
             self._expire_locked()
@@ -97,6 +101,8 @@ class JobStore:
                 seed=seed,
                 steps=steps,
                 loras=loras,
+                negative_prompt=negative_prompt,
+                strength=strength,
                 images=list(images) if images is not None else None,
             )
             self._jobs[job.id] = job
@@ -232,6 +238,7 @@ class JobStore:
                     seed=job.seed,
                     steps=job.steps,
                     loras=job.loras,
+                    negative_prompt=job.negative_prompt,
                 )
             else:
                 assert images is not None
@@ -243,6 +250,8 @@ class JobStore:
                     seed=job.seed,
                     steps=job.steps,
                     loras=job.loras,
+                    negative_prompt=job.negative_prompt,
+                    strength=job.strength,
                 )
             payload = image_payload(result)
             with self._cv:

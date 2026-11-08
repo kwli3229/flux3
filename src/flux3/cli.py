@@ -13,16 +13,28 @@ from PIL import Image
 from flux3.constants import (
     DEFAULT_PORT,
     DEFAULT_SIZE,
+    DEFAULT_STEPS,
     HEALTH_POLL_SEC,
     HEALTH_WAIT_SEC,
     JOB_POLL_INTERVAL_S,
     JOB_WAIT_SECONDS,
     MAX_EDIT_IMAGES,
+    MAX_STEPS,
+    MIN_STEPS,
 )
 from flux3.engine import Engine, EngineResult
 from flux3.errors import Flux3Error, InvalidRequestError, ServerError
 from flux3.schemas import parse_image_request
+from flux3.stack import StackLimits
 from flux3.tailscale import tailscale_ipv4
+
+_CLI_LIMITS = StackLimits(
+    min_steps=MIN_STEPS,
+    max_steps=MAX_STEPS,
+    default_steps=DEFAULT_STEPS,
+    default_size=DEFAULT_SIZE,
+    max_edit_images=MAX_EDIT_IMAGES,
+)
 
 
 def _port() -> int:
@@ -231,7 +243,12 @@ def build_app(
                 body["steps"] = steps
             if lora:
                 body["lora"] = lora
-            req = parse_image_request(body, default_size=DEFAULT_SIZE)
+            req = parse_image_request(
+                body,
+                default_size=DEFAULT_SIZE,
+                limits=_CLI_LIMITS,
+                family="klein",
+            )
             client, base, engine = resolve()
             if client is not None and base is not None:
                 result = _wait_for_job(
@@ -283,7 +300,12 @@ def build_app(
                 body["steps"] = steps
             if lora:
                 body["lora"] = lora
-            req = parse_image_request(body, default_size=None)
+            req = parse_image_request(
+                body,
+                default_size=None,
+                limits=_CLI_LIMITS,
+                family="klein",
+            )
             client, base, engine = resolve()
             if client is not None and base is not None:
                 files = [("image", (path.name, path.read_bytes(), "application/octet-stream")) for path in image]
