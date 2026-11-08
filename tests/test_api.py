@@ -66,6 +66,11 @@ def test_root_serves_html_ui():
     assert 'id="col-caption"' in body
     assert 'id="caption-list"' in body
     assert 'title="Caption"' in body
+    assert 'id="col-refs"' in body
+    assert 'id="ref-view"' in body
+    assert 'id="ref-img"' in body
+    assert 'id="ref-caption"' in body
+    assert 'title="Refs"' in body
     assert 'id="rail"' in body
     assert 'id="studio-cols"' in body
     assert 'id="col-live"' in body
@@ -77,10 +82,10 @@ def test_root_serves_html_ui():
     assert 'title="Queue"' in body
     assert 'title="Recent"' in body
     rail = body[body.find('id="rail"') : body.find('id="studio-cols"')]
-    assert rail.find('title="Live"') < rail.find('title="Edit"') < rail.find('title="Queue"') < rail.find('title="Recent"') < rail.find('title="Caption"')
-    assert rail.count('aria-pressed="true"') == 4
+    assert rail.find('title="Live"') < rail.find('title="Edit"') < rail.find('title="Queue"') < rail.find('title="Recent"') < rail.find('title="Caption"') < rail.find('title="Refs"')
+    assert rail.count('aria-pressed="true"') == 5
     cols = body[body.find('id="studio-cols"') : body.find("</main>")]
-    assert cols.find('id="col-edit"') < cols.find('id="col-queue"') < cols.find('id="col-recent"') < cols.find('id="col-live"') < cols.find('id="col-caption"')
+    assert cols.find('id="col-edit"') < cols.find('id="col-queue"') < cols.find('id="col-recent"') < cols.find('id="col-live"') < cols.find('id="col-caption"') < cols.find('id="col-refs"')
     edit_idx = body.find('id="tab-edit"')
     gen_idx = body.find('id="tab-generate"')
     assert 0 <= edit_idx < gen_idx
@@ -121,6 +126,9 @@ def test_studio_css_background():
     assert "white-space: nowrap" in css
     assert "li.expanded" in css
     assert ".expand" in css
+    assert "#col-refs img" in css
+    refs_img = css.split("#col-refs img")[1].split("}")[0]
+    assert "max-width: 100%" in refs_img
 
 
 def test_generate_returns_b64_png_and_revised_prompt():

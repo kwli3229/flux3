@@ -28,6 +28,9 @@
       <button type="button" data-col="caption" title="Caption" aria-label="Caption" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       </button>
+      <button type="button" data-col="refs" title="Refs" aria-label="Refs" class="on" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="14" height="12" rx="2"/><rect x="3" y="4" width="14" height="12" rx="2"/></svg>
+      </button>
     </nav>
     <div id="studio-cols" class="studio-cols">
       <section id="col-edit">
@@ -88,6 +91,13 @@
       <section id="col-caption" hidden>
         <h2>Caption</h2>
         <ul id="caption-list" class="caption-list"></ul>
+      </section>
+      <section id="col-refs">
+        <h2>Refs</h2>
+        <figure id="ref-view" hidden>
+          <img id="ref-img" alt="ref">
+          <figcaption id="ref-caption"></figcaption>
+        </figure>
       </section>
     </div>
   </main>

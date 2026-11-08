@@ -78,6 +78,9 @@ h2 {
 .studio-cols > section h2:first-child { margin-top: 0; }
 #col-live #result { margin: 0; }
 #col-live img { max-width: 100%; height: auto; display: block; }
+#col-refs #ref-view { margin: 0; }
+#col-refs img { max-width: 100%; height: auto; display: block; }
+#col-refs figcaption { color: #e8e6e1; font-size: 0.85rem; margin-top: 0.5rem; white-space: pre-wrap; }
 nav { display: flex; gap: 1rem; margin-bottom: 0.75rem; }
 .tab {
   background: none; color: #9aa0a8; border: 0; padding: 0 0 0.2rem;
@@ -125,7 +128,7 @@ button[type="submit"] {
   align-items: start;
 }
 .caption-list img {
-  width: 56px; height: 56px; object-fit: cover; display: block; background: #15171c;
+  width: 56px; height: 56px; object-fit: cover; display: block; background: #15171c; cursor: pointer;
 }
 .caption-list textarea {
   width: 100%; min-width: 0; box-sizing: border-box;
