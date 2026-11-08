@@ -62,6 +62,11 @@ def test_root_serves_html_ui():
     jpeg_idx = body.find('id="download-jpeg"')
     png_idx = body.find('id="download-png"')
     assert 0 <= jpeg_idx < png_idx
+    assert 'id="caption-card"' in body
+    assert 'id="caption-text"' in body
+    assert 'hidden' in body[body.find('id="caption-card"') : body.find('id="caption-card"') + 80]
+    assert "Append" not in body[body.find("caption-card") : body.find("caption-card") + 400]
+    assert "Close" not in body[body.find("caption-card") : body.find("caption-card") + 400]
     edit_idx = body.find('id="tab-edit"')
     gen_idx = body.find('id="tab-generate"')
     assert 0 <= edit_idx < gen_idx
@@ -81,6 +86,8 @@ def test_studio_css_background():
     css = (Path(__file__).resolve().parents[1] / "src/flux3/static/style.css").read_text()
     assert "#0c0d10" in css
     assert "#c4b5a0" in css
+    assert "#caption-card" in css
+    assert ".thumbs .show" in css
 
 
 def test_generate_returns_b64_png_and_revised_prompt():

@@ -73,6 +73,19 @@ button[type="submit"] {
   position: absolute; top: 0; right: 0; background: #111; color: #e8e6e1; border: 0; cursor: pointer;
   font-size: 0.7rem; line-height: 1; padding: 0.1rem 0.25rem;
 }
+.thumbs .show {
+  top: auto; bottom: 0; right: 0; left: auto;
+}
+#caption-card {
+  position: fixed; z-index: 20; left: 50%; top: 20%; transform: translateX(-50%);
+  background: #15171c; border: 1px solid #2a2d33; padding: 0.75rem;
+  max-width: 28rem; width: calc(100% - 2rem);
+}
+#caption-text {
+  display: block; width: 100%; min-height: 8rem; box-sizing: border-box;
+  background: #0c0d10; color: #e8e6e1; border: 1px solid #2a2d33;
+  font: inherit; padding: 0.4rem;
+}
 .queue li, .gallery li {
   background: #15171c; border: 1px solid #2a2d33; padding: 0.45rem 0.55rem;
   margin-bottom: 0.35rem; font-size: 0.8rem;
