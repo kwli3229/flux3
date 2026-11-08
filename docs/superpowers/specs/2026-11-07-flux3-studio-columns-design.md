@@ -26,7 +26,7 @@ Default visible order: **Edit · Queue · Recent · Live**. Rail is always visib
 
 | Icon | Title | Pane |
 |---|---|---|
-| picture | Live | `#col-live` |
+| picture | Jobs | `#col-live` (`data-col="live"`) |
 | pencil | Edit | `#col-edit` |
 | list | Queue | `#col-queue` |
 | clock | Recent | `#col-recent` |
@@ -48,7 +48,7 @@ Rail icon order never changes.
 - **Edit** (`#col-edit`): existing tabs, form, status, error. Caption **show** stays here.
 - **Queue** (`#col-queue`): heading + `#queue`
 - **Recent** (`#col-recent`): heading + `#gallery`
-- **Live** (`#col-live`): `#result` figure (image, revised prompt, jpg/png). Empty until a job succeeds or a Recent item is opened.
+- **Jobs** (`#col-live`): heading Jobs; `#result` figure (image, revised prompt, jpg/png). Empty until a job succeeds or a Recent item is opened.
 
 Hidden panes use `hidden` (not `display:none` via a class that fights `[hidden]`).
 

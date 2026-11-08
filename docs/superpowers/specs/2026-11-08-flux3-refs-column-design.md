@@ -24,11 +24,11 @@ Click a Caption thumb → Refs shows that `File`. Live is unchanged.
 
 Icon after Caption (two stacked frames). `title` / `aria-label` **Refs**. Toggle like the other panes: off hides, on docks last. Every pane can hide, including the last one.
 
-Rail order: Live, Edit, Queue, Recent, Caption, Refs.
+Rail order: Caption, Refs, Edit, Jobs, Recent, Queue.
 
 ## Columns
 
-`COL_IDS` includes `"refs"`. `DEFAULT_COLS` is `["edit","queue","recent","live","refs"]`. Caption stays off until **show**.
+`COL_IDS` is `["caption","refs","edit","live","recent","queue"]`. `DEFAULT_COLS` is `["refs","edit","live","recent","queue"]`. Caption stays off until **show**. The Live pane title is **Jobs**; `data-col` stays `"live"`.
 
 `#col-refs`: heading **Refs**, then a `<figure>` (hidden until a thumb click) with `<img>` and `<figcaption>`. Empty until the first Caption thumb click.
 

@@ -77,15 +77,17 @@ def test_root_serves_html_ui():
     assert 'id="col-edit"' in body
     assert 'id="col-queue"' in body
     assert 'id="col-recent"' in body
-    assert 'title="Live"' in body
+    assert 'title="Jobs"' in body
+    assert 'title="Live"' not in body
     assert 'title="Edit"' in body
     assert 'title="Queue"' in body
     assert 'title="Recent"' in body
+    assert ">Jobs<" in body
     rail = body[body.find('id="rail"') : body.find('id="studio-cols"')]
-    assert rail.find('title="Live"') < rail.find('title="Edit"') < rail.find('title="Queue"') < rail.find('title="Recent"') < rail.find('title="Caption"') < rail.find('title="Refs"')
+    assert rail.find('title="Caption"') < rail.find('title="Refs"') < rail.find('title="Edit"') < rail.find('title="Jobs"') < rail.find('title="Recent"') < rail.find('title="Queue"')
     assert rail.count('aria-pressed="true"') == 5
     cols = body[body.find('id="studio-cols"') : body.find("</main>")]
-    assert cols.find('id="col-edit"') < cols.find('id="col-queue"') < cols.find('id="col-recent"') < cols.find('id="col-live"') < cols.find('id="col-caption"') < cols.find('id="col-refs"')
+    assert cols.find('id="col-caption"') < cols.find('id="col-refs"') < cols.find('id="col-edit"') < cols.find('id="col-live"') < cols.find('id="col-recent"') < cols.find('id="col-queue"')
     edit_idx = body.find('id="tab-edit"')
     gen_idx = body.find('id="tab-generate"')
     assert 0 <= edit_idx < gen_idx
@@ -519,14 +521,14 @@ def test_studio_caption_helper_js():
     assert "refFiles.includes" in js
     assert "captionCache.delete" in js
     assert "caption" in js
-    assert '["edit","queue","recent","live","refs"]' in js
+    assert '["refs","edit","live","recent","queue"]' in js
 
 
 def test_studio_column_rail_js():
     js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
     assert "flux3.studio.columns" in js
-    assert '["edit","queue","recent","live","refs"]' in js
-    assert '["edit","queue","recent","live","caption","refs"]' in js
+    assert '["refs","edit","live","recent","queue"]' in js
+    assert '["caption","refs","edit","live","recent","queue"]' in js
     assert "visibleCols" in js
     assert "splice" in js
     assert "push" in js

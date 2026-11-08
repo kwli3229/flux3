@@ -53,9 +53,9 @@ const queueEl = document.getElementById("queue");
 const galleryEl = document.getElementById("gallery");
 const rail = document.getElementById("rail");
 const studioCols = document.getElementById("studio-cols");
-const COL_IDS = ["edit","queue","recent","live","caption","refs"];
-const DEFAULT_COLS = ["edit","queue","recent","live","refs"];
-const COLS_KEY = "flux3.studio.columns";
+const COL_IDS = ["caption","refs","edit","live","recent","queue"];
+const DEFAULT_COLS = ["refs","edit","live","recent","queue"];
+const COLS_KEY = "flux3.studio.columns.v2";
 
 function loadCols() {
   try {
