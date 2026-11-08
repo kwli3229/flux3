@@ -20,6 +20,7 @@ class FakeEngine:
     def __init__(self) -> None:
         self.generate_calls: list[dict] = []
         self.edit_calls: list[dict] = []
+        self.caption_calls: list[dict] = []
 
     def is_ready(self) -> bool:
         return True
@@ -82,6 +83,10 @@ class FakeEngine:
             height=height,
         )
 
+    def caption(self, prompt: str, images: list[Image.Image]) -> str:
+        self.caption_calls.append({"prompt": prompt, "n_images": len(images)})
+        return f"caption: {prompt}" if prompt else "caption: describe"
+
 
 class LoadingEngine(FakeEngine):
     def is_ready(self) -> bool:
@@ -93,12 +98,18 @@ class LoadingEngine(FakeEngine):
     def edit(self, *args, **kwargs) -> EngineResult:
         raise ServerError("model is still loading", status_code=503)
 
+    def caption(self, *args, **kwargs) -> str:
+        raise ServerError("model is still loading", status_code=503)
+
 
 class BoomEngine(FakeEngine):
     def generate(self, *args, **kwargs) -> EngineResult:
         raise ServerError("pipeline crashed", status_code=500)
 
     def edit(self, *args, **kwargs) -> EngineResult:
+        raise ServerError("pipeline crashed", status_code=500)
+
+    def caption(self, *args, **kwargs) -> str:
         raise ServerError("pipeline crashed", status_code=500)
 
 
@@ -119,3 +130,9 @@ class BlockingEngine(FakeEngine):
         if not self.release.wait(timeout=5):
             raise ServerError("BlockingEngine timed out", status_code=500)
         return super().edit(*args, **kwargs)
+
+    def caption(self, *args, **kwargs) -> str:
+        self.entered.set()
+        if not self.release.wait(timeout=5):
+            raise ServerError("BlockingEngine timed out", status_code=500)
+        return super().caption(*args, **kwargs)

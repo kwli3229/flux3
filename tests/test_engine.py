@@ -262,3 +262,41 @@ def test_corrupt_png_is_500():
     assert exc.value.status_code == 500
     assert engine._lock.acquire(blocking=False)
     engine._lock.release()
+
+
+def test_caption_upsamples_images_and_skips_sd():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "a blue square"
+    engine._sd = MagicMock()
+    images = [_png_image()]
+    text = engine.caption("what is this", images)
+    assert text == "a blue square"
+    engine._pup.upsample.assert_called_once_with("what is this", images=images)
+    engine._sd.generate.assert_not_called()
+    assert engine._lock.acquire(blocking=False)
+    engine._lock.release()
+
+
+def test_caption_allows_empty_prompt():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "described"
+    engine._sd = MagicMock()
+    images = [_png_image()]
+    text = engine.caption("", images)
+    assert text == "described"
+    engine._pup.upsample.assert_called_once_with("", images=images)
+    engine._sd.generate.assert_not_called()
+
+
+def test_caption_503_when_not_ready():
+    engine = GGUFEngine()
+    with pytest.raises(ServerError) as exc:
+        engine.caption("x", [_png_image()])
+    assert exc.value.status_code == 503
+

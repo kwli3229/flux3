@@ -50,6 +50,8 @@ class Engine(Protocol):
         loras: tuple[LoraSpec, ...] = (),
     ) -> EngineResult: ...
 
+    def caption(self, prompt: str, images: list[Image.Image]) -> str: ...
+
 
 def _png_size(png: bytes) -> tuple[int, int]:
     with Image.open(io.BytesIO(png)) as image:
@@ -139,6 +141,22 @@ class GGUFEngine:
             steps=steps,
             loras=loras,
         )
+
+    def caption(self, prompt: str, images: list[Image.Image]) -> str:
+        if not self.is_ready():
+            raise ServerError("model is still loading", status_code=503)
+        with self._lock:
+            if not self.is_ready():
+                raise ServerError("model is still loading", status_code=503)
+            pup = self._pup
+            if pup is None:
+                raise ServerError("model is still loading", status_code=503)
+            try:
+                return pup.upsample(prompt, images=images)
+            except Flux3Error:
+                raise
+            except Exception as exc:
+                raise ServerError(str(exc), status_code=500) from exc
 
     def _run(
         self,
