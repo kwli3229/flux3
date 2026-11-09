@@ -33,7 +33,7 @@ source .venv/bin/activate
 ./start.sh api
 ```
 
-Browser studio on the same port: `http://<tailscale-ip>:3333/` (Edit tab default; generate/edit; live queue and recent results; JPEG preview with a PNG link). Restart serve after pulling so static files reload.
+Browser studio on the same port: `http://<tailscale-ip>:3333/` (header stack select; Edit tab default; generate/edit; live queue and recent results; JPEG preview with a PNG link). The form follows the loaded stack (`GET /v1/models` `form`: steps, size, edit-image cap, negative, strength). Restart serve after pulling so static files reload.
 
 zsh completion:
 
@@ -75,7 +75,7 @@ flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 
 ## API
 
-POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`. `GET /v1/models` lists stacks with `family` (`klein` or `sdxl`) and `loaded`.
+POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`. `GET /v1/models` lists stacks with `family` (`klein` or `sdxl`), `loaded`, and `form`.
 
 ```bash
 TS=$(tailscale ip -4 | head -1)
