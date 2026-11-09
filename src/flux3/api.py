@@ -18,7 +18,7 @@ from flux3.filenames import filename_stem
 from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
 from flux3.schemas import parse_image_request
-from flux3.stack import list_stacks, load_stack
+from flux3.stack import list_stacks, load_stack, stack_form
 
 
 def _stack_id(engine: Engine) -> str:
@@ -117,6 +117,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                     "owned_by": "flux3",
                     "loaded": stack.id == loaded,
                     "family": stack.family,
+                    "form": stack_form(stack),
                 }
                 for stack in list_stacks()
             ],

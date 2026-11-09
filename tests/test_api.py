@@ -50,8 +50,40 @@ def test_models_lists_every_stack_with_loaded_flag():
         assert row["owned_by"] == "flux3"
         assert row["loaded"] is (row["id"] == engine.stack_id)
         assert row["family"] in {"klein", "sdxl"}
+        form = row["form"]
+        assert set(form) == {
+            "min_steps",
+            "max_steps",
+            "default_steps",
+            "default_size",
+            "max_edit_images",
+            "negative_prompt",
+            "strength",
+        }
     klein = next(row for row in body["data"] if row["id"] == "flux-3-klein")
     assert klein["family"] == "klein"
+
+
+def test_models_form_follows_each_stack():
+    body = TestClient(create_app(FakeEngine())).get("/v1/models").json()
+    klein = next(row for row in body["data"] if row["id"] == "flux-3-klein")
+    xl = next(row for row in body["data"] if row["id"] == "cyberrealistic-xl-v10-dmd2")
+    assert klein["form"] == {
+        "min_steps": 4,
+        "max_steps": 16,
+        "default_steps": 16,
+        "default_size": "1024x1024",
+        "max_edit_images": 10,
+        "negative_prompt": None,
+        "strength": None,
+    }
+    assert xl["form"]["min_steps"] == 8
+    assert xl["form"]["max_steps"] == 12
+    assert xl["form"]["default_steps"] == 8
+    assert xl["form"]["default_size"] == "1024x1024"
+    assert xl["form"]["max_edit_images"] == 1
+    assert xl["form"]["strength"] == 0.75
+    assert "worst quality" in xl["form"]["negative_prompt"]
 
 
 def test_models_loaded_true_only_on_current(monkeypatch):

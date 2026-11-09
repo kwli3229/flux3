@@ -76,6 +76,19 @@ class Stack:
     always_loras: tuple[AlwaysLora, ...] = ()
 
 
+def stack_form(stack: Stack) -> dict:
+    supported = stack.family != "klein"
+    return {
+        "min_steps": stack.limits.min_steps,
+        "max_steps": stack.limits.max_steps,
+        "default_steps": stack.limits.default_steps,
+        "default_size": stack.limits.default_size,
+        "max_edit_images": stack.limits.max_edit_images,
+        "negative_prompt": stack.sd.negative_prompt if supported else None,
+        "strength": 0.75 if supported else None,
+    }
+
+
 def stacks_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "stacks"
 

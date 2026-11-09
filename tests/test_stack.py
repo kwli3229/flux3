@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from flux3.errors import InvalidRequestError
-from flux3.stack import _load_stack_file, list_stacks, load_stack, stacks_dir
+from flux3.stack import _load_stack_file, list_stacks, load_stack, stack_form, stacks_dir
 
 
 def test_stacks_dir_is_repo_stacks():
@@ -62,6 +62,34 @@ def test_load_shipped_sdxl():
     assert stack.always_loras[0].repo == "tianweiy/DMD2"
     assert stack.always_loras[0].file == "dmd2_sdxl_4step_lora_fp16.safetensors"
     assert stack.always_loras[0].strength == 0.7
+
+
+def test_stack_form_klein_nulls_unsupported_fields():
+    form = stack_form(load_stack("flux-3-klein"))
+    assert form == {
+        "min_steps": 4,
+        "max_steps": 16,
+        "default_steps": 16,
+        "default_size": "1024x1024",
+        "max_edit_images": 10,
+        "negative_prompt": None,
+        "strength": None,
+    }
+
+
+def test_stack_form_sdxl_uses_stack_limits_and_negative():
+    stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    form = stack_form(stack)
+    assert form == {
+        "min_steps": 8,
+        "max_steps": 12,
+        "default_steps": 8,
+        "default_size": "1024x1024",
+        "max_edit_images": 1,
+        "negative_prompt": stack.sd.negative_prompt,
+        "strength": 0.75,
+    }
+    assert "worst quality" in form["negative_prompt"]
 
 
 def test_list_stacks_includes_klein():
