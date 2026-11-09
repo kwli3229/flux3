@@ -900,6 +900,8 @@ def test_studio_stack_switcher_js():
     assert 'model: "flux-3-klein"' not in js
     assert "setHealthPoll" in js
     assert "json.model" in js
+    assert "jobInFlight" in js
+    assert "applySeq" in js
 
 
 def test_list_jobs_metadata_newest_first():

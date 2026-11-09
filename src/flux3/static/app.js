@@ -133,6 +133,8 @@ let stackForm = {
 };
 let appliedStackId = "";
 let switchInFlight = false;
+let jobInFlight = false;
+let applySeq = 0;
 let healthOk = false;
 let healthTimer = null;
 
@@ -181,7 +183,7 @@ function sizeValue() {
 }
 
 function setRunEnabled() {
-  submit.disabled = !healthOk || switchInFlight;
+  submit.disabled = !healthOk || switchInFlight || jobInFlight;
 }
 
 function setHealthPoll(ms) {
@@ -429,10 +431,14 @@ function applyForm(form) {
 }
 
 async function fetchModels() {
-  const res = await fetch("/v1/models");
-  const json = await res.json().catch(() => null);
-  if (!res.ok || !json || !Array.isArray(json.data)) return null;
-  return json.data;
+  try {
+    const res = await fetch("/v1/models");
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json || !Array.isArray(json.data)) return null;
+    return json.data;
+  } catch {
+    return null;
+  }
 }
 
 function fillStacks(rows) {
@@ -449,10 +455,13 @@ function fillStacks(rows) {
 }
 
 async function applyLoadedStack() {
+  const seq = ++applySeq;
   const rows = await fetchModels();
+  if (seq !== applySeq) return;
   if (!rows || !rows.length) return;
   const row = fillStacks(rows);
   if (!row || !row.form) return;
+  if (row.id === appliedStackId) return;
   applyForm(row.form);
   appliedStackId = row.id;
 }
@@ -464,6 +473,7 @@ stackEl.addEventListener("change", async () => {
   stackEl.disabled = true;
   setRunEnabled();
   setHealthPoll(1000);
+  let switched = false;
   try {
     const res = await fetch("/v1/stacks/load", {
       method: "POST",
@@ -477,6 +487,7 @@ stackEl.addEventListener("change", async () => {
       stackEl.value = appliedStackId;
       return;
     }
+    switched = true;
     hideError();
     const rows = await fetchModels();
     if (rows && rows.length) {
@@ -488,11 +499,14 @@ stackEl.addEventListener("change", async () => {
     }
   } catch (err) {
     showError(String(err && err.message ? err.message : err));
-    stackEl.value = appliedStackId;
+    if (!switched) stackEl.value = appliedStackId;
   } finally {
     switchInFlight = false;
     stackEl.disabled = false;
     setHealthPoll(5000);
+    if (switched && appliedStackId !== id) {
+      await applyLoadedStack();
+    }
     await pollHealth();
   }
 });
@@ -701,7 +715,9 @@ form.addEventListener("submit", async (event) => {
     }
   }
   hideError();
+  jobInFlight = true;
   submit.disabled = true;
+  setRunEnabled();
   statusEl.hidden = false;
   statusEl.textContent = "waiting for image…";
   const steps = Number(document.getElementById("steps").value);
@@ -756,6 +772,7 @@ form.addEventListener("submit", async (event) => {
   } catch (err) {
     showError(String(err && err.message ? err.message : err));
   } finally {
+    jobInFlight = false;
     setRunEnabled();
     statusEl.hidden = true;
   }
