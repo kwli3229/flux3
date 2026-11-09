@@ -107,6 +107,7 @@ nav { display: flex; gap: 1rem; margin-bottom: 0.75rem; }
 .size-btn:disabled { opacity: 0.4; cursor: default; }
 form { display: grid; gap: 0.7rem; }
 label { display: grid; gap: 0.25rem; font-size: 0.8rem; color: #9aa0a8; }
+label[hidden] { display: none; }
 input, textarea, select {
   font: inherit; background: #15171c; color: #e8e6e1; border: 1px solid #2a2d33; padding: 0.4rem;
 }

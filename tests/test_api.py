@@ -300,6 +300,9 @@ def test_root_serves_html_ui():
     assert 'id="strength-wrap"' in body
     assert 'id="strength"' in body
     assert 'id="drop-hint"' in body
+    assert 'id="negative-wrap" hidden' in body
+    assert 'id="strength-wrap" hidden' in body
+    assert 'id="stack"' in header
 
 
 def test_static_css_served():
@@ -338,6 +341,9 @@ def test_studio_css_background():
     assert "overflow: hidden" in expanded_ta
     assert ".header-right" in css
     assert "#stack" in css
+    assert "label[hidden]" in css
+    hidden_label = css.split("label[hidden]")[1].split("}")[0]
+    assert "display: none" in hidden_label
     assert "#col-refs img" in css
     refs_img = css.split("#col-refs img")[1].split("}")[0]
     assert "max-width: 100%" in refs_img
