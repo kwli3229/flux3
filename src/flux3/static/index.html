@@ -9,7 +9,10 @@
 <body>
   <header>
     <h1>flux3</h1>
-    <span id="health" class="health down">down</span>
+    <div class="header-right">
+      <select id="stack" aria-label="stack"></select>
+      <span id="health" class="health down">down</span>
+    </div>
   </header>
   <main class="studio">
     <nav id="rail" class="rail" aria-label="columns">
@@ -55,7 +58,7 @@
           </label>
           <div id="edit-files">
             <div id="drop" class="drop" tabindex="0">
-              Drop 1–10 images or click
+              <span id="drop-hint">Drop 1–10 images or click</span>
               <input id="images" type="file" accept="image/*" multiple hidden>
             </div>
             <div id="thumbs" class="thumbs"></div>
@@ -79,6 +82,12 @@
           </label>
           <label>LoRA
             <input id="lora" type="text" placeholder="name or name:0.8, comma-separated">
+          </label>
+          <label id="negative-wrap" hidden>Negative
+            <textarea id="negative" name="negative" rows="3"></textarea>
+          </label>
+          <label id="strength-wrap" hidden>Strength
+            <input id="strength" type="number" min="0" max="1" step="0.01" value="0.75">
           </label>
           <button type="submit" id="submit">Run</button>
         </form>

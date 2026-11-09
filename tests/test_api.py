@@ -291,6 +291,15 @@ def test_root_serves_html_ui():
     assert 'data-size="1920x1088"' in body
     assert 'data-size="2048x1024"' in body
     assert 'data-size="custom"' in body
+    assert 'id="stack"' in body
+    assert "<select" in body
+    header = body[body.find("<header>") : body.find("</header>")]
+    assert header.find('id="stack"') < header.find('id="health"')
+    assert 'id="negative-wrap"' in body
+    assert 'id="negative"' in body
+    assert 'id="strength-wrap"' in body
+    assert 'id="strength"' in body
+    assert 'id="drop-hint"' in body
 
 
 def test_static_css_served():
@@ -327,6 +336,8 @@ def test_studio_css_background():
     assert ".size-btn" in css
     expanded_ta = css.split(".gallery li.expanded textarea")[1].split("}")[0]
     assert "overflow: hidden" in expanded_ta
+    assert ".header-right" in css
+    assert "#stack" in css
     assert "#col-refs img" in css
     refs_img = css.split("#col-refs img")[1].split("}")[0]
     assert "max-width: 100%" in refs_img
