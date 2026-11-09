@@ -883,6 +883,25 @@ def test_studio_refs_js():
     assert "clearRef()" in js
 
 
+def test_studio_stack_switcher_js():
+    js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
+    assert 'getElementById("stack")' in js
+    assert "/v1/models" in js
+    assert "/v1/stacks/load" in js
+    assert "applyForm" in js
+    assert "switchInFlight" in js
+    assert "negative_prompt" in js
+    assert "max_edit_images" in js
+    assert "default_size" in js
+    assert "drop-hint" in js
+    assert 'healthEl.textContent = "ok"' in js
+    assert '" · " + json.model' not in js
+    assert 'healthEl.textContent = "ok" + model' not in js
+    assert 'model: "flux-3-klein"' not in js
+    assert "setHealthPoll" in js
+    assert "json.model" in js
+
+
 def test_list_jobs_metadata_newest_first():
     now = [1000.0]
     seq = {"n": 0}

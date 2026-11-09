@@ -1,4 +1,10 @@
 const healthEl = document.getElementById("health");
+const stackEl = document.getElementById("stack");
+const dropHint = document.getElementById("drop-hint");
+const negativeWrap = document.getElementById("negative-wrap");
+const negativeEl = document.getElementById("negative");
+const strengthWrap = document.getElementById("strength-wrap");
+const strengthEl = document.getElementById("strength");
 const form = document.getElementById("form");
 const submit = document.getElementById("submit");
 const statusEl = document.getElementById("status");
@@ -116,6 +122,19 @@ let mode = "edit";
 let resultUrl = null;
 let currentJobId = null;
 let refFiles = [];
+let stackForm = {
+  min_steps: 4,
+  max_steps: 16,
+  default_steps: 16,
+  default_size: "1024x1024",
+  max_edit_images: 10,
+  negative_prompt: null,
+  strength: null,
+};
+let appliedStackId = "";
+let switchInFlight = false;
+let healthOk = false;
+let healthTimer = null;
 
 function sizeButtons() {
   return Array.from(sizePresets.querySelectorAll(".size-btn"));
@@ -138,8 +157,9 @@ function setTab(next) {
   const omitBtn = sizePresets.querySelector('[data-size=""]');
   omitBtn.disabled = mode !== "edit";
   if (mode === "generate" && sizeChoice === "") {
-    setSizeChoice("1024x1024");
+    setSizeChoice(stackForm.default_size);
   }
+  strengthWrap.hidden = stackForm.strength === null || mode !== "edit";
 }
 
 setTab("edit");
@@ -160,26 +180,43 @@ function sizeValue() {
   return sizeChoice;
 }
 
+function setRunEnabled() {
+  submit.disabled = !healthOk || switchInFlight;
+}
+
+function setHealthPoll(ms) {
+  if (healthTimer) clearInterval(healthTimer);
+  healthTimer = setInterval(pollHealth, ms);
+}
+
 async function pollHealth() {
   try {
     const res = await fetch("/health");
     const json = await res.json().catch(() => null);
     if (res.status === 200) {
-      const model = json && json.model ? " · " + json.model : "";
-      healthEl.textContent = "ok" + model;
+      healthEl.textContent = "ok";
       healthEl.className = "health ok";
+      healthOk = true;
+      const model = json && json.model;
+      if (model && model !== stackEl.value && !switchInFlight) {
+        await applyLoadedStack();
+      }
     } else {
       healthEl.textContent = "loading";
       healthEl.className = "health loading";
+      healthOk = false;
     }
   } catch {
     healthEl.textContent = "down";
     healthEl.className = "health down";
+    healthOk = false;
   }
+  setRunEnabled();
 }
 
 pollHealth();
-setInterval(pollHealth, 5000);
+setHealthPoll(5000);
+applyLoadedStack();
 
 function showError(text) {
   errorEl.hidden = false;
@@ -345,13 +382,120 @@ function isImageFile(file) {
 
 function addFiles(list) {
   const incoming = Array.from(list || []);
+  const cap = stackForm.max_edit_images;
   for (const file of incoming) {
     if (!isImageFile(file)) continue;
-    if (refFiles.length >= 10) break;
+    if (refFiles.length >= cap) break;
     refFiles.push(file);
   }
   renderThumbs();
 }
+
+function applyForm(form) {
+  stackForm = form;
+  const stepsEl = document.getElementById("steps");
+  stepsEl.min = String(form.min_steps);
+  stepsEl.max = String(form.max_steps);
+  stepsEl.value = String(form.default_steps);
+  const preset = sizePresets.querySelector('[data-size="' + form.default_size + '"]');
+  if (preset) {
+    setSizeChoice(form.default_size);
+  } else {
+    setSizeChoice("custom");
+    sizeCustom.value = form.default_size;
+  }
+  const cap = form.max_edit_images;
+  dropHint.textContent = cap === 1 ? "Drop 1 image or click" : "Drop 1–" + cap + " images or click";
+  while (refFiles.length > cap) {
+    const file = refFiles.pop();
+    captionCache.delete(file);
+    if (refFile === file) clearRef();
+  }
+  renderThumbs();
+  renderCaptionList();
+  if (form.negative_prompt === null) {
+    negativeWrap.hidden = true;
+    negativeEl.value = "";
+  } else {
+    negativeWrap.hidden = false;
+    negativeEl.value = form.negative_prompt;
+  }
+  if (form.strength === null) {
+    strengthWrap.hidden = true;
+  } else {
+    strengthEl.value = String(form.strength);
+    strengthWrap.hidden = mode !== "edit";
+  }
+}
+
+async function fetchModels() {
+  const res = await fetch("/v1/models");
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json || !Array.isArray(json.data)) return null;
+  return json.data;
+}
+
+function fillStacks(rows) {
+  stackEl.innerHTML = "";
+  rows.forEach((row) => {
+    const opt = document.createElement("option");
+    opt.value = row.id;
+    opt.textContent = row.id;
+    stackEl.appendChild(opt);
+  });
+  const loaded = rows.find((row) => row.loaded);
+  if (loaded) stackEl.value = loaded.id;
+  return loaded || rows[0];
+}
+
+async function applyLoadedStack() {
+  const rows = await fetchModels();
+  if (!rows || !rows.length) return;
+  const row = fillStacks(rows);
+  if (!row || !row.form) return;
+  applyForm(row.form);
+  appliedStackId = row.id;
+}
+
+stackEl.addEventListener("change", async () => {
+  const id = stackEl.value;
+  if (!id || id === appliedStackId) return;
+  switchInFlight = true;
+  stackEl.disabled = true;
+  setRunEnabled();
+  setHealthPoll(1000);
+  try {
+    const res = await fetch("/v1/stacks/load", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: id }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = json && json.error && json.error.message ? json.error.message : res.statusText;
+      showError(msg);
+      stackEl.value = appliedStackId;
+      return;
+    }
+    hideError();
+    const rows = await fetchModels();
+    if (rows && rows.length) {
+      const row = fillStacks(rows);
+      if (row && row.form) {
+        applyForm(row.form);
+        appliedStackId = row.id;
+      }
+    }
+  } catch (err) {
+    showError(String(err && err.message ? err.message : err));
+    stackEl.value = appliedStackId;
+  } finally {
+    switchInFlight = false;
+    stackEl.disabled = false;
+    setHealthPoll(5000);
+    await pollHealth();
+  }
+});
 
 drop.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", () => {
@@ -551,8 +695,8 @@ form.addEventListener("submit", async (event) => {
       showError("at least one image is required");
       return;
     }
-    if (refFiles.length > 10) {
-      showError("at most 10 images");
+    if (refFiles.length > stackForm.max_edit_images) {
+      showError("at most " + stackForm.max_edit_images + " images");
       return;
     }
   }
@@ -572,6 +716,7 @@ form.addEventListener("submit", async (event) => {
       if (steps) body.steps = steps;
       if (seedRaw !== "") body.seed = Number(seedRaw);
       if (lora.length) body.lora = lora;
+      if (!negativeWrap.hidden) body.negative_prompt = negativeEl.value;
       res = await fetch("/v1/images/generations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -585,6 +730,8 @@ form.addEventListener("submit", async (event) => {
       if (steps) data.append("steps", String(steps));
       if (seedRaw !== "") data.append("seed", seedRaw);
       for (const item of lora) data.append("lora", item);
+      if (!negativeWrap.hidden) data.append("negative_prompt", negativeEl.value);
+      if (!strengthWrap.hidden) data.append("strength", strengthEl.value);
       res = await fetch("/v1/images/edits", { method: "POST", body: data });
     }
     if (res.status === 503) {
@@ -609,7 +756,7 @@ form.addEventListener("submit", async (event) => {
   } catch (err) {
     showError(String(err && err.message ? err.message : err));
   } finally {
-    submit.disabled = false;
+    setRunEnabled();
     statusEl.hidden = true;
   }
 });
