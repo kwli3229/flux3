@@ -213,6 +213,7 @@ a { color: #c4b5a0; }
 #download-jpeg { margin-right: 0.75rem; }
 #download-png { font-size: 0.8rem; color: #9aa0a8; }
 #mask-dialog {
+  color-scheme: dark;
   background: #0c0d10;
   color: #e8e6e1;
   border: 1px solid #2a2d33;

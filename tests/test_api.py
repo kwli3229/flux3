@@ -348,6 +348,8 @@ def test_studio_css_background():
     assert ".expand" in css
     assert ".size-btn" in css
     assert "#mask-dialog" in css
+    dialog_css = css.split("#mask-dialog")[1].split("}")[0]
+    assert "color-scheme: dark" in dialog_css
     assert ".thumbs .mask" in css
     expanded_ta = css.split(".gallery li.expanded textarea")[1].split("}")[0]
     assert "overflow: hidden" in expanded_ta
