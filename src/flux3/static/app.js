@@ -543,6 +543,23 @@ function maskPngBlob() {
     const next = Math.min(64, Math.max(2, cur + (event.deltaY < 0 ? 1 : -1)));
     sizeEl.value = String(next);
   }, { passive: false });
+  document.addEventListener("keydown", (event) => {
+    const dialog = document.getElementById("mask-dialog");
+    if (!dialog || !dialog.open) return;
+    if (event.key === "[" || event.key === "]") {
+      event.preventDefault();
+      const cur = Number(sizeEl.value) || 16;
+      const next = Math.min(64, Math.max(2, cur + (event.key === "]" ? 2 : -2)));
+      sizeEl.value = String(next);
+      return;
+    }
+    if (event.key === "{" || event.key === "}") {
+      event.preventDefault();
+      const cur = Number(featherEl.value) || 0;
+      const next = Math.min(75, Math.max(0, cur + (event.key === "}" ? 5 : -5)));
+      featherEl.value = String(next);
+    }
+  });
 
   document.querySelectorAll("[data-mask-tool]").forEach((btn) => {
     btn.addEventListener("click", () => setTool(btn.getAttribute("data-mask-tool")));

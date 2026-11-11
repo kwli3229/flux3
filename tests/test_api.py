@@ -1011,6 +1011,10 @@ def test_studio_mask_popup_js():
     assert "data-mask-color" in js
     assert "mask-size" in js
     assert "mask-feather" in js
+    assert 'event.key === "["' in js
+    assert 'event.key === "]"' in js
+    assert 'event.key === "{"' in js
+    assert 'event.key === "}"' in js
     assert "maskInvert" in js
     assert "maskInvertDraft" in js
 
