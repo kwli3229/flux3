@@ -499,24 +499,12 @@ function maskPngBlob() {
     const ctx = canvas.getContext("2d");
     const radius = Math.max(1, (Number(sizeEl.value) || 16) / 2);
     const hardness = Math.max(0, Math.min(100, Number(hardnessEl.value) || 0)) / 100;
-    const inner = radius * hardness;
     if (maskTool === "erase") {
       ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "rgba(0,0,0," + hardness + ")";
     } else {
       ctx.globalCompositeOperation = "source-over";
-    }
-    if (inner >= radius - 0.5) {
-      ctx.fillStyle = maskTool === "erase" ? "rgba(0,0,0,1)" : colorWithAlpha(maskColor, 1);
-    } else {
-      const grd = ctx.createRadialGradient(x, y, inner, x, y, radius);
-      if (maskTool === "erase") {
-        grd.addColorStop(0, "rgba(0,0,0,1)");
-        grd.addColorStop(1, "rgba(0,0,0,0)");
-      } else {
-        grd.addColorStop(0, colorWithAlpha(maskColor, 1));
-        grd.addColorStop(1, colorWithAlpha(maskColor, 0));
-      }
-      ctx.fillStyle = grd;
+      ctx.fillStyle = colorWithAlpha(maskColor, hardness);
     }
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
