@@ -304,6 +304,7 @@ def test_root_serves_html_ui():
     assert 'id="strength-wrap" hidden' in body
     assert 'id="stack"' in header
     assert 'id="mask-dialog"' in body
+    assert 'id="mask-fit"' in body
     assert 'id="mask-canvas"' in body
     assert 'id="mask-invert"' in body
     assert 'id="mask-size"' in body
@@ -1001,6 +1002,7 @@ def test_studio_mask_popup_js():
     js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
     assert "mask-dialog" in js
     assert "openMaskDialog" in js
+    assert "layoutMaskFit" in js
     assert "maskPngBlob" in js
     assert "inpainting_mask_invert" in js
     assert "data-mask-color" in js

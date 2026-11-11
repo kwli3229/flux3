@@ -389,6 +389,22 @@ function renderThumbs() {
   });
 }
 
+function layoutMaskFit() {
+  const stage = document.getElementById("mask-stage");
+  const fit = document.getElementById("mask-fit");
+  const base = document.getElementById("mask-base");
+  const nw = base.naturalWidth;
+  const nh = base.naturalHeight;
+  if (!nw || !nh) return;
+  const sw = stage.clientWidth;
+  const sh = stage.clientHeight;
+  const scale = Math.min(sw / nw, sh / nh, 1);
+  const dw = Math.max(1, Math.floor(nw * scale));
+  const dh = Math.max(1, Math.floor(nh * scale));
+  fit.style.width = dw + "px";
+  fit.style.height = dh + "px";
+}
+
 function openMaskDialog(file) {
   const dialog = document.getElementById("mask-dialog");
   const base = document.getElementById("mask-base");
@@ -410,6 +426,7 @@ function openMaskDialog(file) {
     maskDraft = ctx.getImageData(0, 0, w, h);
     maskInvertDraft = maskInvert;
     dialog.showModal();
+    layoutMaskFit();
   };
   base.src = url;
   document.getElementById("mask-invert").setAttribute("aria-pressed", maskInvert ? "true" : "false");
@@ -551,6 +568,10 @@ function maskPngBlob() {
   });
   setTool(maskTool);
   setColor(maskColor);
+  window.addEventListener("resize", () => {
+    const dialog = document.getElementById("mask-dialog");
+    if (dialog && dialog.open) layoutMaskFit();
+  });
 })();
 
 function revealCaptionCol() {
