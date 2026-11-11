@@ -557,6 +557,21 @@ def test_edit_accepts_mask_and_invert():
     assert call["inpainting_mask_invert"] is True
 
 
+def test_edit_rejects_unreadable_mask():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "x"},
+        files=[
+            ("image", ("a.png", _png_bytes(), "image/png")),
+            ("mask", ("m.png", b"not-an-image", "image/png")),
+        ],
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "mask"
+    assert response.json()["error"]["type"] == "invalid_request_error"
+
+
 def test_edit_mask_without_image_is_400():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
