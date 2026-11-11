@@ -85,6 +85,14 @@ class SdClient:
                 body["strength"] = 0.75 if strength is None else strength
         elif images:
             body["ref_images"] = [_png_b64(im) for im in images]
+        if mask is not None:
+            if not images:
+                raise ServerError("mask requires an image", status_code=500)
+            body["init_image"] = _png_b64(images[0])
+            body["mask"] = _png_b64(mask)
+            body["inpainting_mask_invert"] = inpainting_mask_invert
+            if "strength" not in body:
+                body["strength"] = 0.75 if strength is None else strength
         try:
             queued = self._http.post(f"{self._base}/sdcpp/v1/img_gen", json=body)
             queued.raise_for_status()

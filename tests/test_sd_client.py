@@ -227,3 +227,81 @@ def test_sdxl_edit_sends_init_image_and_strength():
     assert body["init_image"]
     assert body["strength"] == 0.4
     assert body["negative_prompt"] == "blurry"
+
+
+def test_mask_sends_init_image_for_klein_and_keeps_ref_images():
+    posts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            posts.append(json.loads(request.content))
+            return httpx.Response(200, json={"id": "job2", "status": "queued"})
+        return httpx.Response(
+            200,
+            json={"id": "job2", "status": "completed", "result": {"images": [{"b64_json": PNG_B64}]}},
+        )
+
+    client = SdClient(
+        "http://127.0.0.1:9",
+        stack=load_stack("flux-3-klein"),
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+        poll_s=0.01,
+    )
+    img = Image.new("RGB", (64, 48), (9, 8, 7))
+    extra = Image.new("RGB", (32, 32), (1, 2, 3))
+    mask = Image.new("RGB", (64, 48), (255, 255, 255))
+    client.generate(
+        prompt="edit caption",
+        width=None,
+        height=None,
+        seed=None,
+        steps=8,
+        images=[img, extra],
+        mask=mask,
+        inpainting_mask_invert=True,
+    )
+    body = posts[0]
+    assert body["init_image"]
+    assert body["mask"]
+    assert body["inpainting_mask_invert"] is True
+    assert body["strength"] == 0.75
+    assert len(body["ref_images"]) == 2
+
+
+def test_sdxl_mask_keeps_init_image_and_omits_ref_images():
+    posts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            posts.append(json.loads(request.content))
+            return httpx.Response(200, json={"id": "job2", "status": "queued"})
+        return httpx.Response(
+            200,
+            json={"id": "job2", "status": "completed", "result": {"images": [{"b64_json": PNG_B64}]}},
+        )
+
+    client = SdClient(
+        "http://127.0.0.1:9",
+        stack=load_stack("cyberrealistic-xl-v10-dmd2"),
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+        poll_s=0.01,
+    )
+    img = Image.new("RGB", (64, 48), (9, 8, 7))
+    mask = Image.new("RGB", (64, 48), (255, 255, 255))
+    client.generate(
+        prompt="edit",
+        width=None,
+        height=None,
+        seed=None,
+        steps=8,
+        images=[img],
+        mask=mask,
+        inpainting_mask_invert=False,
+        strength=0.4,
+    )
+    body = posts[0]
+    assert body["init_image"]
+    assert body["mask"]
+    assert body["inpainting_mask_invert"] is False
+    assert body["strength"] == 0.4
+    assert "ref_images" not in body or body["ref_images"] in (None, [])

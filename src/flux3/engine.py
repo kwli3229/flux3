@@ -273,6 +273,7 @@ class GGUFEngine:
                         images=images,
                         mask=mask,
                         inpainting_mask_invert=inpainting_mask_invert,
+                        strength=strength if mask is not None else None,
                     )
                 out_w, out_h = _png_size(png)
             except Flux3Error:
