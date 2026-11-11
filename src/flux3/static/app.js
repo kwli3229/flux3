@@ -139,6 +139,7 @@ let library = [];
 let maskByStack = {};
 let maskPaint = null;
 let maskDraft = null;
+let maskInvertDraft = false;
 let maskTool = "brush";
 let maskColor = "#ffffff";
 let maskInvert = false;
@@ -407,6 +408,7 @@ function openMaskDialog(file) {
       maskPaint = null;
     }
     maskDraft = ctx.getImageData(0, 0, w, h);
+    maskInvertDraft = maskInvert;
     dialog.showModal();
   };
   base.src = url;
@@ -540,8 +542,10 @@ function maskPngBlob() {
     if (value === "done") {
       maskPaint = ctx.getImageData(0, 0, canvas.width, canvas.height);
       if (appliedStackId) maskByStack[appliedStackId] = { data: maskPaint, invert: maskInvert };
-    } else if (maskDraft) {
-      ctx.putImageData(maskDraft, 0, 0);
+    } else {
+      if (maskDraft) ctx.putImageData(maskDraft, 0, 0);
+      maskInvert = maskInvertDraft;
+      document.getElementById("mask-invert").setAttribute("aria-pressed", maskInvert ? "true" : "false");
     }
     renderThumbs();
   });

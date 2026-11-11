@@ -1006,6 +1006,7 @@ def test_studio_mask_popup_js():
     assert "data-mask-color" in js
     assert "mask-size" in js
     assert "maskInvert" in js
+    assert "maskInvertDraft" in js
 
 
 def test_list_jobs_metadata_newest_first():
