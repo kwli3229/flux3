@@ -345,6 +345,10 @@ def test_studio_css_background():
     assert "appearance: none" in stack_css
     assert "color-scheme: dark" in stack_css
     assert "-webkit-appearance: none" in stack_css
+    assert "min-width: 16rem" in stack_css
+    assert "width: 22rem" in stack_css
+    assert "height: 2rem" in stack_css
+    assert "min-width: 0" not in stack_css
     assert "label[hidden]" in css
     hidden_label = css.split("label[hidden]")[1].split("}")[0]
     assert "display: none" in hidden_label
