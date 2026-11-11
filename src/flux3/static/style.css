@@ -272,11 +272,16 @@ a { color: #c4b5a0; }
 .mask-size-wrap { display: flex; align-items: center; margin: 0; }
 #mask-size, #mask-hardness { width: 6rem; padding: 0; accent-color: #c4b5a0; }
 .mask-tools-mid button[data-mask-color] {
-  width: 1.4rem; height: 1.4rem; border: 1px solid #2a2d33; border-radius: 2px;
+  width: 1.4rem; height: 1.4rem; border: 2px solid #2a2d33; border-radius: 2px;
+  box-sizing: border-box;
 }
 .mask-tools-mid [data-mask-color="#000000"] { background: #000000; }
 .mask-tools-mid [data-mask-color="#ffffff"] { background: #ffffff; }
 .mask-tools-mid [data-mask-color="#cc3333"] { background: #cc3333; }
+.mask-tools-mid button[data-mask-color][aria-pressed="true"] {
+  border-color: #c4b5a0;
+  box-shadow: 0 0 0 1px #c4b5a0;
+}
 #mask-stage {
   position: relative;
   flex: 1 1 auto;
