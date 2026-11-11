@@ -406,6 +406,7 @@ function layoutMaskFit() {
 }
 
 function openMaskDialog(file) {
+  if (stackForm.strength !== null) strengthEl.value = "1";
   const dialog = document.getElementById("mask-dialog");
   const base = document.getElementById("mask-base");
   const canvas = document.getElementById("mask-canvas");
@@ -1196,10 +1197,8 @@ form.addEventListener("submit", async (event) => {
       if (blob) {
         data.append("mask", blob, "mask.png");
         data.append("inpainting_mask_invert", maskInvert ? "true" : "false");
-        if (!strengthWrap.hidden) data.append("strength", "1");
-      } else if (!strengthWrap.hidden) {
-        data.append("strength", strengthEl.value);
       }
+      if (!strengthWrap.hidden) data.append("strength", strengthEl.value);
       res = await fetch("/v1/images/edits", { method: "POST", body: data });
     }
     if (res.status === 503) {

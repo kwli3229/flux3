@@ -1007,6 +1007,7 @@ def test_studio_mask_popup_js():
     js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
     assert "mask-dialog" in js
     assert "openMaskDialog" in js
+    assert 'strengthEl.value = "1"' in js
     assert "layoutMaskFit" in js
     assert "maskPngBlob" in js
     assert "inpainting_mask_invert" in js
