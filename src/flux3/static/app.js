@@ -329,8 +329,7 @@ function renderThumbs() {
     btn.textContent = "×";
     btn.addEventListener("click", (event) => {
       event.stopPropagation();
-      captionCache.delete(file);
-      if (refFile === file) clearRef();
+      if (refFile === file && library.indexOf(file) < 0) clearRef();
       refFiles.splice(index, 1);
       renderThumbs();
       renderCaptionList();
@@ -401,7 +400,7 @@ function expandButton(expanded, onToggle) {
 
 function renderCaptionList() {
   captionList.innerHTML = "";
-  refFiles.forEach((file) => {
+  library.forEach((file) => {
     const text = captionCache.get(file);
     if (text === undefined) return;
     const expanded = captionExpanded.has(file);
@@ -428,8 +427,10 @@ async function showCaption(file, button) {
   hideError();
   const cached = captionCache.get(file);
   if (cached !== undefined) {
+    pinLibrary(file);
     renderCaptionList();
     revealCaptionCol();
+    showRef(file);
     return;
   }
   if (captionBusy.has(file)) return;
@@ -449,11 +450,12 @@ async function showCaption(file, button) {
       showError(msg);
       return;
     }
-    if (!refFiles.includes(file)) return;
     const text = json && json.text ? json.text : "";
     captionCache.set(file, text);
+    pinLibrary(file);
     renderCaptionList();
     revealCaptionCol();
+    showRef(file);
   } catch (err) {
     showError(String(err && err.message ? err.message : err));
   } finally {
