@@ -904,6 +904,16 @@ def test_studio_stack_switcher_js():
     assert "applySeq" in js
 
 
+def test_studio_per_stack_form_bag_js():
+    js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
+    assert "flux3.studio.forms.v1" in js
+    assert "function snapshotStack" in js
+    assert "function overlayForm" in js
+    assert "function pinLibrary" in js
+    assert "library" in js
+    assert "drops[" in js or "drops =" in js
+
+
 def test_list_jobs_metadata_newest_first():
     now = [1000.0]
     seq = {"n": 0}
