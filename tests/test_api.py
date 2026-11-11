@@ -806,6 +806,7 @@ def test_ui_js_polls_jobs():
     assert "roundDim" in js
     assert 'setSizeChoice("custom")' in js
     assert "&& !sizeValue()" in js
+    assert 'setSizeChoice("")' in js
     assert 'getElementById("size-preset")' not in js
     assert "data:image/png;base64" not in js
     assert 'model: "flux-3-klein"' not in js

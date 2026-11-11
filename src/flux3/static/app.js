@@ -181,13 +181,13 @@ function overlayForm(bag, form) {
   if (!Number.isFinite(steps)) steps = form.default_steps;
   steps = Math.min(form.max_steps, Math.max(form.min_steps, steps));
   stepsEl.value = String(steps);
-  const choice = bag.sizeChoice || form.default_size;
-  const preset = sizePresets.querySelector('[data-size="' + choice + '"]');
-  if (preset && choice !== "custom") {
-    setSizeChoice(choice);
-  } else {
+  const choice = Object.prototype.hasOwnProperty.call(bag, "sizeChoice") ? bag.sizeChoice : "";
+  if (choice === "custom") {
     setSizeChoice("custom");
-    sizeCustom.value = bag.sizeCustom || form.default_size;
+    sizeCustom.value = bag.sizeCustom || "";
+  } else {
+    const preset = sizePresets.querySelector('[data-size="' + choice + '"]');
+    setSizeChoice(preset ? choice : "");
   }
   document.getElementById("seed").value = bag.seed || "";
   document.getElementById("lora").value = bag.lora || "";
@@ -507,13 +507,7 @@ function applyForm(form) {
   stepsEl.min = String(form.min_steps);
   stepsEl.max = String(form.max_steps);
   stepsEl.value = String(form.default_steps);
-  const preset = sizePresets.querySelector('[data-size="' + form.default_size + '"]');
-  if (preset) {
-    setSizeChoice(form.default_size);
-  } else {
-    setSizeChoice("custom");
-    sizeCustom.value = form.default_size;
-  }
+  setSizeChoice("");
   const cap = form.max_edit_images;
   dropHint.textContent = cap === 1 ? "Drop 1 image or click" : "Drop 1–" + cap + " images or click";
   renderThumbs();
