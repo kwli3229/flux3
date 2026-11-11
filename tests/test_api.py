@@ -341,6 +341,10 @@ def test_studio_css_background():
     assert "overflow: hidden" in expanded_ta
     assert ".header-right" in css
     assert "#stack" in css
+    stack_css = css.split("#stack")[1].split("}")[0]
+    assert "appearance: none" in stack_css
+    assert "color-scheme: dark" in stack_css
+    assert "-webkit-appearance: none" in stack_css
     assert "label[hidden]" in css
     hidden_label = css.split("label[hidden]")[1].split("}")[0]
     assert "display: none" in hidden_label
