@@ -132,6 +132,93 @@ let stackForm = {
   strength: null,
 };
 let appliedStackId = "";
+const FORMS_KEY = "flux3.studio.forms.v1";
+let forms = loadForms();
+let drops = {};
+let library = [];
+
+function loadForms() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FORMS_KEY) || "null");
+    if (!raw || raw.v !== 1 || !raw.stacks || typeof raw.stacks !== "object") return {};
+    return raw.stacks;
+  } catch {
+    return {};
+  }
+}
+
+function saveForms() {
+  try {
+    localStorage.setItem(FORMS_KEY, JSON.stringify({ v: 1, stacks: forms }));
+  } catch {
+    /* quota */
+  }
+}
+
+function snapshotStack(id) {
+  if (!id) return;
+  const bag = {
+    prompt: document.getElementById("prompt").value,
+    steps: document.getElementById("steps").value,
+    sizeChoice: sizeChoice,
+    sizeCustom: sizeCustom.value,
+    seed: document.getElementById("seed").value,
+    lora: document.getElementById("lora").value,
+    mode: mode,
+  };
+  if (!negativeWrap.hidden) bag.negative_prompt = negativeEl.value;
+  if (stackForm.strength !== null) bag.strength = strengthEl.value;
+  forms[id] = bag;
+  drops[id] = refFiles.slice();
+  saveForms();
+}
+
+function overlayForm(bag, form) {
+  if (!bag) return;
+  document.getElementById("prompt").value = bag.prompt || "";
+  const stepsEl = document.getElementById("steps");
+  let steps = Number(bag.steps);
+  if (!Number.isFinite(steps)) steps = form.default_steps;
+  steps = Math.min(form.max_steps, Math.max(form.min_steps, steps));
+  stepsEl.value = String(steps);
+  const choice = bag.sizeChoice || form.default_size;
+  const preset = sizePresets.querySelector('[data-size="' + choice + '"]');
+  if (preset && choice !== "custom") {
+    setSizeChoice(choice);
+  } else {
+    setSizeChoice("custom");
+    sizeCustom.value = bag.sizeCustom || form.default_size;
+  }
+  document.getElementById("seed").value = bag.seed || "";
+  document.getElementById("lora").value = bag.lora || "";
+  setTab(bag.mode === "generate" ? "generate" : "edit");
+  if (form.negative_prompt !== null && Object.prototype.hasOwnProperty.call(bag, "negative_prompt")) {
+    negativeEl.value = bag.negative_prompt;
+  }
+  if (form.strength !== null && Object.prototype.hasOwnProperty.call(bag, "strength")) {
+    strengthEl.value = bag.strength;
+  }
+}
+
+function restoreDrops(id, form) {
+  refFiles = (drops[id] || []).slice();
+  const cap = form.max_edit_images;
+  while (refFiles.length > cap) refFiles.pop();
+  if (refFile && !library.includes(refFile) && !refFiles.includes(refFile)) clearRef();
+  renderThumbs();
+}
+
+function pinLibrary(file) {
+  if (library.indexOf(file) < 0) library.push(file);
+}
+
+function bindStack(row) {
+  applyForm(row.form);
+  overlayForm(forms[row.id], row.form);
+  restoreDrops(row.id, row.form);
+  appliedStackId = row.id;
+}
+
 let switchInFlight = false;
 let jobInFlight = false;
 let applySeq = 0;
@@ -408,11 +495,6 @@ function applyForm(form) {
   }
   const cap = form.max_edit_images;
   dropHint.textContent = cap === 1 ? "Drop 1 image or click" : "Drop 1–" + cap + " images or click";
-  while (refFiles.length > cap) {
-    const file = refFiles.pop();
-    captionCache.delete(file);
-    if (refFile === file) clearRef();
-  }
   renderThumbs();
   renderCaptionList();
   if (form.negative_prompt === null) {
@@ -462,13 +544,14 @@ async function applyLoadedStack() {
   const row = fillStacks(rows);
   if (!row || !row.form) return;
   if (row.id === appliedStackId) return;
-  applyForm(row.form);
-  appliedStackId = row.id;
+  if (appliedStackId) snapshotStack(appliedStackId);
+  bindStack(row);
 }
 
 stackEl.addEventListener("change", async () => {
   const id = stackEl.value;
   if (!id || id === appliedStackId) return;
+  snapshotStack(appliedStackId);
   switchInFlight = true;
   stackEl.disabled = true;
   setRunEnabled();
@@ -493,8 +576,7 @@ stackEl.addEventListener("change", async () => {
     if (rows && rows.length) {
       const row = fillStacks(rows);
       if (row && row.form) {
-        applyForm(row.form);
-        appliedStackId = row.id;
+        bindStack(row);
       }
     }
   } catch (err) {
