@@ -1020,6 +1020,7 @@ def test_studio_mask_popup_js():
     assert 'event.key === "]"' in js
     assert 'event.key === "{"' in js
     assert 'event.key === "}"' in js
+    assert "Number.isFinite(parsed)" in js
     assert "maskInvert" in js
     assert "maskInvertDraft" in js
 

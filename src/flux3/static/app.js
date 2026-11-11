@@ -572,7 +572,8 @@ function maskPngBlob() {
     }
     if (event.key === "{" || event.key === "}") {
       event.preventDefault();
-      const cur = Number(hardnessEl.value) || 100;
+      const parsed = Number(hardnessEl.value);
+      const cur = Number.isFinite(parsed) ? parsed : 100;
       const next = Math.min(100, Math.max(0, cur + (event.key === "}" ? 5 : -5)));
       hardnessEl.value = String(next);
     }
