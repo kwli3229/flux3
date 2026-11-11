@@ -875,7 +875,9 @@ def test_ui_js_polls_jobs():
     assert "autosizeFromFile" in js
     assert "roundDim" in js
     assert 'setSizeChoice("custom")' in js
-    assert "&& !sizeValue()" in js
+    assert "shouldAutosize" in js
+    assert 'sizeChoice === "custom"' in js
+    assert "cap === 1" in js
     assert 'setSizeChoice("")' in js
     assert 'getElementById("size-preset")' not in js
     assert "data:image/png;base64" not in js

@@ -711,16 +711,30 @@ function autosizeFromFile(file) {
   img.src = url;
 }
 
+function shouldAutosize() {
+  return sizeChoice === "" || sizeChoice === "custom";
+}
+
 function addFiles(list) {
-  const incoming = Array.from(list || []);
+  const incoming = Array.from(list || []).filter(isImageFile);
+  if (!incoming.length) return;
   const cap = stackForm.max_edit_images;
-  const wasEmpty = refFiles.length === 0;
-  for (const file of incoming) {
-    if (!isImageFile(file)) continue;
-    if (refFiles.length >= cap) break;
-    refFiles.push(file);
+  if (cap === 1) {
+    const old = refFiles[0];
+    if (old && old !== incoming[0]) {
+      if (refFile === old && library.indexOf(old) < 0) clearRef();
+      clearMask();
+    }
+    refFiles = [incoming[0]];
+    if (shouldAutosize()) autosizeFromFile(refFiles[0]);
+  } else {
+    const wasEmpty = refFiles.length === 0;
+    for (const file of incoming) {
+      if (refFiles.length >= cap) break;
+      refFiles.push(file);
+    }
+    if (wasEmpty && refFiles.length && shouldAutosize()) autosizeFromFile(refFiles[0]);
   }
-  if (wasEmpty && refFiles.length && !sizeValue()) autosizeFromFile(refFiles[0]);
   renderThumbs();
 }
 
