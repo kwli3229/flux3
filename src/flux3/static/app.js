@@ -464,6 +464,35 @@ function maskPngBlob() {
   const canvas = document.getElementById("mask-canvas");
   const sizeEl = document.getElementById("mask-size");
   const hardnessEl = document.getElementById("mask-hardness");
+  const BRUSH_KEY = "flux3.studio.mask-brush.v1";
+
+  function clamp(n, min, max, fallback) {
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  }
+
+  function loadBrush() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(BRUSH_KEY) || "null");
+      if (!raw || typeof raw !== "object") return;
+      sizeEl.value = String(clamp(Number(raw.size), 2, 128, 16));
+      hardnessEl.value = String(clamp(Number(raw.hardness), 0, 100, 100));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function saveBrush() {
+    try {
+      localStorage.setItem(BRUSH_KEY, JSON.stringify({
+        size: Number(sizeEl.value),
+        hardness: Number(hardnessEl.value),
+      }));
+    } catch {
+      /* quota */
+    }
+  }
+
+  loadBrush();
   const invertEl = document.getElementById("mask-invert");
   const clearEl = document.getElementById("mask-clear");
   const formEl = document.getElementById("mask-form");
@@ -609,6 +638,7 @@ function maskPngBlob() {
     const cur = Number(sizeEl.value) || 16;
     const next = Math.min(128, Math.max(2, cur + (event.deltaY < 0 ? 1 : -1)));
     sizeEl.value = String(next);
+    saveBrush();
   }, { passive: false });
   document.addEventListener("keydown", (event) => {
     const dialog = document.getElementById("mask-dialog");
@@ -637,6 +667,7 @@ function maskPngBlob() {
       const cur = Number(sizeEl.value) || 16;
       const next = Math.min(128, Math.max(2, cur + (event.key === "]" ? 2 : -2)));
       sizeEl.value = String(next);
+      saveBrush();
       return;
     }
     if (event.key === "{" || event.key === "}") {
@@ -645,9 +676,12 @@ function maskPngBlob() {
       const cur = Number.isFinite(parsed) ? parsed : 100;
       const next = Math.min(100, Math.max(0, cur + (event.key === "}" ? 5 : -5)));
       hardnessEl.value = String(next);
+      saveBrush();
     }
   }, true);
 
+  sizeEl.addEventListener("input", saveBrush);
+  hardnessEl.addEventListener("input", saveBrush);
   document.querySelectorAll("[data-mask-tool]").forEach((btn) => {
     btn.addEventListener("click", () => setTool(btn.getAttribute("data-mask-tool")));
   });

@@ -1015,6 +1015,7 @@ def test_studio_mask_popup_js():
     assert "mask-size" in js
     assert "Math.min(128" in js
     assert "mask-hardness" in js
+    assert "flux3.studio.mask-brush.v1" in js
     assert "blitStroke" in js
     assert "createRadialGradient" not in js
     assert "shadowBlur" not in js
