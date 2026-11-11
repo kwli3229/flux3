@@ -19,6 +19,15 @@ def _png_b64(image: Image.Image) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+def _mask_png_b64(image: Image.Image, *, invert: bool) -> str:
+    gray = image.convert("L")
+    if invert:
+        gray = Image.eval(gray, lambda p: 255 - p)
+    buf = io.BytesIO()
+    gray.save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
 class SdClient:
     def __init__(
         self,
@@ -89,8 +98,7 @@ class SdClient:
             if not images:
                 raise ServerError("mask requires an image", status_code=500)
             body["init_image"] = _png_b64(images[0])
-            body["mask"] = _png_b64(mask)
-            body["inpainting_mask_invert"] = inpainting_mask_invert
+            body["mask_image"] = _mask_png_b64(mask, invert=inpainting_mask_invert)
             if "strength" not in body:
                 body["strength"] = 0.75 if strength is None else strength
         try:

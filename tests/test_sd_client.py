@@ -262,8 +262,15 @@ def test_mask_sends_init_image_for_klein_and_keeps_ref_images():
     )
     body = posts[0]
     assert body["init_image"]
-    assert body["mask"]
-    assert body["inpainting_mask_invert"] is True
+    assert "mask" not in body
+    assert "inpainting_mask_invert" not in body
+    assert body["mask_image"]
+    raw = body["mask_image"]
+    if "," in raw:
+        raw = raw.split(",", 1)[1]
+    decoded = Image.open(BytesIO(base64.b64decode(raw)))
+    assert decoded.mode == "L"
+    assert decoded.getpixel((0, 0)) == 0
     assert body["strength"] == 0.75
     assert len(body["ref_images"]) == 2
 
@@ -301,7 +308,14 @@ def test_sdxl_mask_keeps_init_image_and_omits_ref_images():
     )
     body = posts[0]
     assert body["init_image"]
-    assert body["mask"]
-    assert body["inpainting_mask_invert"] is False
+    assert "mask" not in body
+    assert "inpainting_mask_invert" not in body
+    assert body["mask_image"]
+    raw = body["mask_image"]
+    if "," in raw:
+        raw = raw.split(",", 1)[1]
+    decoded = Image.open(BytesIO(base64.b64decode(raw)))
+    assert decoded.mode == "L"
+    assert decoded.getpixel((0, 0)) == 255
     assert body["strength"] == 0.4
     assert "ref_images" not in body or body["ref_images"] in (None, [])
