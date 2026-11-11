@@ -539,15 +539,55 @@ def test_edit_rejects_more_than_ten_images():
     assert response.json()["error"]["param"] == "image"
 
 
-def test_edit_rejects_mask():
+def test_edit_accepts_mask_and_invert():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "x", "inpainting_mask_invert": "true"},
+        files=[
+            ("image", ("a.png", _png_bytes(), "image/png")),
+            ("mask", ("m.png", _png_bytes(), "image/png")),
+        ],
+    )
+    assert response.status_code == 202
+    _wait_job(client, response.json()["id"])
+    call = engine.edit_calls[0]
+    assert call["mask"] is not None
+    assert call["inpainting_mask_invert"] is True
+
+
+def test_edit_mask_without_image_is_400():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/images/edits",
+        data={"prompt": "x"},
+        files=[("mask", ("m.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "mask"
+
+
+def test_edit_rejects_two_masks():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
         "/v1/images/edits",
         data={"prompt": "x"},
         files=[
             ("image", ("a.png", _png_bytes(), "image/png")),
-            ("mask", ("m.png", _png_bytes(), "image/png")),
+            ("mask", ("m1.png", _png_bytes(), "image/png")),
+            ("mask", ("m2.png", _png_bytes(), "image/png")),
         ],
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "mask"
+
+
+def test_generate_rejects_mask():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/images/generations",
+        json={"prompt": "x", "mask": "nope"},
     )
     assert response.status_code == 400
     assert response.json()["error"]["param"] == "mask"

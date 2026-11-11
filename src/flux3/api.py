@@ -17,7 +17,7 @@ from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, Server
 from flux3.filenames import filename_stem
 from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
-from flux3.schemas import parse_image_request
+from flux3.schemas import _as_bool, parse_image_request
 from flux3.stack import list_stacks, load_stack, stack_form
 
 
@@ -156,6 +156,8 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         _require_ready(engine)
         limits = engine.stack.limits
         family = engine.stack.family
+        if payload.get("mask") is not None:
+            raise InvalidRequestError("mask is not supported", param="mask")
         req = parse_image_request(
             payload,
             default_size=limits.default_size,
@@ -182,14 +184,30 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         limits = engine.stack.limits
         family = engine.stack.family
         form = await request.form()
-        if form.get("mask") is not None:
-            raise InvalidRequestError("mask is not supported", param="mask")
         files = [
             item
             for key in ("image", "image[]")
             for item in form.getlist(key)
             if hasattr(item, "read")
         ]
+        mask_items = [item for item in form.getlist("mask") if hasattr(item, "read")]
+        mask_image = None
+        if mask_items:
+            if not files:
+                raise InvalidRequestError("mask requires an image", param="mask")
+            if len(mask_items) != 1:
+                raise InvalidRequestError("at most one mask is allowed", param="mask")
+            raw = await mask_items[0].read()
+            try:
+                mask_image = Image.open(BytesIO(raw)).convert("RGB")
+            except (OSError, Image.UnidentifiedImageError) as exc:
+                raise InvalidRequestError(
+                    "mask must be a readable image file",
+                    param="mask",
+                ) from exc
+        invert = False
+        if form.get("inpainting_mask_invert") is not None:
+            invert = _as_bool(form.get("inpainting_mask_invert"), param="inpainting_mask_invert")
         if not files:
             raise InvalidRequestError("at least one image is required", param="image")
         if len(files) > limits.max_edit_images:
@@ -242,6 +260,8 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             images=images,
             negative_prompt=req.negative_prompt,
             strength=req.strength,
+            mask=mask_image,
+            inpainting_mask_invert=invert,
         )
         return _job_response(store, job, status_code=202)
 

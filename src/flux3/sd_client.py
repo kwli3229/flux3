@@ -47,6 +47,8 @@ class SdClient:
         loras: tuple[LoraSpec, ...] = (),
         negative_prompt: str | None = None,
         strength: float | None = None,
+        mask: Image.Image | None = None,
+        inpainting_mask_invert: bool = False,
     ) -> bytes:
         stack = self._stack
         body: dict = {

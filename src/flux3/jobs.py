@@ -46,6 +46,8 @@ class Job:
     negative_prompt: str | None = None
     strength: float | None = None
     images: list[Image.Image] | None = None
+    mask: Image.Image | None = None
+    inpainting_mask_invert: bool = False
     result: dict | None = None
     error: dict | None = None
     finished_at: float | None = None
@@ -85,6 +87,8 @@ class JobStore:
         images: list[Image.Image] | None = None,
         negative_prompt: str | None = None,
         strength: float | None = None,
+        mask: Image.Image | None = None,
+        inpainting_mask_invert: bool = False,
     ) -> Job:
         with self._cv:
             self._expire_locked()
@@ -104,6 +108,8 @@ class JobStore:
                 negative_prompt=negative_prompt,
                 strength=strength,
                 images=list(images) if images is not None else None,
+                mask=mask,
+                inpainting_mask_invert=inpainting_mask_invert,
             )
             self._jobs[job.id] = job
             self._queue.append(job.id)
@@ -129,6 +135,7 @@ class JobStore:
                 pass
             job.status = "cancelled"
             job.images = None
+            job.mask = None
             job.finished_at = self._time()
             return job
 
@@ -226,7 +233,9 @@ class JobStore:
         engine = self._engine
         assert engine is not None
         images = job.images
+        mask = job.mask
         job.images = None
+        job.mask = None
         try:
             if job.kind == "generate":
                 assert job.width is not None
@@ -252,6 +261,8 @@ class JobStore:
                     loras=job.loras,
                     negative_prompt=job.negative_prompt,
                     strength=job.strength,
+                    mask=mask,
+                    inpainting_mask_invert=job.inpainting_mask_invert,
                 )
             payload = image_payload(result)
             with self._cv:

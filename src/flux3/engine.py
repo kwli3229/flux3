@@ -59,6 +59,8 @@ class Engine(Protocol):
         loras: tuple[LoraSpec, ...] = (),
         negative_prompt: str | None = None,
         strength: float | None = None,
+        mask: Image.Image | None = None,
+        inpainting_mask_invert: bool = False,
     ) -> EngineResult: ...
 
     def caption(self, prompt: str, images: list[Image.Image]) -> str: ...
@@ -184,6 +186,8 @@ class GGUFEngine:
         loras: tuple[LoraSpec, ...] = (),
         negative_prompt: str | None = None,
         strength: float | None = None,
+        mask: Image.Image | None = None,
+        inpainting_mask_invert: bool = False,
     ) -> EngineResult:
         rgb = [im.convert("RGB") for im in images]
         ref_w, ref_h = rgb[0].size
@@ -201,6 +205,8 @@ class GGUFEngine:
             loras=loras,
             negative_prompt=negative_prompt,
             strength=strength,
+            mask=mask,
+            inpainting_mask_invert=inpainting_mask_invert,
         )
 
     def caption(self, prompt: str, images: list[Image.Image]) -> str:
@@ -228,6 +234,8 @@ class GGUFEngine:
         loras: tuple[LoraSpec, ...] = (),
         negative_prompt: str | None = None,
         strength: float | None = None,
+        mask: Image.Image | None = None,
+        inpainting_mask_invert: bool = False,
     ) -> EngineResult:
         with self._lock:
             pup = self._pup
@@ -251,6 +259,8 @@ class GGUFEngine:
                         loras=loras,
                         negative_prompt=negative_prompt,
                         strength=strength,
+                        mask=mask,
+                        inpainting_mask_invert=inpainting_mask_invert,
                     )
                 else:
                     caption = pup.upsample(clean, images=images)
@@ -261,6 +271,8 @@ class GGUFEngine:
                         seed=seed,
                         steps=steps,
                         images=images,
+                        mask=mask,
+                        inpainting_mask_invert=inpainting_mask_invert,
                     )
                 out_w, out_h = _png_size(png)
             except Flux3Error:

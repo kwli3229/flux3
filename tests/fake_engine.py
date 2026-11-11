@@ -76,6 +76,8 @@ class FakeEngine:
         loras: tuple[LoraSpec, ...] = (),
         negative_prompt: str | None = None,
         strength: float | None = None,
+        mask: Image.Image | None = None,
+        inpainting_mask_invert: bool = False,
     ) -> EngineResult:
         self.edit_calls.append(
             {
@@ -88,6 +90,8 @@ class FakeEngine:
                 "loras": loras,
                 "negative_prompt": negative_prompt,
                 "strength": strength,
+                "mask": mask,
+                "inpainting_mask_invert": inpainting_mask_invert,
             }
         )
         if width is None or height is None:

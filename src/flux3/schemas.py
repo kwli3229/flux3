@@ -40,6 +40,21 @@ def _as_float(value: object, *, param: str) -> float:
         raise InvalidRequestError(f"{param} must be a number", param=param) from exc
 
 
+def _as_bool(value: object, *, param: str) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        raise InvalidRequestError(f"{param} must be a boolean", param=param)
+    if not isinstance(value, str):
+        raise InvalidRequestError(f"{param} must be a boolean", param=param)
+    lowered = value.strip().lower()
+    if lowered in {"1", "true", "yes", "on"}:
+        return True
+    if lowered in {"0", "false", "no", "off"}:
+        return False
+    raise InvalidRequestError(f"{param} must be a boolean", param=param)
+
+
 def parse_image_request(
     data: dict,
     *,
