@@ -813,7 +813,8 @@ def test_studio_caption_helper_js():
     assert "caption-card" not in js
     assert "model is still loading" in js
     assert "refFiles.includes" in js
-    assert "captionCache.delete" in js
+    assert "captionCache.delete" not in js
+    assert "library.indexOf(file) < 0" in js
     assert "caption" in js
     assert '["refs","edit","live","recent","queue"]' in js
 
