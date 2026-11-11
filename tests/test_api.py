@@ -1017,6 +1017,8 @@ def test_studio_mask_popup_js():
     assert "blitStroke" in js
     assert "createRadialGradient" not in js
     assert "shadowBlur" not in js
+    assert 'event.key === "b"' in js
+    assert 'event.key === "e"' in js
     assert 'event.key === "["' in js
     assert 'event.key === "]"' in js
     assert 'event.key === "{"' in js

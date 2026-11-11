@@ -617,6 +617,16 @@ function maskPngBlob() {
       else undoMask();
       return;
     }
+    if (event.key === "b" || event.key === "B") {
+      event.preventDefault();
+      setTool("brush");
+      return;
+    }
+    if (event.key === "e" || event.key === "E") {
+      event.preventDefault();
+      setTool("erase");
+      return;
+    }
     if (event.key === "[" || event.key === "]") {
       event.preventDefault();
       const cur = Number(sizeEl.value) || 16;
