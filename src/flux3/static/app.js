@@ -497,7 +497,7 @@ function addFiles(list) {
     if (refFiles.length >= cap) break;
     refFiles.push(file);
   }
-  if (wasEmpty && refFiles.length) autosizeFromFile(refFiles[0]);
+  if (wasEmpty && refFiles.length && !sizeValue()) autosizeFromFile(refFiles[0]);
   renderThumbs();
 }
 
