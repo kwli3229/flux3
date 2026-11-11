@@ -36,6 +36,7 @@ source .venv/bin/activate
 Browser studio on the same port: `http://<tailscale-ip>:3333/` (header stack select; Edit tab default; generate/edit; live queue and recent results; JPEG preview with a PNG link). The form follows the loaded stack (`GET /v1/models` `form`: steps, size, edit-image cap, negative, strength). Restart serve after pulling so static files reload.
 
 Studio remembers each stack's prompt, steps, size, seed, LoRA, tab, and negative/strength in this browser (`localStorage`). Dropped edit images stay per stack in this tab only. Show pins a file into Refs/Caption across stacks; Edit Run still sends the drop well.
+Edit: Mask on the first drop-well thumb opens a popup (brush / invert / colors / erase / clear). Painted pixels inpaint image 1. Empty canvas omits mask.
 
 zsh completion:
 
