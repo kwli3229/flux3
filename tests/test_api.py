@@ -308,6 +308,7 @@ def test_root_serves_html_ui():
     assert 'id="mask-canvas"' in body
     assert 'id="mask-invert"' in body
     assert 'id="mask-size"' in body
+    assert 'id="mask-feather"' in body
     assert 'data-mask-tool="brush"' in body
     assert 'data-mask-tool="erase"' in body
     assert 'data-mask-color="#000000"' in body
@@ -1009,6 +1010,7 @@ def test_studio_mask_popup_js():
     assert "inpainting_mask_invert" in js
     assert "data-mask-color" in js
     assert "mask-size" in js
+    assert "mask-feather" in js
     assert "maskInvert" in js
     assert "maskInvertDraft" in js
 

@@ -125,7 +125,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l2-2 9-9 2 2-9 9-2 2H5v-2z"/></svg>
           </button>
           <label class="mask-size-wrap">
-            <input id="mask-size" type="range" min="2" max="64" value="16">
+            <input id="mask-size" type="range" min="2" max="64" value="16" aria-label="pen size">
+          </label>
+          <label class="mask-size-wrap">
+            <input id="mask-feather" type="range" min="0" max="75" value="0" aria-label="pen feather">
           </label>
           <button type="button" id="mask-invert" aria-label="invert" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></svg>

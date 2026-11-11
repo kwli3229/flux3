@@ -447,7 +447,7 @@ function maskPngBlob() {
     const s = src.data;
     const d = img.data;
     for (let i = 0; i < s.length; i += 4) {
-      const on = s[i + 3] > 0 ? 255 : 0;
+      const on = s[i + 3];
       d[i] = d[i + 1] = d[i + 2] = on;
       d[i + 3] = 255;
     }
@@ -459,6 +459,7 @@ function maskPngBlob() {
 (function bindMaskTools() {
   const canvas = document.getElementById("mask-canvas");
   const sizeEl = document.getElementById("mask-size");
+  const featherEl = document.getElementById("mask-feather");
   const invertEl = document.getElementById("mask-invert");
   const clearEl = document.getElementById("mask-clear");
   const formEl = document.getElementById("mask-form");
@@ -488,20 +489,25 @@ function maskPngBlob() {
 
   function stroke(fromX, fromY, toX, toY) {
     const ctx = canvas.getContext("2d");
+    const feather = Math.max(0, Math.min(75, Number(featherEl.value) || 0));
     ctx.lineWidth = Number(sizeEl.value) || 16;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+    ctx.shadowBlur = feather;
     if (maskTool === "erase") {
       ctx.globalCompositeOperation = "destination-out";
       ctx.strokeStyle = "rgba(0,0,0,1)";
+      ctx.shadowColor = "rgba(0,0,0,1)";
     } else {
       ctx.globalCompositeOperation = "source-over";
       ctx.strokeStyle = maskColor;
+      ctx.shadowColor = maskColor;
     }
     ctx.beginPath();
     ctx.moveTo(fromX, fromY);
     ctx.lineTo(toX, toY);
     ctx.stroke();
+    ctx.shadowBlur = 0;
     ctx.globalCompositeOperation = "source-over";
   }
 
