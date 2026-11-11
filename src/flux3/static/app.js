@@ -466,6 +466,8 @@ function maskPngBlob() {
   let drawing = false;
   let lastX = 0;
   let lastY = 0;
+  let strokeBase = null;
+  let strokeLayer = null;
 
   function setTool(tool) {
     maskTool = tool;
@@ -495,58 +497,64 @@ function maskPngBlob() {
     return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
   }
 
-  function stamp(x, y) {
-    const ctx = canvas.getContext("2d");
-    const radius = Math.max(1, (Number(sizeEl.value) || 16) / 2);
-    const hardness = Math.max(0, Math.min(100, Number(hardnessEl.value) || 0)) / 100;
-    if (maskTool === "erase") {
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.fillStyle = "rgba(0,0,0," + hardness + ")";
-    } else {
-      ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = colorWithAlpha(maskColor, hardness);
-    }
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalCompositeOperation = "source-over";
+  function hardnessAlpha() {
+    const parsed = Number(hardnessEl.value);
+    const cur = Number.isFinite(parsed) ? parsed : 100;
+    return Math.max(0, Math.min(100, cur)) / 100;
   }
 
-  function stroke(fromX, fromY, toX, toY) {
-    const dx = toX - fromX;
-    const dy = toY - fromY;
-    const dist = Math.hypot(dx, dy);
-    const step = Math.max(1, (Number(sizeEl.value) || 16) * 0.15);
-    if (dist === 0) {
-      stamp(fromX, fromY);
-      return;
-    }
-    const n = Math.max(1, Math.ceil(dist / step));
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      stamp(fromX + dx * t, fromY + dy * t);
-    }
+  function paintStroke(fromX, fromY, toX, toY) {
+    if (!strokeLayer) return;
+    const ctx = strokeLayer.getContext("2d");
+    ctx.lineWidth = Number(sizeEl.value) || 16;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = maskTool === "erase" ? "rgba(0,0,0,1)" : colorWithAlpha(maskColor, 1);
+    ctx.beginPath();
+    ctx.moveTo(fromX, fromY);
+    ctx.lineTo(toX, toY);
+    ctx.stroke();
+  }
+
+  function blitStroke() {
+    const ctx = canvas.getContext("2d");
+    if (strokeBase) ctx.putImageData(strokeBase, 0, 0);
+    if (!strokeLayer) return;
+    ctx.save();
+    ctx.globalAlpha = hardnessAlpha();
+    ctx.globalCompositeOperation = maskTool === "erase" ? "destination-out" : "source-over";
+    ctx.drawImage(strokeLayer, 0, 0);
+    ctx.restore();
   }
 
   canvas.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
     drawing = true;
+    const ctx = canvas.getContext("2d");
+    strokeBase = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    strokeLayer = document.createElement("canvas");
+    strokeLayer.width = canvas.width;
+    strokeLayer.height = canvas.height;
     const pt = canvasPoint(event);
     lastX = pt.x;
     lastY = pt.y;
-    stroke(lastX, lastY, lastX, lastY);
+    paintStroke(lastX, lastY, lastX, lastY);
+    blitStroke();
   });
   canvas.addEventListener("pointermove", (event) => {
     if (!drawing) return;
     const pt = canvasPoint(event);
-    stroke(lastX, lastY, pt.x, pt.y);
+    paintStroke(lastX, lastY, pt.x, pt.y);
     lastX = pt.x;
     lastY = pt.y;
+    blitStroke();
   });
   function stopDraw(event) {
     if (!drawing) return;
     drawing = false;
+    strokeBase = null;
+    strokeLayer = null;
     if (event && canvas.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
     }
