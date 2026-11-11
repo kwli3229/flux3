@@ -997,6 +997,17 @@ def test_studio_per_stack_form_bag_js():
     assert "drops[" in js or "drops =" in js
 
 
+def test_studio_mask_popup_js():
+    js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
+    assert "mask-dialog" in js
+    assert "openMaskDialog" in js
+    assert "maskPngBlob" in js
+    assert "inpainting_mask_invert" in js
+    assert "data-mask-color" in js
+    assert "mask-size" in js
+    assert "maskInvert" in js
+
+
 def test_list_jobs_metadata_newest_first():
     now = [1000.0]
     seq = {"n": 0}

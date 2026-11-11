@@ -136,6 +136,12 @@ const FORMS_KEY = "flux3.studio.forms.v1";
 let forms = loadForms();
 let drops = {};
 let library = [];
+let maskByStack = {};
+let maskPaint = null;
+let maskDraft = null;
+let maskTool = "brush";
+let maskColor = "#ffffff";
+let maskInvert = false;
 
 function loadForms() {
   try {
@@ -170,6 +176,7 @@ function snapshotStack(id) {
   if (stackForm.strength !== null) bag.strength = strengthEl.value;
   forms[id] = bag;
   drops[id] = refFiles.slice();
+  maskByStack[id] = maskPaint ? { data: maskPaint, invert: maskInvert } : null;
   saveForms();
 }
 
@@ -204,6 +211,9 @@ function restoreDrops(id, form) {
   refFiles = (drops[id] || []).slice();
   const cap = form.max_edit_images;
   while (refFiles.length > cap) refFiles.pop();
+  const saved = maskByStack[id];
+  maskPaint = saved && saved.data ? saved.data : null;
+  maskInvert = saved ? !!saved.invert : false;
   if (refFile && !library.includes(refFile) && !refFiles.includes(refFile)) clearRef();
   renderThumbs();
 }
@@ -317,6 +327,20 @@ function hideError() {
   errorEl.textContent = "";
 }
 
+function clearMask() {
+  maskPaint = null;
+  maskDraft = null;
+  maskInvert = false;
+  if (appliedStackId) delete maskByStack[appliedStackId];
+}
+
+function maskHasPaint() {
+  if (!maskPaint) return false;
+  const d = maskPaint.data;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 0) return true;
+  return false;
+}
+
 function renderThumbs() {
   thumbs.innerHTML = "";
   refFiles.forEach((file, index) => {
@@ -331,6 +355,7 @@ function renderThumbs() {
       event.stopPropagation();
       if (refFile === file && library.indexOf(file) < 0) clearRef();
       refFiles.splice(index, 1);
+      if (index === 0 || !refFiles.length) clearMask();
       renderThumbs();
       renderCaptionList();
     });
@@ -347,9 +372,182 @@ function renderThumbs() {
     li.appendChild(img);
     li.appendChild(btn);
     li.appendChild(show);
+    if (index === 0) {
+      const maskBtn = document.createElement("button");
+      maskBtn.type = "button";
+      maskBtn.className = "mask";
+      maskBtn.textContent = "mask";
+      if (maskHasPaint()) maskBtn.classList.add("has-paint");
+      maskBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openMaskDialog(file);
+      });
+      li.appendChild(maskBtn);
+    }
     thumbs.appendChild(li);
   });
 }
+
+function openMaskDialog(file) {
+  const dialog = document.getElementById("mask-dialog");
+  const base = document.getElementById("mask-base");
+  const canvas = document.getElementById("mask-canvas");
+  const url = URL.createObjectURL(file);
+  base.onload = () => {
+    URL.revokeObjectURL(url);
+    const w = base.naturalWidth;
+    const h = base.naturalHeight;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, w, h);
+    if (maskPaint && maskPaint.width === w && maskPaint.height === h) {
+      ctx.putImageData(maskPaint, 0, 0);
+    } else {
+      maskPaint = null;
+    }
+    maskDraft = ctx.getImageData(0, 0, w, h);
+    dialog.showModal();
+  };
+  base.src = url;
+  document.getElementById("mask-invert").setAttribute("aria-pressed", maskInvert ? "true" : "false");
+}
+
+function maskPngBlob() {
+  return new Promise((resolve) => {
+    if (!maskHasPaint()) {
+      resolve(null);
+      return;
+    }
+    const src = maskPaint;
+    const out = document.createElement("canvas");
+    out.width = src.width;
+    out.height = src.height;
+    const ctx = out.getContext("2d");
+    const img = ctx.createImageData(src.width, src.height);
+    const s = src.data;
+    const d = img.data;
+    for (let i = 0; i < s.length; i += 4) {
+      const on = s[i + 3] > 0 ? 255 : 0;
+      d[i] = d[i + 1] = d[i + 2] = on;
+      d[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    out.toBlob((blob) => resolve(blob), "image/png");
+  });
+}
+
+(function bindMaskTools() {
+  const canvas = document.getElementById("mask-canvas");
+  const sizeEl = document.getElementById("mask-size");
+  const invertEl = document.getElementById("mask-invert");
+  const clearEl = document.getElementById("mask-clear");
+  const formEl = document.getElementById("mask-form");
+  let drawing = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  function setTool(tool) {
+    maskTool = tool;
+    document.getElementById("mask-brush").setAttribute("aria-pressed", tool === "brush" ? "true" : "false");
+    document.getElementById("mask-erase").setAttribute("aria-pressed", tool === "erase" ? "true" : "false");
+  }
+
+  function setColor(color) {
+    maskColor = color;
+    document.querySelectorAll("[data-mask-color]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-mask-color") === color ? "true" : "false");
+    });
+  }
+
+  function canvasPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * canvas.width;
+    const y = ((event.clientY - rect.top) / rect.height) * canvas.height;
+    return { x, y };
+  }
+
+  function stroke(fromX, fromY, toX, toY) {
+    const ctx = canvas.getContext("2d");
+    ctx.lineWidth = Number(sizeEl.value) || 16;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (maskTool === "erase") {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.strokeStyle = "rgba(0,0,0,1)";
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = maskColor;
+    }
+    ctx.beginPath();
+    ctx.moveTo(fromX, fromY);
+    ctx.lineTo(toX, toY);
+    ctx.stroke();
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    drawing = true;
+    const pt = canvasPoint(event);
+    lastX = pt.x;
+    lastY = pt.y;
+    stroke(lastX, lastY, lastX, lastY);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!drawing) return;
+    const pt = canvasPoint(event);
+    stroke(lastX, lastY, pt.x, pt.y);
+    lastX = pt.x;
+    lastY = pt.y;
+  });
+  function stopDraw(event) {
+    if (!drawing) return;
+    drawing = false;
+    if (event && canvas.hasPointerCapture(event.pointerId)) {
+      canvas.releasePointerCapture(event.pointerId);
+    }
+  }
+  canvas.addEventListener("pointerup", stopDraw);
+  canvas.addEventListener("pointerleave", stopDraw);
+  canvas.addEventListener("pointercancel", stopDraw);
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const cur = Number(sizeEl.value) || 16;
+    const next = Math.min(64, Math.max(2, cur + (event.deltaY < 0 ? 1 : -1)));
+    sizeEl.value = String(next);
+  }, { passive: false });
+
+  document.querySelectorAll("[data-mask-tool]").forEach((btn) => {
+    btn.addEventListener("click", () => setTool(btn.getAttribute("data-mask-tool")));
+  });
+  document.querySelectorAll("[data-mask-color]").forEach((btn) => {
+    btn.addEventListener("click", () => setColor(btn.getAttribute("data-mask-color")));
+  });
+  invertEl.addEventListener("click", () => {
+    maskInvert = !maskInvert;
+    invertEl.setAttribute("aria-pressed", maskInvert ? "true" : "false");
+  });
+  clearEl.addEventListener("click", () => {
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  });
+  formEl.addEventListener("submit", (event) => {
+    const submitter = event.submitter;
+    const value = submitter ? submitter.value : "cancel";
+    const ctx = canvas.getContext("2d");
+    if (value === "done") {
+      maskPaint = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      if (appliedStackId) maskByStack[appliedStackId] = { data: maskPaint, invert: maskInvert };
+    } else if (maskDraft) {
+      ctx.putImageData(maskDraft, 0, 0);
+    }
+    renderThumbs();
+  });
+  setTool(maskTool);
+  setColor(maskColor);
+})();
 
 function revealCaptionCol() {
   if (visibleCols.indexOf("caption") >= 0) return;
@@ -845,6 +1043,11 @@ form.addEventListener("submit", async (event) => {
       for (const item of lora) data.append("lora", item);
       if (!negativeWrap.hidden) data.append("negative_prompt", negativeEl.value);
       if (!strengthWrap.hidden) data.append("strength", strengthEl.value);
+      const blob = await maskPngBlob();
+      if (blob) {
+        data.append("mask", blob, "mask.png");
+        data.append("inpainting_mask_invert", maskInvert ? "true" : "false");
+      }
       res = await fetch("/v1/images/edits", { method: "POST", body: data });
     }
     if (res.status === 503) {
