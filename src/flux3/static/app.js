@@ -487,28 +487,57 @@ function maskPngBlob() {
     return { x, y };
   }
 
-  function stroke(fromX, fromY, toX, toY) {
+  function colorWithAlpha(hex, alpha) {
+    const n = (hex || "#ffffff").replace("#", "");
+    const r = parseInt(n.slice(0, 2), 16) || 0;
+    const g = parseInt(n.slice(2, 4), 16) || 0;
+    const b = parseInt(n.slice(4, 6), 16) || 0;
+    return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
+  }
+
+  function stamp(x, y) {
     const ctx = canvas.getContext("2d");
-    const hardness = Math.max(0, Math.min(100, Number(hardnessEl.value) || 0));
-    ctx.lineWidth = Number(sizeEl.value) || 16;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.shadowBlur = (100 - hardness) * 0.75;
+    const radius = Math.max(1, (Number(sizeEl.value) || 16) / 2);
+    const hardness = Math.max(0, Math.min(100, Number(hardnessEl.value) || 0)) / 100;
+    const inner = radius * hardness;
     if (maskTool === "erase") {
       ctx.globalCompositeOperation = "destination-out";
-      ctx.strokeStyle = "rgba(0,0,0,1)";
-      ctx.shadowColor = "rgba(0,0,0,1)";
     } else {
       ctx.globalCompositeOperation = "source-over";
-      ctx.strokeStyle = maskColor;
-      ctx.shadowColor = maskColor;
+    }
+    if (inner >= radius - 0.5) {
+      ctx.fillStyle = maskTool === "erase" ? "rgba(0,0,0,1)" : colorWithAlpha(maskColor, 1);
+    } else {
+      const grd = ctx.createRadialGradient(x, y, inner, x, y, radius);
+      if (maskTool === "erase") {
+        grd.addColorStop(0, "rgba(0,0,0,1)");
+        grd.addColorStop(1, "rgba(0,0,0,0)");
+      } else {
+        grd.addColorStop(0, colorWithAlpha(maskColor, 1));
+        grd.addColorStop(1, colorWithAlpha(maskColor, 0));
+      }
+      ctx.fillStyle = grd;
     }
     ctx.beginPath();
-    ctx.moveTo(fromX, fromY);
-    ctx.lineTo(toX, toY);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
     ctx.globalCompositeOperation = "source-over";
+  }
+
+  function stroke(fromX, fromY, toX, toY) {
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const dist = Math.hypot(dx, dy);
+    const step = Math.max(1, (Number(sizeEl.value) || 16) * 0.15);
+    if (dist === 0) {
+      stamp(fromX, fromY);
+      return;
+    }
+    const n = Math.max(1, Math.ceil(dist / step));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      stamp(fromX + dx * t, fromY + dy * t);
+    }
   }
 
   canvas.addEventListener("pointerdown", (event) => {
