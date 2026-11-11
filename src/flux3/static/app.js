@@ -425,6 +425,7 @@ function openMaskDialog(file) {
     }
     maskDraft = ctx.getImageData(0, 0, w, h);
     maskInvertDraft = maskInvert;
+    if (window.resetMaskHistory) window.resetMaskHistory();
     dialog.showModal();
     layoutMaskFit();
   };
@@ -468,6 +469,43 @@ function maskPngBlob() {
   let lastY = 0;
   let strokeBase = null;
   let strokeLayer = null;
+  let undoStack = [];
+  let redoStack = [];
+  const MASK_HISTORY = 40;
+
+  function snapshotCanvas() {
+    const ctx = canvas.getContext("2d");
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  }
+
+  function pushUndo() {
+    undoStack.push(snapshotCanvas());
+    if (undoStack.length > MASK_HISTORY) undoStack.shift();
+    redoStack = [];
+  }
+
+  function applyHistory(entry) {
+    if (!entry) return;
+    canvas.getContext("2d").putImageData(entry, 0, 0);
+  }
+
+  function undoMask() {
+    if (!undoStack.length) return;
+    redoStack.push(snapshotCanvas());
+    applyHistory(undoStack.pop());
+  }
+
+  function redoMask() {
+    if (!redoStack.length) return;
+    undoStack.push(snapshotCanvas());
+    applyHistory(redoStack.pop());
+  }
+
+  function resetMaskHistory() {
+    undoStack = [];
+    redoStack = [];
+  }
+  window.resetMaskHistory = resetMaskHistory;
 
   function setTool(tool) {
     maskTool = tool;
@@ -531,6 +569,7 @@ function maskPngBlob() {
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
     drawing = true;
+    pushUndo();
     const ctx = canvas.getContext("2d");
     strokeBase = ctx.getImageData(0, 0, canvas.width, canvas.height);
     strokeLayer = document.createElement("canvas");
@@ -571,6 +610,13 @@ function maskPngBlob() {
   document.addEventListener("keydown", (event) => {
     const dialog = document.getElementById("mask-dialog");
     if (!dialog || !dialog.open) return;
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && (event.key === "z" || event.key === "Z")) {
+      event.preventDefault();
+      if (event.shiftKey) redoMask();
+      else undoMask();
+      return;
+    }
     if (event.key === "[" || event.key === "]") {
       event.preventDefault();
       const cur = Number(sizeEl.value) || 16;
@@ -598,6 +644,7 @@ function maskPngBlob() {
     invertEl.setAttribute("aria-pressed", maskInvert ? "true" : "false");
   });
   clearEl.addEventListener("click", () => {
+    pushUndo();
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
   });

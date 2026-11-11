@@ -1024,6 +1024,10 @@ def test_studio_mask_popup_js():
     assert "Number.isFinite(parsed)" in js
     assert "maskInvert" in js
     assert "maskInvertDraft" in js
+    assert "undoMask" in js
+    assert "redoMask" in js
+    assert "event.metaKey" in js
+    assert "event.ctrlKey" in js
 
 
 def test_list_jobs_metadata_newest_first():
