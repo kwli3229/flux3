@@ -303,6 +303,16 @@ def test_root_serves_html_ui():
     assert 'id="negative-wrap" hidden' in body
     assert 'id="strength-wrap" hidden' in body
     assert 'id="stack"' in header
+    assert 'id="mask-dialog"' in body
+    assert 'id="mask-canvas"' in body
+    assert 'id="mask-invert"' in body
+    assert 'id="mask-size"' in body
+    assert 'data-mask-tool="brush"' in body
+    assert 'data-mask-tool="erase"' in body
+    assert 'data-mask-color="#000000"' in body
+    assert 'data-mask-color="#ffffff"' in body
+    assert 'data-mask-color="#808080"' in body
+    assert 'data-mask-color="#cc3333"' in body
 
 
 def test_static_css_served():
@@ -337,6 +347,8 @@ def test_studio_css_background():
     assert "li.expanded" in css
     assert ".expand" in css
     assert ".size-btn" in css
+    assert "#mask-dialog" in css
+    assert ".thumbs .mask" in css
     expanded_ta = css.split(".gallery li.expanded textarea")[1].split("}")[0]
     assert "overflow: hidden" in expanded_ta
     assert ".header-right" in css

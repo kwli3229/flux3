@@ -113,6 +113,49 @@
       </section>
     </div>
   </main>
+  <dialog id="mask-dialog">
+    <form method="dialog" id="mask-form">
+      <header>
+        <span>Mask · image 1</span>
+        <button type="submit" value="cancel" aria-label="close">✕</button>
+      </header>
+      <div class="mask-tools">
+        <div class="mask-tools-left">
+          <button type="button" id="mask-brush" data-mask-tool="brush" aria-label="brush" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l2-2 9-9 2 2-9 9-2 2H5v-2z"/></svg>
+          </button>
+          <label class="mask-size-wrap">
+            <input id="mask-size" type="range" min="2" max="64" value="16">
+          </label>
+          <button type="button" id="mask-invert" aria-label="invert" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></svg>
+          </button>
+        </div>
+        <div class="mask-tools-mid">
+          <button type="button" data-mask-color="#000000" aria-label="black"></button>
+          <button type="button" data-mask-color="#ffffff" aria-label="white"></button>
+          <button type="button" data-mask-color="#808080" aria-label="grey"></button>
+          <button type="button" data-mask-color="#cc3333" aria-label="red"></button>
+        </div>
+        <div class="mask-tools-right">
+          <button type="button" id="mask-erase" data-mask-tool="erase" aria-label="erase" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16l6 4 10-10-4-4L6 12z"/></svg>
+          </button>
+          <button type="button" id="mask-clear" aria-label="clear">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="mask-stage">
+        <img id="mask-base" alt="image 1">
+        <canvas id="mask-canvas"></canvas>
+      </div>
+      <div class="mask-actions">
+        <button type="submit" value="cancel">Cancel</button>
+        <button type="submit" value="done">Done</button>
+      </div>
+    </form>
+  </dialog>
   <script src="/static/app.js"></script>
 </body>
 </html>
