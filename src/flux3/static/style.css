@@ -276,7 +276,6 @@ a { color: #c4b5a0; }
 }
 .mask-tools-mid [data-mask-color="#000000"] { background: #000000; }
 .mask-tools-mid [data-mask-color="#ffffff"] { background: #ffffff; }
-.mask-tools-mid [data-mask-color="#808080"] { background: #808080; }
 .mask-tools-mid [data-mask-color="#cc3333"] { background: #cc3333; }
 #mask-stage {
   position: relative;

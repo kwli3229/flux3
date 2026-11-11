@@ -314,8 +314,8 @@ def test_root_serves_html_ui():
     assert 'data-mask-tool="erase"' in body
     assert 'data-mask-color="#000000"' in body
     assert 'data-mask-color="#ffffff"' in body
-    assert 'data-mask-color="#808080"' in body
     assert 'data-mask-color="#cc3333"' in body
+    assert 'data-mask-color="#808080"' not in body
 
 
 def test_static_css_served():
