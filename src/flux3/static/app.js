@@ -557,7 +557,7 @@ function maskPngBlob() {
   canvas.addEventListener("wheel", (event) => {
     event.preventDefault();
     const cur = Number(sizeEl.value) || 16;
-    const next = Math.min(64, Math.max(2, cur + (event.deltaY < 0 ? 1 : -1)));
+    const next = Math.min(128, Math.max(2, cur + (event.deltaY < 0 ? 1 : -1)));
     sizeEl.value = String(next);
   }, { passive: false });
   document.addEventListener("keydown", (event) => {
@@ -566,7 +566,7 @@ function maskPngBlob() {
     if (event.key === "[" || event.key === "]") {
       event.preventDefault();
       const cur = Number(sizeEl.value) || 16;
-      const next = Math.min(64, Math.max(2, cur + (event.key === "]" ? 2 : -2)));
+      const next = Math.min(128, Math.max(2, cur + (event.key === "]" ? 2 : -2)));
       sizeEl.value = String(next);
       return;
     }
