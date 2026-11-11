@@ -471,14 +471,33 @@ function isImageFile(file) {
   return /\.png$|\.jpe?g$|\.webp$|\.gif$|\.bmp$|\.tiff?$|\.heic$|\.heif$|\.avif$/i.test(file.name || "");
 }
 
+function roundDim(n) {
+  const rounded = Math.round(n / 16) * 16;
+  return Math.max(64, rounded);
+}
+
+function autosizeFromFile(file) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    sizeCustom.value = roundDim(img.naturalWidth) + "x" + roundDim(img.naturalHeight);
+    setSizeChoice("custom");
+  };
+  img.onerror = () => URL.revokeObjectURL(url);
+  img.src = url;
+}
+
 function addFiles(list) {
   const incoming = Array.from(list || []);
   const cap = stackForm.max_edit_images;
+  const wasEmpty = refFiles.length === 0;
   for (const file of incoming) {
     if (!isImageFile(file)) continue;
     if (refFiles.length >= cap) break;
     refFiles.push(file);
   }
+  if (wasEmpty && refFiles.length) autosizeFromFile(refFiles[0]);
   renderThumbs();
 }
 
