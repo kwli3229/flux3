@@ -352,6 +352,7 @@ def test_studio_css_background():
     assert ".size-btn" in css
     assert "#mask-dialog" in css
     assert 'button[data-mask-color][aria-pressed="true"]' in css
+    assert "button[aria-pressed=\"true\"]:not([data-mask-color])" in css
     dialog_css = css.split("#mask-dialog")[1].split("}")[0]
     assert "color-scheme: dark" in dialog_css
     assert ".thumbs .mask" in css

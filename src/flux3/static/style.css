@@ -263,7 +263,7 @@ a { color: #c4b5a0; }
   width: 32px; height: 32px; border: 0; border-radius: 3px;
   background: transparent; color: #9aa0a8; cursor: pointer; padding: 0;
 }
-.mask-tools button[aria-pressed="true"] { background: #1e2128; color: #c4b5a0; }
+.mask-tools button[aria-pressed="true"]:not([data-mask-color]) { background: #1e2128; color: #c4b5a0; }
 .mask-tools svg {
   width: 16px; height: 16px;
   fill: currentColor; stroke: currentColor;
@@ -275,9 +275,12 @@ a { color: #c4b5a0; }
   width: 1.4rem; height: 1.4rem; border: 2px solid #2a2d33; border-radius: 2px;
   box-sizing: border-box;
 }
-.mask-tools-mid [data-mask-color="#000000"] { background: #000000; }
-.mask-tools-mid [data-mask-color="#ffffff"] { background: #ffffff; }
-.mask-tools-mid [data-mask-color="#cc3333"] { background: #cc3333; }
+.mask-tools-mid [data-mask-color="#000000"],
+.mask-tools-mid [data-mask-color="#000000"][aria-pressed="true"] { background: #000000; }
+.mask-tools-mid [data-mask-color="#ffffff"],
+.mask-tools-mid [data-mask-color="#ffffff"][aria-pressed="true"] { background: #ffffff; }
+.mask-tools-mid [data-mask-color="#cc3333"],
+.mask-tools-mid [data-mask-color="#cc3333"][aria-pressed="true"] { background: #cc3333; }
 .mask-tools-mid button[data-mask-color][aria-pressed="true"] {
   border-color: #c4b5a0;
   box-shadow: 0 0 0 1px #c4b5a0;
