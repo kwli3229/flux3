@@ -180,7 +180,7 @@ def test_sdxl_generate_sends_lcm_structured_lora_and_negative(tmp_path, monkeypa
     body = posts[0]
     assert body["prompt"] == "a fox"
     assert body["negative_prompt"] == stack.sd.negative_prompt
-    assert body["clip_skip"] == 1
+    assert body["clip_skip"] == 2
     assert body["sample_params"]["sample_method"] == "lcm"
     assert body["sample_params"]["sample_steps"] == 8
     assert body["sample_params"]["guidance"]["txt_cfg"] == 1.5

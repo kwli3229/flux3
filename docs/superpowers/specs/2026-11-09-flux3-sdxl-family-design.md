@@ -65,7 +65,7 @@ ctx = 8192
 [sd]
 cfg_scale = 1.5
 sampling_method = "lcm"
-clip_skip = 1
+clip_skip = 2
 negative_prompt = "worst quality, low quality, blurry, deformed, extra fingers, watermark, logo"
 
 [limits]
@@ -100,6 +100,7 @@ SDXL: llama-server still starts (caption only) from `[llama]` + pup weights. sd-
 
 ```
 --model <checkpoint>
+--force-sdxl-vae-conv-scale
 --cfg-scale <stack.sd.cfg_scale>
 --sampling-method <stack.sd.sampling_method>
 --lora-model-dir <loras/>

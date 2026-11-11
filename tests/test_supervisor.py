@@ -76,6 +76,7 @@ def test_start_spawns_llama_and_sd_with_localhost_and_weights():
     assert "--llm" in sd_argv and "/w/te.gguf" in sd_argv
     assert "--vae" in sd_argv and "/w/ae.safetensors" in sd_argv
     assert "--lora-model-dir" in sd_argv
+    assert "--force-sdxl-vae-conv-scale" not in sd_argv
     idx = sd_argv.index("--lora-model-dir")
     assert Path(sd_argv[idx + 1]).name == "loras" or Path(sd_argv[idx + 1]).exists()
     assert children.llama_url == "http://127.0.0.1:41001"
@@ -278,5 +279,6 @@ def test_sdxl_start_uses_model_flag_not_trio():
     assert "--llm" not in sd_argv
     assert "--vae" not in sd_argv
     assert "--sampling-method" in sd_argv and "lcm" in sd_argv
+    assert "--force-sdxl-vae-conv-scale" in sd_argv
     children.stop()
 

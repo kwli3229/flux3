@@ -52,7 +52,7 @@ def test_load_shipped_sdxl():
     assert stack.weights.dit_file is None
     assert stack.sd.sampling_method == "lcm"
     assert stack.sd.cfg_scale == 1.5
-    assert stack.sd.clip_skip == 1
+    assert stack.sd.clip_skip == 2
     assert "worst quality" in stack.sd.negative_prompt
     assert stack.limits.min_steps == 8
     assert stack.limits.max_steps == 12
