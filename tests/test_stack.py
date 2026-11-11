@@ -87,7 +87,7 @@ def test_stack_form_sdxl_uses_stack_limits_and_negative():
         "default_size": "1024x1024",
         "max_edit_images": 1,
         "negative_prompt": stack.sd.negative_prompt,
-        "strength": 0.75,
+        "strength": 0.3,
     }
     assert "worst quality" in form["negative_prompt"]
 

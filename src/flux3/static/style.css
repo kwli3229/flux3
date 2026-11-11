@@ -270,7 +270,7 @@ a { color: #c4b5a0; }
   stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
 }
 .mask-size-wrap { display: flex; align-items: center; margin: 0; }
-#mask-size, #mask-feather { width: 6rem; padding: 0; accent-color: #c4b5a0; }
+#mask-size, #mask-hardness { width: 6rem; padding: 0; accent-color: #c4b5a0; }
 .mask-tools-mid button[data-mask-color] {
   width: 1.4rem; height: 1.4rem; border: 1px solid #2a2d33; border-radius: 2px;
 }

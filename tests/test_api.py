@@ -82,7 +82,7 @@ def test_models_form_follows_each_stack():
     assert xl["form"]["default_steps"] == 8
     assert xl["form"]["default_size"] == "1024x1024"
     assert xl["form"]["max_edit_images"] == 1
-    assert xl["form"]["strength"] == 0.75
+    assert xl["form"]["strength"] == 0.3
     assert "worst quality" in xl["form"]["negative_prompt"]
 
 
@@ -308,7 +308,7 @@ def test_root_serves_html_ui():
     assert 'id="mask-canvas"' in body
     assert 'id="mask-invert"' in body
     assert 'id="mask-size"' in body
-    assert 'id="mask-feather"' in body
+    assert 'id="mask-hardness"' in body
     assert 'data-mask-tool="brush"' in body
     assert 'data-mask-tool="erase"' in body
     assert 'data-mask-color="#000000"' in body
@@ -879,6 +879,7 @@ def test_ui_js_polls_jobs():
     assert "shouldAutosize" in js
     assert 'sizeChoice === "custom"' in js
     assert "cap === 1" in js
+    assert "stackForm.strength" in js
     assert 'setSizeChoice("")' in js
     assert 'getElementById("size-preset")' not in js
     assert "data:image/png;base64" not in js
@@ -1010,7 +1011,7 @@ def test_studio_mask_popup_js():
     assert "inpainting_mask_invert" in js
     assert "data-mask-color" in js
     assert "mask-size" in js
-    assert "mask-feather" in js
+    assert "mask-hardness" in js
     assert 'event.key === "["' in js
     assert 'event.key === "]"' in js
     assert 'event.key === "{"' in js

@@ -459,7 +459,7 @@ function maskPngBlob() {
 (function bindMaskTools() {
   const canvas = document.getElementById("mask-canvas");
   const sizeEl = document.getElementById("mask-size");
-  const featherEl = document.getElementById("mask-feather");
+  const hardnessEl = document.getElementById("mask-hardness");
   const invertEl = document.getElementById("mask-invert");
   const clearEl = document.getElementById("mask-clear");
   const formEl = document.getElementById("mask-form");
@@ -489,11 +489,11 @@ function maskPngBlob() {
 
   function stroke(fromX, fromY, toX, toY) {
     const ctx = canvas.getContext("2d");
-    const feather = Math.max(0, Math.min(75, Number(featherEl.value) || 0));
+    const hardness = Math.max(0, Math.min(100, Number(hardnessEl.value) || 0));
     ctx.lineWidth = Number(sizeEl.value) || 16;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.shadowBlur = feather;
+    ctx.shadowBlur = (100 - hardness) * 0.75;
     if (maskTool === "erase") {
       ctx.globalCompositeOperation = "destination-out";
       ctx.strokeStyle = "rgba(0,0,0,1)";
@@ -555,9 +555,9 @@ function maskPngBlob() {
     }
     if (event.key === "{" || event.key === "}") {
       event.preventDefault();
-      const cur = Number(featherEl.value) || 0;
-      const next = Math.min(75, Math.max(0, cur + (event.key === "}" ? 5 : -5)));
-      featherEl.value = String(next);
+      const cur = Number(hardnessEl.value) || 100;
+      const next = Math.min(100, Math.max(0, cur + (event.key === "}" ? 5 : -5)));
+      hardnessEl.value = String(next);
     }
   });
 
@@ -749,6 +749,7 @@ function addFiles(list) {
       clearMask();
     }
     refFiles = [incoming[0]];
+    if (stackForm.strength !== null) strengthEl.value = String(stackForm.strength);
     if (shouldAutosize()) autosizeFromFile(refFiles[0]);
   } else {
     const wasEmpty = refFiles.length === 0;
@@ -1104,11 +1105,13 @@ form.addEventListener("submit", async (event) => {
       if (seedRaw !== "") data.append("seed", seedRaw);
       for (const item of lora) data.append("lora", item);
       if (!negativeWrap.hidden) data.append("negative_prompt", negativeEl.value);
-      if (!strengthWrap.hidden) data.append("strength", strengthEl.value);
       const blob = await maskPngBlob();
       if (blob) {
         data.append("mask", blob, "mask.png");
         data.append("inpainting_mask_invert", maskInvert ? "true" : "false");
+        if (!strengthWrap.hidden) data.append("strength", "1");
+      } else if (!strengthWrap.hidden) {
+        data.append("strength", strengthEl.value);
       }
       res = await fetch("/v1/images/edits", { method: "POST", body: data });
     }

@@ -271,7 +271,7 @@ def test_mask_sends_init_image_for_klein_and_keeps_ref_images():
     decoded = Image.open(BytesIO(base64.b64decode(raw)))
     assert decoded.mode == "L"
     assert decoded.getpixel((0, 0)) == 0
-    assert body["strength"] == 0.75
+    assert body["strength"] == 1.0
     assert len(body["ref_images"]) == 2
 
 

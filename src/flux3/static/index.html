@@ -87,7 +87,7 @@
             <textarea id="negative" name="negative" rows="3"></textarea>
           </label>
           <label id="strength-wrap" hidden>Strength
-            <input id="strength" type="number" min="0" max="1" step="0.01" value="0.75">
+            <input id="strength" type="number" min="0" max="1" step="0.01" value="0.3">
           </label>
           <button type="submit" id="submit">Run</button>
         </form>
@@ -128,7 +128,7 @@
             <input id="mask-size" type="range" min="2" max="64" value="16" aria-label="pen size">
           </label>
           <label class="mask-size-wrap">
-            <input id="mask-feather" type="range" min="0" max="75" value="0" aria-label="pen feather">
+            <input id="mask-hardness" type="range" min="0" max="100" value="100" aria-label="pen hardness">
           </label>
           <button type="button" id="mask-invert" aria-label="invert" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></svg>
