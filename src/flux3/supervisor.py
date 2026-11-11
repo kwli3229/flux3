@@ -134,7 +134,11 @@ def start_children(
         "--listen-port", str(sd_port),
     ]
     if stack.family == "sdxl":
-        sd_cmd.extend(["--model", weights.checkpoint, "--force-sdxl-vae-conv-scale"])
+        sd_cmd.extend([
+            "--model", weights.checkpoint,
+            "--force-sdxl-vae-conv-scale",
+            "--vae-tiling",
+        ])
     else:
         sd_cmd.extend([
             "--diffusion-model", weights.dit,
