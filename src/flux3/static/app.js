@@ -427,6 +427,8 @@ function openMaskDialog(file) {
     maskInvertDraft = maskInvert;
     if (window.resetMaskHistory) window.resetMaskHistory();
     dialog.showModal();
+    canvas.setAttribute("tabindex", "0");
+    canvas.focus();
     layoutMaskFit();
   };
   base.src = url;
@@ -611,8 +613,10 @@ function maskPngBlob() {
     const dialog = document.getElementById("mask-dialog");
     if (!dialog || !dialog.open) return;
     const mod = event.ctrlKey || event.metaKey;
-    if (mod && (event.key === "z" || event.key === "Z")) {
+    const isZ = event.key === "z" || event.key === "Z" || event.code === "KeyZ";
+    if (mod && isZ) {
       event.preventDefault();
+      event.stopPropagation();
       if (event.shiftKey) redoMask();
       else undoMask();
       return;
@@ -641,7 +645,7 @@ function maskPngBlob() {
       const next = Math.min(100, Math.max(0, cur + (event.key === "}" ? 5 : -5)));
       hardnessEl.value = String(next);
     }
-  });
+  }, true);
 
   document.querySelectorAll("[data-mask-tool]").forEach((btn) => {
     btn.addEventListener("click", () => setTool(btn.getAttribute("data-mask-tool")));

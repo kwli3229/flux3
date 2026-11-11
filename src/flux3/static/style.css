@@ -302,6 +302,7 @@ a { color: #c4b5a0; }
   inset: 0;
   width: 100%;
   height: 100%;
+  outline: none;
 }
 .mask-actions {
   display: flex;

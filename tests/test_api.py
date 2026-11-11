@@ -1030,6 +1030,7 @@ def test_studio_mask_popup_js():
     assert "redoMask" in js
     assert "event.metaKey" in js
     assert "event.ctrlKey" in js
+    assert 'event.code === "KeyZ"' in js
 
 
 def test_list_jobs_metadata_newest_first():
