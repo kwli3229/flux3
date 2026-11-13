@@ -19,7 +19,7 @@ ctx = 8192
 
 [sd]
 cfg_scale = 1.0
-sampling_method = "euler"
+sampling_method = "lcm"
 offload_to_cpu = true
 max_vram = 12
 

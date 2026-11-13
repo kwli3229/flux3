@@ -91,6 +91,7 @@ def test_h3_pdmd_sends_always_lora():
         images=None,
     )
     body = posts[0]
+    assert body["sample_params"]["sample_method"] == "lcm"
     assert body["sample_params"]["sample_steps"] == 2
     assert body["lora"][0]["path"] == "minimax_h3_pdmd_2nfe_comfyui.safetensors"
     assert body["lora"][0]["multiplier"] == 1.0

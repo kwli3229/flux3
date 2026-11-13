@@ -125,6 +125,7 @@ def test_load_shipped_h3_pdmd_two_step():
     stack = load_stack("minimax-h3-image-pdmd-2")
     assert stack.id == "minimax-h3-image-pdmd-2"
     assert stack.family == "h3"
+    assert stack.sd.sampling_method == "lcm"
     assert stack.sd.sigmas is None
     assert stack.limits.min_steps == 2
     assert stack.limits.max_steps == 4
