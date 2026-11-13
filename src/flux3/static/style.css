@@ -321,3 +321,36 @@ a { color: #c4b5a0; }
 .mask-actions button[value="cancel"] {
   background: #15171c; color: #e8e6e1; border: 1px solid #2a2d33;
 }
+@media (max-width: 720px) {
+  body { padding: 0.75rem 0.75rem 1.5rem; }
+  #stack {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    flex: 1 1 auto;
+  }
+  .studio {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.5rem;
+  }
+  .rail {
+    flex-direction: row;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .rail button {
+    width: 32px;
+    height: 32px;
+    flex: 1 1 0;
+  }
+  .studio-cols {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .studio-cols > section {
+    max-height: none;
+  }
+}

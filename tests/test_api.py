@@ -339,6 +339,10 @@ def test_studio_css_background():
     assert ".studio-cols" in css
     assert "1fr" in css.split(".studio-cols")[1].split("}")[0]
     assert "@media (max-width: 799px)" not in css
+    assert "@media (max-width: 720px)" in css
+    mobile = css.split("@media (max-width: 720px)")[1]
+    assert "flex-direction: row" in mobile
+    assert "flex-direction: column" in mobile
     assert "7.5rem" not in css
     assert ".gallery .slot" in css
     assert ".gallery textarea" in css
@@ -920,6 +924,8 @@ def test_studio_column_rail_js():
     assert "length === 1" not in js
     assert "length == 1" not in js
     assert "gridTemplateColumns" in js
+    assert "max-width: 720px" in js
+    assert "addEventListener(\"change\", applyCols)" in js
     assert '"1fr"' in js
     assert "aria-pressed" in js
 

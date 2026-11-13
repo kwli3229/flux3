@@ -94,7 +94,11 @@ function applyCols() {
   visibleCols.forEach((id) => {
     studioCols.appendChild(document.getElementById("col-" + id));
   });
-  studioCols.style.gridTemplateColumns = visibleCols.map(() => "1fr").join(" ");
+  if (window.matchMedia("(max-width: 720px)").matches) {
+    studioCols.style.gridTemplateColumns = "";
+  } else {
+    studioCols.style.gridTemplateColumns = visibleCols.map(() => "1fr").join(" ");
+  }
   Array.from(rail.querySelectorAll("[data-col]")).forEach((btn) => {
     const on = visibleCols.indexOf(btn.getAttribute("data-col")) >= 0;
     btn.classList.toggle("on", on);
@@ -116,6 +120,7 @@ rail.addEventListener("click", (event) => {
 });
 
 applyCols();
+window.matchMedia("(max-width: 720px)").addEventListener("change", applyCols);
 
 const JOB_WAIT_MS = 1800000;
 let mode = "edit";
