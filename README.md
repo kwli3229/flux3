@@ -64,6 +64,8 @@ CyberRealistic XL v10.0 FP16 + DMD2 LoRA (`tianweiy/DMD2`, CC-BY-NC-4.0) is the 
 
 MiniMax-H3-Image (`minimax-h3-image-ad-q4`, family `h3`) uses AtomicChat `AD-Q4_K` DiT, Unsloth Qwen3-VL-32B Q4 TE, and Comfy-Org FP16 image VAE. Needs `sd-server` built from sd.cpp `32d516c` (MiniMax-H3-Image). Generate/edit skip pup; steps are locked to 6; `--offload-to-cpu --max-vram 12`. On 24 GB the 18 GB TE offloads; expect ~1–2 minutes at 1024×1024. MiniMax-H3-Image Community License excludes EU, UK, Korea, and the USA.
 
+`minimax-h3-image-pdmd-2` is the same weights plus the [pDMD 2-NFE LoRA](https://huggingface.co/akhaliq/minimax-h3-image-pdmd-2step) (`minimax_h3_pdmd_2nfe_comfyui.safetensors`, strength 1.0, Apache-2.0). Steps 2–4 (default 2). No `--sigmas minimax-h3-image` so euler is not locked to the 6-step PDD grid. Switch in the header to A/B against the 6-step stack.
+
 ## CLI
 
 ```bash
@@ -72,6 +74,7 @@ flux3 stacks
 flux3 stack flux-3-klein
 flux3 stack cyberrealistic-xl-v10-dmd2
 flux3 stack minimax-h3-image-ad-q4
+flux3 stack minimax-h3-image-pdmd-2
 flux3 generate "a red bicycle against a white wall" -o bike.png
 flux3 generate "a red bicycle" --lora my_style --lora film:0.6 -o out.png
 flux3 edit "put a red bandana on the dog" --image dog.png -o out.png

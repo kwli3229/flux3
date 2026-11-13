@@ -203,9 +203,9 @@ def _stack_from_data(data: dict) -> Stack:
     )
     if family in {"klein", "h3"}:
         _forbid_keys(weights, _KLEIN_MIX_WEIGHTS, family=family, prefix="weights.")
-        if "always_loras" in data:
+        if family == "klein" and "always_loras" in data:
             raise InvalidRequestError(
-                f"always_loras is not valid for family {family}",
+                "always_loras is not valid for family klein",
                 param="always_loras",
             )
         stack_weights = StackWeights(
@@ -217,7 +217,7 @@ def _stack_from_data(data: dict) -> Stack:
             vae_repo=_need(weights, "vae_repo", str, param="weights.vae_repo"),
             vae_file=_need(weights, "vae_file", str, param="weights.vae_file"),
         )
-        always_loras: tuple[AlwaysLora, ...] = ()
+        always_loras = _parse_always_loras(data) if family == "h3" else ()
         clip_skip = _optional(sd, "clip_skip", int, param="sd.clip_skip")
         negative_prompt = _optional(sd, "negative_prompt", str, param="sd.negative_prompt")
         if negative_prompt is None:

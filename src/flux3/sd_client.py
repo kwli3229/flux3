@@ -92,8 +92,18 @@ class SdClient:
             if images:
                 body["init_image"] = _png_b64(images[0])
                 body["strength"] = 0.3 if strength is None else strength
-        elif images:
-            body["ref_images"] = [_png_b64(im) for im in images]
+        else:
+            if stack.always_loras:
+                lora_items = [
+                    {"path": Path(item.file).name, "multiplier": item.strength}
+                    for item in stack.always_loras
+                ]
+                lora_items.extend(
+                    {"path": resolve_lora_filename(spec), "multiplier": spec.strength} for spec in loras
+                )
+                body["lora"] = lora_items
+            if images:
+                body["ref_images"] = [_png_b64(im) for im in images]
         if mask is not None:
             if not images:
                 raise ServerError("mask requires an image", status_code=500)

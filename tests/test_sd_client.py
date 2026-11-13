@@ -61,6 +61,40 @@ def test_generate_posts_img_gen_and_polls():
     assert body["sample_params"]["guidance"]["txt_cfg"] == 1.0
     assert "ref_images" not in body or body["ref_images"] in (None, [])
     assert gets
+    assert "lora" not in body or body["lora"] in (None, [])
+
+
+def test_h3_pdmd_sends_always_lora():
+    posts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            posts.append(json.loads(request.content))
+            return httpx.Response(200, json={"id": "job1", "status": "queued"})
+        return httpx.Response(
+            200,
+            json={"id": "job1", "status": "completed", "result": {"images": [{"b64_json": PNG_B64}]}},
+        )
+
+    client = SdClient(
+        "http://127.0.0.1:9",
+        stack=load_stack("minimax-h3-image-pdmd-2"),
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+        poll_s=0.01,
+    )
+    client.generate(
+        prompt="a fox",
+        width=1024,
+        height=1024,
+        seed=4,
+        steps=2,
+        images=None,
+    )
+    body = posts[0]
+    assert body["sample_params"]["sample_steps"] == 2
+    assert body["lora"][0]["path"] == "minimax_h3_pdmd_2nfe_comfyui.safetensors"
+    assert body["lora"][0]["multiplier"] == 1.0
+    assert "negative_prompt" not in body or body["negative_prompt"] in (None, "")
 
 
 def test_edit_sends_ref_images_and_omits_size():

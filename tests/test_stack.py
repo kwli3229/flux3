@@ -118,6 +118,25 @@ def test_load_shipped_h3():
     assert form["negative_prompt"] is None
     assert form["strength"] is None
     assert form["default_steps"] == 6
+    assert stack.always_loras == ()
+
+
+def test_load_shipped_h3_pdmd_two_step():
+    stack = load_stack("minimax-h3-image-pdmd-2")
+    assert stack.id == "minimax-h3-image-pdmd-2"
+    assert stack.family == "h3"
+    assert stack.sd.sigmas is None
+    assert stack.limits.min_steps == 2
+    assert stack.limits.max_steps == 4
+    assert stack.limits.default_steps == 2
+    assert len(stack.always_loras) == 1
+    assert stack.always_loras[0].repo == "akhaliq/minimax-h3-image-pdmd-2step"
+    assert stack.always_loras[0].file == "minimax_h3_pdmd_2nfe_comfyui.safetensors"
+    assert stack.always_loras[0].strength == 1.0
+    form = stack_form(stack)
+    assert form["default_steps"] == 2
+    assert form["min_steps"] == 2
+    assert form["max_steps"] == 4
 
 
 def test_list_stacks_includes_sdxl():
@@ -125,6 +144,7 @@ def test_list_stacks_includes_sdxl():
     assert "flux-3-klein" in ids
     assert "cyberrealistic-xl-v10-dmd2" in ids
     assert "minimax-h3-image-ad-q4" in ids
+    assert "minimax-h3-image-pdmd-2" in ids
 
 
 def test_unknown_family_is_parse_error(tmp_path, monkeypatch):
