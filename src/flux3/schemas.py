@@ -110,7 +110,7 @@ def parse_image_request(
 
     negative_prompt = None
     if data.get("negative_prompt") is not None:
-        if family == "klein":
+        if family in {"klein", "h3"}:
             raise InvalidRequestError(
                 "negative_prompt is not supported",
                 param="negative_prompt",
@@ -125,7 +125,7 @@ def parse_image_request(
 
     strength = None
     if data.get("strength") is not None:
-        if not allow_strength or family == "klein":
+        if not allow_strength or family in {"klein", "h3"}:
             raise InvalidRequestError(
                 "strength is not supported",
                 param="strength",

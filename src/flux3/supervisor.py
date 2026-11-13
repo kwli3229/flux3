@@ -150,6 +150,12 @@ def start_children(
         "--sampling-method", stack.sd.sampling_method,
         "--lora-model-dir", str(lora_path),
     ])
+    if stack.sd.offload_to_cpu:
+        sd_cmd.append("--offload-to-cpu")
+    if stack.sd.max_vram is not None:
+        sd_cmd.extend(["--max-vram", str(stack.sd.max_vram)])
+    if stack.sd.sigmas:
+        sd_cmd.extend(["--sigmas", stack.sd.sigmas])
     llama = subprocess.Popen(llama_cmd)
     try:
         sd = subprocess.Popen(sd_cmd)

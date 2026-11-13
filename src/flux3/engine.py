@@ -247,7 +247,7 @@ class GGUFEngine:
                 family = self._stack.family if self._stack is not None else "klein"
                 resolve_loras(loras)
                 clean = strip_lora_tags(prompt)
-                if family == "sdxl":
+                if family in {"sdxl", "h3"}:
                     caption = clean
                     png = sd.generate(
                         prompt=clean,

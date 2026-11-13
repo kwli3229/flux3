@@ -57,6 +57,16 @@ def download_weights(stack: Stack) -> WeightPaths:
             pup=pup, mmproj=mmproj, prompts=prompts,
             checkpoint=_hub(w.checkpoint_repo, w.checkpoint_file),
         )
+    if stack.family == "h3":
+        assert w.te_repo is not None and w.te_file is not None
+        assert w.dit_repo is not None and w.dit_file is not None
+        assert w.vae_repo is not None and w.vae_file is not None
+        return WeightPaths(
+            pup=pup, mmproj=mmproj, prompts=prompts,
+            te=_hub(w.te_repo, w.te_file),
+            dit=_hub(w.dit_repo, w.dit_file),
+            vae=_hub(w.vae_repo, w.vae_file),
+        )
     assert w.te_repo is not None and w.te_file is not None
     assert w.dit_repo is not None and w.dit_file is not None
     assert w.vae_repo is not None and w.vae_file is not None

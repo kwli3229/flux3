@@ -6,9 +6,10 @@ from pathlib import Path
 
 from flux3.errors import InvalidRequestError
 
-_FAMILIES = {"klein", "sdxl"}
+_FAMILIES = {"klein", "sdxl", "h3"}
 _KLEIN_MIX_WEIGHTS = ("checkpoint_repo", "checkpoint_file")
 _SDXL_MIX_WEIGHTS = ("te_repo", "te_file", "dit_repo", "dit_file", "vae_repo", "vae_file")
+_H3_MIX_WEIGHTS = _KLEIN_MIX_WEIGHTS
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,9 @@ class StackSd:
     sampling_method: str
     clip_skip: int | None = None
     negative_prompt: str = ""
+    offload_to_cpu: bool = False
+    max_vram: int | None = None
+    sigmas: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,7 +81,7 @@ class Stack:
 
 
 def stack_form(stack: Stack) -> dict:
-    supported = stack.family != "klein"
+    supported = stack.family == "sdxl"
     return {
         "min_steps": stack.limits.min_steps,
         "max_steps": stack.limits.max_steps,
@@ -121,6 +125,15 @@ def _table(data: dict, key: str) -> dict:
     if not isinstance(value, dict):
         raise InvalidRequestError(f"{key} is required", param=key)
     return value
+
+
+def _optional_bool(table: dict, key: str, *, param: str) -> bool:
+    if key not in table:
+        return False
+    value = table[key]
+    if isinstance(value, bool):
+        return value
+    raise InvalidRequestError(f"{param} must be a boolean", param=param)
 
 
 def _optional(table: dict, key: str, typ, *, param: str):
@@ -176,7 +189,7 @@ def _parse_always_loras(data: dict) -> tuple[AlwaysLora, ...]:
 def _stack_from_data(data: dict) -> Stack:
     family = _need(data, "family", str, param="family")
     if family not in _FAMILIES:
-        raise InvalidRequestError("family must be klein or sdxl", param="family")
+        raise InvalidRequestError("family must be klein, sdxl, or h3", param="family")
     weights = _table(data, "weights")
     llama = _table(data, "llama")
     sd = _table(data, "sd")
@@ -188,11 +201,11 @@ def _stack_from_data(data: dict) -> Stack:
         mmproj_file=_need(weights, "mmproj_file", str, param="weights.mmproj_file"),
         prompts_file=_need(weights, "prompts_file", str, param="weights.prompts_file"),
     )
-    if family == "klein":
+    if family in {"klein", "h3"}:
         _forbid_keys(weights, _KLEIN_MIX_WEIGHTS, family=family, prefix="weights.")
         if "always_loras" in data:
             raise InvalidRequestError(
-                "always_loras is not valid for family klein",
+                f"always_loras is not valid for family {family}",
                 param="always_loras",
             )
         stack_weights = StackWeights(
@@ -232,6 +245,9 @@ def _stack_from_data(data: dict) -> Stack:
             sampling_method=_need(sd, "sampling_method", str, param="sd.sampling_method"),
             clip_skip=clip_skip,
             negative_prompt=negative_prompt,
+            offload_to_cpu=_optional_bool(sd, "offload_to_cpu", param="sd.offload_to_cpu"),
+            max_vram=_optional(sd, "max_vram", int, param="sd.max_vram"),
+            sigmas=_optional(sd, "sigmas", str, param="sd.sigmas"),
         ),
         limits=StackLimits(
             min_steps=_need(limits, "min_steps", int, param="limits.min_steps"),

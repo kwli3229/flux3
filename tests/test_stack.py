@@ -97,10 +97,34 @@ def test_list_stacks_includes_klein():
     assert "flux-3-klein" in ids
 
 
+def test_load_shipped_h3():
+    stack = load_stack("minimax-h3-image-ad-q4")
+    assert stack.id == "minimax-h3-image-ad-q4"
+    assert stack.family == "h3"
+    assert stack.weights.dit_repo == "AtomicChat/MiniMax-H3-Image-GGUF"
+    assert stack.weights.dit_file == "MiniMax-H3-Image-AD-Q4_K.gguf"
+    assert stack.weights.te_repo == "unsloth/MiniMax-H3-GGUF"
+    assert stack.weights.te_file == "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+    assert stack.weights.vae_repo == "Comfy-Org/MiniMax-H3-Image"
+    assert stack.weights.vae_file == "vae/minimax_h3_image_vae_fp16.safetensors"
+    assert stack.sd.offload_to_cpu is True
+    assert stack.sd.max_vram == 12
+    assert stack.sd.sigmas == "minimax-h3-image"
+    assert stack.limits.min_steps == 6
+    assert stack.limits.max_steps == 6
+    assert stack.limits.default_steps == 6
+    assert stack.limits.max_edit_images == 10
+    form = stack_form(stack)
+    assert form["negative_prompt"] is None
+    assert form["strength"] is None
+    assert form["default_steps"] == 6
+
+
 def test_list_stacks_includes_sdxl():
     ids = [s.id for s in list_stacks()]
     assert "flux-3-klein" in ids
     assert "cyberrealistic-xl-v10-dmd2" in ids
+    assert "minimax-h3-image-ad-q4" in ids
 
 
 def test_unknown_family_is_parse_error(tmp_path, monkeypatch):

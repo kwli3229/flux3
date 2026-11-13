@@ -6,7 +6,7 @@ export PATH="$CUDA_HOME/bin:$PATH"
 mkdir -p "$ROOT/vendor" "$ROOT/bin"
 
 LLAMA_COMMIT="d4c345d6c4c0396be18b5878fbf78359124a68bf"
-SD_COMMIT="58bb3c1b1cd4749e94e39f537e9adfce295dcaee"
+SD_COMMIT="32d516c0197ed5ca31305b8575e14eb1451fad33"
 
 # Shallow fetch of an unadvertised SHA often fails. Fall back to fetching the
 # default branch, then the pinned commit.

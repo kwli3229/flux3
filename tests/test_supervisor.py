@@ -241,6 +241,49 @@ def test_start_children_uses_stack_llama_and_sd_fields():
     children.stop()
 
 
+def test_h3_start_uses_trio_offload_and_sigmas():
+    stack = load_stack("minimax-h3-image-ad-q4")
+    pops = []
+
+    def fake_popen(argv, **kwargs):
+        pops.append(argv)
+        proc = MagicMock()
+        proc.poll.return_value = None
+        proc.pid = 1
+        return proc
+
+    llama_ok = httpx.Response(200, json={})
+    sd_ok = httpx.Response(200, json={"state": "ready"})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return llama_ok
+        if request.url.path == "/sdcpp/v1/models/status":
+            return sd_ok
+        return httpx.Response(404)
+
+    real_client = httpx.Client
+    with (
+        patch("flux3.supervisor.subprocess.Popen", side_effect=fake_popen),
+        patch("flux3.supervisor.free_localhost_port", side_effect=[41001, 41002]),
+        patch("flux3.supervisor._binary", side_effect=lambda name, env: f"/bin/{name}"),
+        patch(
+            "flux3.supervisor.httpx.Client",
+            side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
+        ),
+    ):
+        children = start_children(stack, WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
+    llama_argv, sd_argv = pops
+    assert "--diffusion-model" in sd_argv and "/w/dit.gguf" in sd_argv
+    assert "--llm" in sd_argv and "/w/te.gguf" in sd_argv
+    assert "--vae" in sd_argv and "/w/ae.safetensors" in sd_argv
+    assert "--offload-to-cpu" in sd_argv
+    assert "--max-vram" in sd_argv and sd_argv[sd_argv.index("--max-vram") + 1] == "12"
+    assert "--sigmas" in sd_argv and sd_argv[sd_argv.index("--sigmas") + 1] == "minimax-h3-image"
+    assert "--force-sdxl-vae-conv-scale" not in sd_argv
+    children.stop()
+
+
 def test_sdxl_start_uses_model_flag_not_trio():
     stack = load_stack("cyberrealistic-xl-v10-dmd2")
     pops = []

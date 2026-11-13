@@ -1,0 +1,39 @@
+id = "minimax-h3-image-ad-q4"
+family = "h3"
+
+[weights]
+pup_repo = "AtomicChat/FLUX-3-Image-Klein-pup-Uncensored-GGUF"
+pup_file = "FLUX-3-Image-Klein-pup-Uncensored-AD-Q5_K_M.gguf"
+mmproj_file = "mmproj-FLUX-3-Image-Klein-pup-Uncensored-F16.gguf"
+prompts_file = "system_prompts.json"
+te_repo = "unsloth/MiniMax-H3-GGUF"
+te_file = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+dit_repo = "AtomicChat/MiniMax-H3-Image-GGUF"
+dit_file = "MiniMax-H3-Image-AD-Q4_K.gguf"
+vae_repo = "Comfy-Org/MiniMax-H3-Image"
+vae_file = "vae/minimax_h3_image_vae_fp16.safetensors"
+
+[llama]
+ngl = 99
+ctx = 8192
+
+[sd]
+cfg_scale = 1.0
+sampling_method = "euler"
+offload_to_cpu = true
+max_vram = 12
+sigmas = "minimax-h3-image"
+
+[limits]
+min_steps = 6
+max_steps = 6
+default_steps = 6
+default_size = "1024x1024"
+max_edit_images = 10
+
+[pup]
+max_tokens = 3584
+presence_penalty = 1.5
+i2i_scaffold = """Reference images follow in order (the first image, the second image, ...).
+User request: {instruction}
+Output the caption."""
