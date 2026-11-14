@@ -206,7 +206,7 @@ def test_upsample_system_override_on_i2i():
     captured = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
- mar        captured["body"] = json.loads(request.content)
+        captured["body"] = json.loads(request.content)
         return httpx.Response(
             200,
             json={"choices": [{"message": {"content": "yaml out"}}]},
@@ -359,7 +359,7 @@ def test_caption_omitted_format_is_default():
         files=[("image", ("a.png", tiny_png_bytes(), "image/png"))],
     )
     assert response.status_code == 200
-    assert engine.caption_ marcalls[0]["format"] == "default"
+    assert engine.caption_calls[0]["format"] == "default"
 
 
 def test_caption_unknown_format_is_400():
