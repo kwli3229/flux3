@@ -42,7 +42,11 @@ class PupClient:
         self._http = http or httpx.Client(timeout=120.0)
 
     def upsample(
-        self, prompt: str, images: list[Image.Image] | None = None
+        self,
+        prompt: str,
+        images: list[Image.Image] | None = None,
+        *,
+        system: str | None = None,
     ) -> str:
         if images:
             content: list | str = [
@@ -55,16 +59,16 @@ class PupClient:
                     "text": self._i2i_scaffold.format(instruction=prompt),
                 },
             ]
-            system = self._prompts["i2i"]
+            sys_text = self._prompts["i2i"] if system is None else system
         else:
             content = prompt
-            system = self._prompts["t2i"]
+            sys_text = self._prompts["t2i"]
         try:
             response = self._http.post(
                 f"{self._base}/v1/chat/completions",
                 json={
                     "messages": [
-                        {"role": "system", "content": system},
+                        {"role": "system", "content": sys_text},
                         {"role": "user", "content": content},
                     ],
                     "chat_template_kwargs": {"enable_thinking": False},

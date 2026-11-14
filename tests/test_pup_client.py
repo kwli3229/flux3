@@ -70,6 +70,22 @@ def test_i2i_attaches_images_and_scaffold():
     assert "User request: make it night" in user[-1]["text"]
 
 
+def test_upsample_system_override_on_i2i():
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "yaml out"}}]},
+        )
+
+    img = Image.new("RGB", (8, 8), (1, 2, 3))
+    text = _client(handler).upsample("make it night", images=[img], system="YAML SYSTEM")
+    assert text == "yaml out"
+    assert captured["body"]["messages"][0]["content"] == "YAML SYSTEM"
+
+
 def test_empty_caption_is_500():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"choices": [{"message": {"content": "  "}}]})

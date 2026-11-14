@@ -325,7 +325,12 @@ def test_caption_upsamples_images_and_skips_sd():
     images = [_png_image()]
     text = engine.caption("what is this", images)
     assert text == "a blue square"
-    engine._pup.upsample.assert_called_once_with("what is this", images=images)
+    engine._pup.upsample.assert_called_once()
+    args, kwargs = engine._pup.upsample.call_args
+    assert args[0] == "what is this"
+    assert kwargs["images"] == images
+    assert "subject:" not in kwargs["system"]
+    assert "Output only the instruction" in kwargs["system"]
     engine._sd.generate.assert_not_called()
     assert engine._lock.acquire(blocking=False)
     engine._lock.release()
@@ -342,7 +347,11 @@ def test_caption_allows_empty_prompt():
     images = [_png_image()]
     text = engine.caption("", images)
     assert text == "described"
-    engine._pup.upsample.assert_called_once_with("", images=images)
+    engine._pup.upsample.assert_called_once()
+    args, kwargs = engine._pup.upsample.call_args
+    assert args[0] == ""
+    assert kwargs["images"] == images
+    assert "Output only the instruction" in kwargs["system"]
     engine._sd.generate.assert_not_called()
 
 
@@ -377,6 +386,21 @@ def test_sdxl_edit_sends_images_and_strength():
     kwargs = engine._sd.generate.call_args.kwargs
     assert kwargs["images"] == [img]
     assert kwargs["strength"] == 0.4
+
+
+def test_caption_yaml_format_overrides_system():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "subject: |\n  a cube"
+    engine._sd = MagicMock()
+    img = _png_image()
+    text = engine.caption("what is this", [img], format="yaml")
+    assert text.startswith("subject:")
+    system = engine._pup.upsample.call_args.kwargs["system"]
+    assert "cinematography:" in system
 
 
 def test_sdxl_caption_still_calls_pup():
