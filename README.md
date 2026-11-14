@@ -145,9 +145,14 @@ Caption an image (no job poll):
 curl -s http://$TS:3333/v1/images/captions \
   -F 'image=@fox.png' \
   -F 'prompt=what is in this image' | jq -r .text
+
+# structured YAML (subject / cinematography / lighting / ...)
+curl -s http://$TS:3333/v1/images/captions \
+  -F 'image=@fox.png' \
+  -F 'format=yaml' | jq -r .text
 ```
 
-Prompt is optional. Up to 10 images (`image` or `image[]`). Waits on the same GPU lock as generate/edit.
+Prompt is optional. Up to 10 images (`image` or `image[]`). Waits on the same GPU lock as generate/edit. Omitted `format` is `default` (Klein i2i prose). Recipes live in `captions/*.md`.
 
 OpenAI SDKs can list models and hit health with `base_url` `http://<tailscale-ip>:3333/v1` and any dummy API key (ignored). Generate/edit POSTs return 202 and need a job poller; `images.generate` does not return the PNG directly. Captions is 200, no poll.
 
