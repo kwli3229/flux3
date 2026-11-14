@@ -4,7 +4,7 @@
 
 ## Goal
 
-Another app sends `format=yaml` and gets a YAML document with subject, cinematography, lighting, and related keys. Default captions stay today’s one-block Klein `i2i` prose.
+Another app sends `format=yaml` and gets a YAML document with subject, cinematography, lighting, and related keys. Omitted or empty `format` is `default` — today’s one-block Klein `i2i` caption.
 
 ## Non-goals
 
@@ -22,13 +22,13 @@ Another app sends `format=yaml` and gets a YAML document with subject, cinematog
 Git-tracked Markdown files:
 
 ```
-captions/prose.md
+captions/default.md
 captions/yaml.md
 ```
 
 The stem is the `format` name: `[A-Za-z0-9][A-Za-z0-9_-]*`. No `/`, `..`, or dots in the name. File body is the llama **system** prompt (plain text; `.md` is for editing).
 
-`prose.md` is a copy of AtomicChat pup `i2i` (the current captions system). Captions no longer read hub `i2i` for the default path.
+`default.md` is a copy of AtomicChat pup `i2i` (the current captions system). Captions no longer read hub `i2i` for the default path.
 
 Adding a recipe is adding a file. No stack toml change.
 
@@ -36,7 +36,7 @@ Adding a recipe is adding a file. No stack toml change.
 
 `POST /v1/images/captions` multipart, extra field:
 
-- `format`: optional string. Omitted or empty → `prose`.
+- `format`: optional string. Omitted or empty → `default`.
 - Unknown name or missing file → 400 `param=format`.
 
 User content is unchanged: images plus
@@ -78,7 +78,7 @@ System prompt rules: YAML only; those keys in order; English prose under each ke
 
 ## Tests
 
-- Default captions still call pup with the prose system (file `captions/prose.md`).
+- Default captions still call pup with the default system (file `captions/default.md`).
 - `format=yaml` uses `captions/yaml.md` as system.
 - `format=nope` → 400 `param=format`.
 - Generate/edit upsample still hub `t2i`/`i2i`.
