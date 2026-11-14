@@ -647,7 +647,7 @@ def test_caption_one_image_no_prompt():
     )
     assert response.status_code == 200
     assert response.json() == {"text": "caption: describe", "model": MODEL_ID}
-    assert engine.caption_calls == [{"prompt": "", "n_images": 1}]
+    assert engine.caption_calls == [{"prompt": "", "n_images": 1, "format": "default"}]
 
 
 def test_caption_model_is_loaded_stack_id():
@@ -675,7 +675,11 @@ def test_caption_prompt_and_two_images():
     )
     assert response.status_code == 200
     assert response.json()["text"] == "caption: what text is on the sign"
-    assert engine.caption_calls[0] == {"prompt": "what text is on the sign", "n_images": 2}
+    assert engine.caption_calls[0] == {
+        "prompt": "what text is on the sign",
+        "n_images": 2,
+        "format": "default",
+    }
 
 
 def test_caption_requires_image():
@@ -724,6 +728,40 @@ def test_caption_500_when_engine_booms():
     )
     assert response.status_code == 500
     assert response.json()["error"]["type"] == "server_error"
+
+
+def test_caption_format_yaml_is_passed_through():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/captions",
+        data={"prompt": "x", "format": "yaml"},
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 200
+    assert engine.caption_calls[0]["format"] == "yaml"
+
+
+def test_caption_omitted_format_is_default():
+    engine = FakeEngine()
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/captions",
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 200
+    assert engine.caption_calls[0]["format"] == "default"
+
+
+def test_caption_unknown_format_is_400():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/images/captions",
+        data={"format": "nope"},
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "format"
 
 
 def test_edit_rejects_unreadable_image():

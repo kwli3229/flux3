@@ -103,8 +103,16 @@ class FakeEngine:
             height=height,
         )
 
-    def caption(self, prompt: str, images: list[Image.Image]) -> str:
-        self.caption_calls.append({"prompt": prompt, "n_images": len(images)})
+    def caption(
+        self,
+        prompt: str,
+        images: list[Image.Image],
+        *,
+        format: str = "default",
+    ) -> str:
+        self.caption_calls.append(
+            {"prompt": prompt, "n_images": len(images), "format": format}
+        )
         return f"caption: {prompt}" if prompt else "caption: describe"
 
     def switch(self, stack_id: str) -> None:

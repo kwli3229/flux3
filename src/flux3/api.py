@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
+from flux3.captions import load_caption_format
 from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
 from flux3.engine import Engine
 from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, ServerError, error_body
@@ -297,7 +298,15 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         prompt = form.get("prompt")
         if not isinstance(prompt, str) or not prompt.strip():
             prompt = ""
-        text = await asyncio.to_thread(engine.caption, prompt, images)
+        raw_format = form.get("format")
+        if raw_format is None or (isinstance(raw_format, str) and not raw_format.strip()):
+            fmt = "default"
+        elif not isinstance(raw_format, str):
+            raise InvalidRequestError("format must be a string", param="format")
+        else:
+            fmt = raw_format.strip()
+        load_caption_format(fmt)  # 400 if unknown
+        text = await asyncio.to_thread(engine.caption, prompt, images, format=fmt)
         return JSONResponse({"text": text, "model": _stack_id(engine)})
 
     @app.get("/v1/jobs")
