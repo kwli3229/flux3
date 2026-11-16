@@ -354,3 +354,68 @@ def test_sdxl_mask_keeps_init_image_and_omits_ref_images():
     assert decoded.getpixel((0, 0)) == 255
     assert body["strength"] == 0.4
     assert "ref_images" not in body or body["ref_images"] in (None, [])
+
+
+def test_video_posts_vid_gen_hires_and_polls():
+    posts = []
+    webm = b"webm-fixture"
+    b64 = base64.b64encode(webm).decode("ascii")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path.endswith("/sdcpp/v1/vid_gen"):
+            posts.append(json.loads(request.content))
+            return httpx.Response(200, json={"id": "vjob", "status": "queued"})
+        if request.method == "GET" and "/sdcpp/v1/jobs/vjob" in str(request.url):
+            return httpx.Response(
+                200,
+                json={
+                    "id": "vjob",
+                    "status": "completed",
+                    "result": {
+                        "output_format": "webm",
+                        "fps": 24,
+                        "frame_count": 226,
+                        "b64_json": b64,
+                    },
+                },
+            )
+        return httpx.Response(404)
+
+    client = SdClient(
+        "http://127.0.0.1:9",
+        stack=load_stack("hyperflow-h3-flash-fl2va"),
+        http=httpx.Client(transport=httpx.MockTransport(handler), base_url="http://127.0.0.1:9"),
+        poll_s=0.01,
+    )
+    blob, fps, frames = client.video(
+        prompt="a fox trots through snow",
+        width=864,
+        height=480,
+        seed=None,
+        steps=4,
+        frames=226,
+    )
+    assert blob == webm
+    assert fps == 24
+    assert frames == 226
+    body = posts[0]
+    assert body["prompt"] == "a fox trots through snow"
+    assert body["width"] == 864
+    assert body["height"] == 480
+    assert body["video_frames"] == 226
+    assert body["fps"] == 24
+    assert body["output_format"] == "webm"
+    assert "seed" not in body
+    assert body["sample_params"]["sample_steps"] == 4
+    assert body["sample_params"]["sample_method"] == "euler"
+    assert body["sample_params"]["custom_sigmas"] == [
+        1.0, 0.962575853, 0.755781889, 0.312497854, 0.0,
+    ]
+    assert body["hires"]["enabled"] is True
+    assert body["hires"]["upscaler"] == "Latent (bicubic)"
+    assert body["hires"]["target_width"] == 1216
+    assert body["hires"]["target_height"] == 672
+    assert body["hires"]["steps"] == 4
+    assert body["hires"]["custom_sigmas"] == body["sample_params"]["custom_sigmas"]
+    assert "init_image" not in body
+    assert "ref_images" not in body

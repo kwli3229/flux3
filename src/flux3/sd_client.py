@@ -11,6 +11,7 @@ from PIL import Image
 from flux3.errors import ServerError
 from flux3.lora import LoraSpec, resolve_lora_filename
 from flux3.stack import Stack
+from flux3.video import FLASH_4_SIGMAS
 
 
 def _png_b64(image: Image.Image) -> str:
@@ -134,3 +135,70 @@ class SdClient:
             raise
         except Exception as exc:
             raise ServerError(f"sd-server failed: {exc}", status_code=500) from exc
+
+    def video(
+        self,
+        *,
+        prompt: str,
+        width: int,
+        height: int,
+        seed: int | None,
+        steps: int,
+        frames: int,
+        timeout_s: float | None = None,
+    ) -> tuple[bytes, int, int]:
+        stack = self._stack
+        body: dict = {
+            "prompt": prompt,
+            "width": width,
+            "height": height,
+            "video_frames": frames,
+            "fps": 24,
+            "output_format": "webm",
+            "sample_params": {
+                "sample_method": stack.sd.sampling_method,
+                "sample_steps": steps,
+                "custom_sigmas": list(FLASH_4_SIGMAS),
+                "guidance": {"txt_cfg": stack.sd.cfg_scale},
+            },
+            "hires": {
+                "enabled": True,
+                "upscaler": stack.sd.hires_upscaler,
+                "target_width": stack.sd.hires_width,
+                "target_height": stack.sd.hires_height,
+                "steps": steps,
+                "custom_sigmas": list(FLASH_4_SIGMAS),
+            },
+        }
+        if seed is not None:
+            body["seed"] = seed
+        timeout = 1800.0 if timeout_s is None else timeout_s
+        try:
+            queued = self._http.post(f"{self._base}/sdcpp/v1/vid_gen", json=body)
+            queued.raise_for_status()
+            job_id = queued.json()["id"]
+            deadline = time.monotonic() + timeout
+            while time.monotonic() <= deadline:
+                job = self._http.get(f"{self._base}/sdcpp/v1/jobs/{job_id}")
+                job.raise_for_status()
+                payload = job.json()
+                status = payload.get("status")
+                if status == "completed":
+                    result = payload["result"]
+                    b64 = result["b64_json"]
+                    if "," in b64:
+                        b64 = b64.split(",", 1)[1]
+                    blob = base64.b64decode(b64)
+                    fps = int(result.get("fps") or 24)
+                    frame_count = int(result.get("frame_count") or frames)
+                    return blob, fps, frame_count
+                if status in {"failed", "cancelled"}:
+                    err = (payload.get("error") or {}).get("message") or status
+                    raise ServerError(f"sd-server job {status}: {err}", status_code=500)
+                time.sleep(self._poll_s)
+            raise ServerError("timed out waiting for sd-server", status_code=500)
+        except ServerError:
+            raise
+        except Exception as exc:
+            raise ServerError(f"sd-server failed: {exc}", status_code=500) from exc
+
