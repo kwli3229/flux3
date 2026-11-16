@@ -259,6 +259,17 @@ def test_video_request_steps_not_4():
     assert exc.value.param == "steps"
 
 
+def test_video_request_rejects_init_image():
+    with pytest.raises(InvalidRequestError) as exc:
+        parse_video_request(
+            {"prompt": "fox", "init_image": "x"},
+            limits=_H3V.limits,
+            family="h3v",
+            model_id=_H3V.id,
+        )
+    assert exc.value.param == "init_image"
+
+
 def test_video_request_wrong_family():
     with pytest.raises(InvalidRequestError) as exc:
         parse_video_request(

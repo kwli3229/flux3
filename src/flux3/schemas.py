@@ -190,7 +190,17 @@ def parse_video_request(
             param="model",
         )
 
-    for param in ("mask", "negative_prompt", "strength", "lora"):
+    for param in (
+        "mask",
+        "negative_prompt",
+        "strength",
+        "lora",
+        "init_image",
+        "end_image",
+        "ref_images",
+        "image",
+        "images",
+    ):
         if param in data and data[param] is not None:
             raise InvalidRequestError(f"{param} is not supported", param=param)
 

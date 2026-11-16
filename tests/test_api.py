@@ -1305,6 +1305,18 @@ def test_video_rejects_4_frames():
     assert response.json()["error"]["param"] == "video_frames"
 
 
+def test_video_rejects_init_image():
+    engine = FakeEngine()
+    engine.switch("hyperflow-h3-flash-fl2va")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/videos/generations",
+        json={"prompt": "fox", "init_image": "x"},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "init_image"
+
+
 def test_video_on_klein_is_400():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
