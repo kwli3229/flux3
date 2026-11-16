@@ -78,6 +78,7 @@ def test_start_spawns_llama_and_sd_with_localhost_and_weights():
     assert "--lora-model-dir" in sd_argv
     assert "--force-sdxl-vae-conv-scale" not in sd_argv
     assert "--vae-tiling" not in sd_argv
+    assert "--audio-vae" not in sd_argv
     idx = sd_argv.index("--lora-model-dir")
     assert Path(sd_argv[idx + 1]).name == "loras" or Path(sd_argv[idx + 1]).exists()
     assert children.llama_url == "http://127.0.0.1:41001"
@@ -280,6 +281,58 @@ def test_h3_start_uses_trio_offload_and_sigmas():
     assert "--offload-to-cpu" in sd_argv
     assert "--max-vram" in sd_argv and sd_argv[sd_argv.index("--max-vram") + 1] == "12"
     assert "--sigmas" in sd_argv and sd_argv[sd_argv.index("--sigmas") + 1] == "minimax-h3-image"
+    assert "--force-sdxl-vae-conv-scale" not in sd_argv
+    assert "--audio-vae" not in sd_argv
+    children.stop()
+
+
+def test_h3v_start_uses_audio_vae_sigmas_and_tiling():
+    stack = load_stack("hyperflow-h3-flash-fl2va")
+    pops = []
+
+    def fake_popen(argv, **kwargs):
+        pops.append(argv)
+        proc = MagicMock()
+        proc.poll.return_value = None
+        proc.pid = 1
+        return proc
+
+    llama_ok = httpx.Response(200, json={})
+    sd_ok = httpx.Response(200, json={"state": "ready"})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return llama_ok
+        if request.url.path == "/sdcpp/v1/models/status":
+            return sd_ok
+        return httpx.Response(404)
+
+    h3v_weights = WeightPaths(
+        pup="/w/pup.gguf",
+        mmproj="/w/mmproj.gguf",
+        prompts="/w/system_prompts.json",
+        te="/w/te.gguf",
+        dit="/w/dit.gguf",
+        vae="/w/video_vae.safetensors",
+        audio_vae="/w/audio_vae.safetensors",
+    )
+    real_client = httpx.Client
+    with (
+        patch("flux3.supervisor.subprocess.Popen", side_effect=fake_popen),
+        patch("flux3.supervisor.free_localhost_port", side_effect=[41001, 41002]),
+        patch("flux3.supervisor._binary", side_effect=lambda name, env: f"/bin/{name}"),
+        patch(
+            "flux3.supervisor.httpx.Client",
+            side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
+        ),
+    ):
+        children = start_children(stack, h3v_weights, ready_timeout_s=1.0, poll_s=0.01)
+    _llama_argv, sd_argv = pops
+    assert "--diffusion-model" in sd_argv and "/w/dit.gguf" in sd_argv
+    assert "--audio-vae" in sd_argv and sd_argv[sd_argv.index("--audio-vae") + 1] == "/w/audio_vae.safetensors"
+    assert "--sigmas" in sd_argv and sd_argv[sd_argv.index("--sigmas") + 1] == "hyperflow-h3-flash-4"
+    assert "--vae-tiling" in sd_argv
+    assert "--offload-to-cpu" in sd_argv
     assert "--force-sdxl-vae-conv-scale" not in sd_argv
     children.stop()
 

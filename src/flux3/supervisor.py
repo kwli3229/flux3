@@ -147,6 +147,8 @@ def start_children(
             "--llm", weights.te,
             "--vae", weights.vae,
         ])
+        if stack.family == "h3v":
+            sd_cmd.extend(["--audio-vae", weights.audio_vae, "--vae-tiling"])
     sd_cmd.extend([
         "--cfg-scale", str(stack.sd.cfg_scale),
         "--sampling-method", stack.sd.sampling_method,
