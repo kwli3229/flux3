@@ -425,3 +425,32 @@ def test_list_item_revised_prompt_succeeded_only():
     assert item["revised_prompt"] is None
     assert item["result"] is None
 
+
+def test_video_job_succeeds_without_jpeg():
+    engine = FakeEngine()
+    engine.switch("hyperflow-h3-flash-fl2va")
+    store = _store()
+    store.start_worker(engine)
+    try:
+        job = store.enqueue(
+            kind="video",
+            prompt="fox",
+            width=864,
+            height=480,
+            seed=None,
+            steps=4,
+            loras=(),
+            frames=226,
+        )
+        got = _wait(store, job.id, "succeeded")
+        assert got.status == "succeeded"
+        assert got.result["output_format"] == "webm"
+        assert got.result["mime_type"] == "video/webm"
+        assert got.result["size"] == "1216x672"
+        assert got.result["frame_count"] == 226
+        assert engine.video_calls[0]["frames"] == 226
+        raw = base64.b64decode(got.result["data"][0]["b64_json"])
+        assert raw == b"webm-fixture"
+    finally:
+        store.stop()
+

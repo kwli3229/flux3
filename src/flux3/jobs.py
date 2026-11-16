@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from PIL import Image
 
 from flux3.constants import JOB_TTL_SECONDS, MAX_QUEUED_JOBS
-from flux3.engine import Engine, EngineResult
+from flux3.engine import Engine, EngineResult, VideoResult
 from flux3.errors import Flux3Error, RateLimitError, ServerError, error_body
 from flux3.filenames import filename_stem
 from flux3.lora import LoraSpec
@@ -28,6 +28,23 @@ def image_payload(result: EngineResult, *, created: int | None = None) -> dict:
         ],
         "size": f"{result.width}x{result.height}",
         "output_format": "png",
+    }
+
+
+def video_payload(result: VideoResult, *, created: int | None = None) -> dict:
+    return {
+        "created": int(time.time()) if created is None else created,
+        "data": [
+            {
+                "b64_json": base64.b64encode(result.webm).decode("ascii"),
+                "revised_prompt": result.revised_prompt,
+            }
+        ],
+        "size": f"{result.width}x{result.height}",
+        "output_format": "webm",
+        "mime_type": "video/webm",
+        "fps": result.fps,
+        "frame_count": result.frame_count,
     }
 
 
@@ -48,6 +65,7 @@ class Job:
     images: list[Image.Image] | None = None
     mask: Image.Image | None = None
     inpainting_mask_invert: bool = False
+    frames: int | None = None
     result: dict | None = None
     error: dict | None = None
     finished_at: float | None = None
@@ -89,6 +107,7 @@ class JobStore:
         strength: float | None = None,
         mask: Image.Image | None = None,
         inpainting_mask_invert: bool = False,
+        frames: int | None = None,
     ) -> Job:
         with self._cv:
             self._expire_locked()
@@ -110,6 +129,7 @@ class JobStore:
                 images=list(images) if images is not None else None,
                 mask=mask,
                 inpainting_mask_invert=inpainting_mask_invert,
+                frames=frames,
             )
             self._jobs[job.id] = job
             self._queue.append(job.id)
@@ -237,7 +257,19 @@ class JobStore:
         job.images = None
         job.mask = None
         try:
-            if job.kind == "generate":
+            if job.kind == "video":
+                assert job.width is not None and job.height is not None
+                assert job.frames is not None
+                result_v = engine.video(
+                    job.prompt,
+                    width=job.width,
+                    height=job.height,
+                    seed=job.seed,
+                    steps=job.steps,
+                    frames=job.frames,
+                )
+                payload = video_payload(result_v)
+            elif job.kind == "generate":
                 assert job.width is not None
                 assert job.height is not None
                 result = engine.generate(
@@ -249,6 +281,7 @@ class JobStore:
                     loras=job.loras,
                     negative_prompt=job.negative_prompt,
                 )
+                payload = image_payload(result)
             else:
                 assert images is not None
                 result = engine.edit(
@@ -264,7 +297,7 @@ class JobStore:
                     mask=mask,
                     inpainting_mask_invert=job.inpainting_mask_invert,
                 )
-            payload = image_payload(result)
+                payload = image_payload(result)
             with self._cv:
                 job.status = "succeeded"
                 job.result = payload
