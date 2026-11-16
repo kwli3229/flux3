@@ -20,6 +20,7 @@ class WeightPaths:
     te: str = ""
     dit: str = ""
     vae: str = ""
+    audio_vae: str = ""
     checkpoint: str = ""
 
 
@@ -72,6 +73,18 @@ def download_weights(stack: Stack) -> WeightPaths:
             te=_hub(w.te_repo, w.te_file),
             dit=_hub(w.dit_repo, w.dit_file),
             vae=_hub(w.vae_repo, w.vae_file),
+        )
+    if stack.family == "h3v":
+        assert w.te_repo is not None and w.te_file is not None
+        assert w.dit_repo is not None and w.dit_file is not None
+        assert w.vae_repo is not None and w.vae_file is not None
+        assert w.audio_vae_repo is not None and w.audio_vae_file is not None
+        return WeightPaths(
+            pup=pup, mmproj=mmproj, prompts=prompts,
+            te=_hub(w.te_repo, w.te_file),
+            dit=_hub(w.dit_repo, w.dit_file),
+            vae=_hub(w.vae_repo, w.vae_file),
+            audio_vae=_hub(w.audio_vae_repo, w.audio_vae_file),
         )
     assert w.te_repo is not None and w.te_file is not None
     assert w.dit_repo is not None and w.dit_file is not None

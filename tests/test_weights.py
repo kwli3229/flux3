@@ -147,3 +147,23 @@ def test_sdxl_embedding_as_file_renames_on_copy(tmp_path, monkeypatch):
     assert dest.is_file()
     assert dest.read_bytes() == b"emb"
     assert not (embeds / "sdxl_cyberrealistic_simpleneg-neg.safetensors").exists()
+
+
+def test_h3v_downloads_audio_vae():
+    stack = load_stack("hyperflow-h3-flash-fl2va")
+    calls = []
+
+    def fake_hub(repo_id, filename, **kwargs):
+        calls.append((repo_id, filename))
+        return f"/cache/{filename.split('/')[-1]}"
+
+    with (
+        patch("flux3.weights.hf_hub_download", side_effect=fake_hub),
+        patch("flux3.weights._local_klein_vae", return_value="/klein/ae.safetensors"),
+    ):
+        paths = download_weights(stack)
+    assert "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf" in paths.dit
+    assert "minimax_h3_video_vae_fp16.safetensors" in paths.vae
+    assert "minimax_h3_audio_vae_fp32.safetensors" in paths.audio_vae
+    assert (stack.weights.audio_vae_repo, stack.weights.audio_vae_file) in calls
+    assert not any(repo == HF_KLEIN_ID for repo, _ in calls)
