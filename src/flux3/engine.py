@@ -262,9 +262,13 @@ class GGUFEngine:
                 resolve_loras(loras)
                 clean = strip_lora_tags(prompt)
                 if family in {"sdxl", "h3"}:
-                    caption = clean
+                    prefix = (self._stack.sd.prompt_prefix if self._stack is not None else "").strip()
+                    if prefix and prefix.lower() not in clean.lower():
+                        caption = f"{prefix} {clean}".strip()
+                    else:
+                        caption = clean
                     png = sd.generate(
-                        prompt=clean,
+                        prompt=caption,
                         width=width,
                         height=height,
                         seed=seed,

@@ -17,7 +17,7 @@ ctx = 8192
 cfg_scale = 1.5
 sampling_method = "lcm"
 clip_skip = 2
-negative_prompt = "worst quality, low quality, blurry, deformed, extra fingers, watermark, logo"
+negative_prompt = "sdxl_cyberrealistic_simpleneg"
 
 [limits]
 min_steps = 8
@@ -37,3 +37,8 @@ Output the caption."""
 repo = "tianweiy/DMD2"
 file = "dmd2_sdxl_4step_lora_fp16.safetensors"
 strength = 0.7
+
+[[embeddings]]
+repo = "LupusNyx/embedding"
+file = "sdxl_cyberrealistic_simpleneg-neg.safetensors"
+as_file = "sdxl_cyberrealistic_simpleneg.safetensors"

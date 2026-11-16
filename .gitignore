@@ -11,4 +11,6 @@ bin/
 vendor/
 loras/*.safetensors
 loras/*.ckpt
+embeddings/*.safetensors
+embeddings/*.ckpt
 

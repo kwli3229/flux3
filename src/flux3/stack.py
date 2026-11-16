@@ -20,6 +20,17 @@ class AlwaysLora:
 
 
 @dataclass(frozen=True)
+class StackEmbedding:
+    repo: str
+    file: str
+    as_file: str | None = None
+
+    def dest_name(self) -> str:
+        name = self.as_file or Path(self.file).name
+        return Path(name).name
+
+
+@dataclass(frozen=True)
 class StackWeights:
     pup_repo: str
     pup_file: str
@@ -47,6 +58,7 @@ class StackSd:
     sampling_method: str
     clip_skip: int | None = None
     negative_prompt: str = ""
+    prompt_prefix: str = ""
     offload_to_cpu: bool = False
     max_vram: int | None = None
     sigmas: str | None = None
@@ -78,6 +90,7 @@ class Stack:
     limits: StackLimits
     pup: StackPup
     always_loras: tuple[AlwaysLora, ...] = ()
+    embeddings: tuple[StackEmbedding, ...] = ()
 
 
 def stack_form(stack: Stack) -> dict:
@@ -186,6 +199,30 @@ def _parse_always_loras(data: dict) -> tuple[AlwaysLora, ...]:
     return tuple(parsed)
 
 
+def _parse_embeddings(data: dict) -> tuple[StackEmbedding, ...]:
+    if "embeddings" not in data:
+        return ()
+    raw = data["embeddings"]
+    if not isinstance(raw, list):
+        raise InvalidRequestError("embeddings must be a list of tables", param="embeddings")
+    parsed: list[StackEmbedding] = []
+    for i, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise InvalidRequestError(
+                f"embeddings[{i}] must be a table",
+                param="embeddings",
+            )
+        as_file = _optional(item, "as_file", str, param=f"embeddings[{i}].as_file")
+        parsed.append(
+            StackEmbedding(
+                repo=_need(item, "repo", str, param=f"embeddings[{i}].repo"),
+                file=_need(item, "file", str, param=f"embeddings[{i}].file"),
+                as_file=as_file,
+            )
+        )
+    return tuple(parsed)
+
+
 def _stack_from_data(data: dict) -> Stack:
     family = _need(data, "family", str, param="family")
     if family not in _FAMILIES:
@@ -208,6 +245,11 @@ def _stack_from_data(data: dict) -> Stack:
                 "always_loras is not valid for family klein",
                 param="always_loras",
             )
+        if family == "klein" and "embeddings" in data:
+            raise InvalidRequestError(
+                "embeddings is not valid for family klein",
+                param="embeddings",
+            )
         stack_weights = StackWeights(
             **shared,
             te_repo=_need(weights, "te_repo", str, param="weights.te_repo"),
@@ -218,10 +260,14 @@ def _stack_from_data(data: dict) -> Stack:
             vae_file=_need(weights, "vae_file", str, param="weights.vae_file"),
         )
         always_loras = _parse_always_loras(data) if family == "h3" else ()
+        embeddings = _parse_embeddings(data) if family == "h3" else ()
         clip_skip = _optional(sd, "clip_skip", int, param="sd.clip_skip")
         negative_prompt = _optional(sd, "negative_prompt", str, param="sd.negative_prompt")
         if negative_prompt is None:
             negative_prompt = ""
+        prompt_prefix = _optional(sd, "prompt_prefix", str, param="sd.prompt_prefix")
+        if prompt_prefix is None:
+            prompt_prefix = ""
     else:
         _forbid_keys(weights, _SDXL_MIX_WEIGHTS, family=family, prefix="weights.")
         stack_weights = StackWeights(
@@ -230,8 +276,12 @@ def _stack_from_data(data: dict) -> Stack:
             checkpoint_file=_need(weights, "checkpoint_file", str, param="weights.checkpoint_file"),
         )
         always_loras = _parse_always_loras(data)
+        embeddings = _parse_embeddings(data)
         clip_skip = _need(sd, "clip_skip", int, param="sd.clip_skip")
         negative_prompt = _need(sd, "negative_prompt", str, param="sd.negative_prompt")
+        prompt_prefix = _optional(sd, "prompt_prefix", str, param="sd.prompt_prefix")
+        if prompt_prefix is None:
+            prompt_prefix = ""
     return Stack(
         id=_need(data, "id", str, param="id"),
         family=family,
@@ -245,6 +295,7 @@ def _stack_from_data(data: dict) -> Stack:
             sampling_method=_need(sd, "sampling_method", str, param="sd.sampling_method"),
             clip_skip=clip_skip,
             negative_prompt=negative_prompt,
+            prompt_prefix=prompt_prefix,
             offload_to_cpu=_optional_bool(sd, "offload_to_cpu", param="sd.offload_to_cpu"),
             max_vram=_optional(sd, "max_vram", int, param="sd.max_vram"),
             sigmas=_optional(sd, "sigmas", str, param="sd.sigmas"),
@@ -264,6 +315,7 @@ def _stack_from_data(data: dict) -> Stack:
             i2i_scaffold=_need(pup, "i2i_scaffold", str, param="pup.i2i_scaffold"),
         ),
         always_loras=always_loras,
+        embeddings=embeddings,
     )
 
 

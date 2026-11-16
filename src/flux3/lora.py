@@ -75,6 +75,13 @@ def lora_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "loras"
 
 
+def embedding_dir() -> Path:
+    override = os.environ.get("FLUX3_EMBD_DIR")
+    if override:
+        return Path(override)
+    return Path(__file__).resolve().parents[2] / "embeddings"
+
+
 def resolve_lora_filename(
     spec: LoraSpec,
     *,

@@ -56,11 +56,14 @@ eval "$(./start.sh completion zsh)"
 | `FLUX3_LLAMA_SERVER` | `bin/llama-server` | llama-server binary |
 | `FLUX3_SD_SERVER` | `bin/sd-server` | sd-server binary |
 | `FLUX3_LORA_DIR` | `loras/` | Local Klein/Comfy-named LoRA adapters (`*.safetensors` / `*.ckpt`); also the downloaded DMD2 file |
+| `FLUX3_EMBD_DIR` | `embeddings/` | Textual inversion files (`*.safetensors`); sd-server `--embd-dir` |
 | `FLUX3_STACK` | `flux-3-klein` | Stack id (`stacks/<id>.toml`); stacks have `family` (`klein`, `sdxl`, or `h3`); `flux3 serve --stack` overrides |
 
 Drop adapters in `loras/` (or `FLUX3_LORA_DIR`). Restart serve once after this feature so sd-server has `--lora-model-dir`; new files after that load without another restart.
 
-CyberRealistic XL v10.0 FP16 + DMD2 LoRA (`tianweiy/DMD2`, CC-BY-NC-4.0) is the shipped `sdxl` stack. Generate is txt2img; edit is img2img with one image and optional `strength` (default 0.3); captions still use llama-server. Prompt upsample (pup) is skipped on generate/edit. The DMD2 file is copied into `loras/` (same dir as request LoRAs). CLI `--size` default stays `1024x1024`; the server applies the loaded stack's step/size/edit limits. One live stack at a time.
+CyberRealistic XL v10.0 FP16 + DMD2 LoRA (`tianweiy/DMD2`, CC-BY-NC-4.0) is the shipped `sdxl` stack. Generate is txt2img; edit is img2img with one image and optional `strength` (default 0.3); captions still use llama-server. Prompt upsample (pup) is skipped on generate/edit. The DMD2 file is copied into `loras/` (same dir as request LoRAs). Default negative is `sdxl_cyberrealistic_simpleneg` (Cyberdelia [CyberRealistic Negative SDXL](https://civitai.com/models/1531979), copied into `embeddings/` as that token). CLI `--size` default stays `1024x1024`; the server applies the loaded stack's step/size/edit limits. One live stack at a time.
+
+`janku-v5-illustrious` is janxd Janku v5.0 (Illustrious / NoobAI / RouWei, FAIPL-1.0-SD, NSFW). The [John6666 Diffusers repo](https://huggingface.co/John6666/janku-v5-nsfw-trained-noobai-rou-wei-illustrious-xl-v50-sdxl) is split; sd-server needs one `--model` file, so the stack downloads `Bairyk/JANKUV5NSFWTrainedNoobai_v50.safetensors` (Civitai v5.0 SHA256 `217daae8…`). Euler a, CFG 3, clip skip 2, 20–40 steps (default 30). No DMD2. Default negative is `lazyneg`; generate/edit prepend `lazypos` unless the prompt already has it (janxd [Lazy Embeddings](https://civitai.com/models/1302719), copied into `embeddings/`).
 
 MiniMax-H3-Image (`minimax-h3-image-ad-q4`, family `h3`) uses AtomicChat `AD-Q4_K` DiT, Unsloth Qwen3-VL-32B Q4 TE, and Comfy-Org FP16 image VAE. Needs `sd-server` built from sd.cpp `32d516c` (MiniMax-H3-Image). Generate/edit skip pup; steps are locked to 6; `--offload-to-cpu --max-vram 12`. On 24 GB the 18 GB TE offloads; expect ~1–2 minutes at 1024×1024. MiniMax-H3-Image Community License excludes EU, UK, Korea, and the USA.
 
@@ -73,6 +76,7 @@ flux3 serve --stack flux-3-klein
 flux3 stacks
 flux3 stack flux-3-klein
 flux3 stack cyberrealistic-xl-v10-dmd2
+flux3 stack janku-v5-illustrious
 flux3 stack minimax-h3-image-ad-q4
 flux3 stack minimax-h3-image-pdmd-2
 flux3 generate "a red bicycle against a white wall" -o bike.png

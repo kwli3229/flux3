@@ -95,3 +95,55 @@ def test_sdxl_downloads_checkpoint_and_skips_klein_vae(tmp_path, monkeypatch):
     assert dest.is_file()
     assert dest.read_bytes() == b"x"
     assert (stack.always_loras[0].repo, stack.always_loras[0].file) in calls
+    assert (stack.embeddings[0].repo, stack.embeddings[0].file) in calls
+
+
+def test_sdxl_downloads_embeddings_into_embd_dir(tmp_path, monkeypatch):
+    stack = load_stack("janku-v5-illustrious")
+    cache = tmp_path / "cache"
+    embeds = tmp_path / "embeddings"
+    monkeypatch.setenv("FLUX3_EMBD_DIR", str(embeds))
+    calls = []
+
+    def fake_hub(repo_id, filename, **kwargs):
+        calls.append((repo_id, filename))
+        path = cache / filename.replace("/", "_")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"emb")
+        return str(path)
+
+    with (
+        patch("flux3.weights.hf_hub_download", side_effect=fake_hub),
+        patch("flux3.weights._local_klein_vae", return_value="/klein/ae.safetensors"),
+    ):
+        download_weights(stack)
+    dest = embeds / "lazyneg.safetensors"
+    assert dest.is_file()
+    assert dest.read_bytes() == b"emb"
+    assert (embeds / "lazypos.safetensors").is_file()
+    assert (stack.embeddings[0].repo, stack.embeddings[0].file) in calls
+    assert (stack.embeddings[1].repo, stack.embeddings[1].file) in calls
+
+
+def test_sdxl_embedding_as_file_renames_on_copy(tmp_path, monkeypatch):
+    stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    cache = tmp_path / "cache"
+    embeds = tmp_path / "embeddings"
+    monkeypatch.setenv("FLUX3_EMBD_DIR", str(embeds))
+    monkeypatch.setenv("FLUX3_LORA_DIR", str(tmp_path / "loras"))
+
+    def fake_hub(repo_id, filename, **kwargs):
+        path = cache / filename.replace("/", "_")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"emb")
+        return str(path)
+
+    with (
+        patch("flux3.weights.hf_hub_download", side_effect=fake_hub),
+        patch("flux3.weights._local_klein_vae", return_value="/klein/ae.safetensors"),
+    ):
+        download_weights(stack)
+    dest = embeds / "sdxl_cyberrealistic_simpleneg.safetensors"
+    assert dest.is_file()
+    assert dest.read_bytes() == b"emb"
+    assert not (embeds / "sdxl_cyberrealistic_simpleneg-neg.safetensors").exists()

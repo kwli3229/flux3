@@ -111,7 +111,8 @@ nav { display: flex; gap: 1rem; margin-bottom: 0.75rem; }
   cursor: pointer; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.75rem;
 }
 .tab.active { color: #e8e6e1; border-bottom: 1px solid #c4b5a0; }
-.size-presets { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.size-presets { display: grid; gap: 0.3rem; }
+.size-row { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
 .size-btn {
   font: inherit; font-size: 0.75rem; cursor: pointer;
   background: #15171c; color: #9aa0a8; border: 1px solid #2a2d33;
@@ -119,6 +120,8 @@ nav { display: flex; gap: 1rem; margin-bottom: 0.75rem; }
 }
 .size-btn.on { color: #111; background: #c4b5a0; border-color: #c4b5a0; }
 .size-btn:disabled { opacity: 0.4; cursor: default; }
+.size-row #size-custom,
+.size-row #seed { flex: 1; min-width: 6rem; }
 form { display: grid; gap: 0.7rem; }
 label { display: grid; gap: 0.25rem; font-size: 0.8rem; color: #9aa0a8; }
 label[hidden] { display: none; }

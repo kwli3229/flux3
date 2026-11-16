@@ -53,7 +53,11 @@ def test_load_shipped_sdxl():
     assert stack.sd.sampling_method == "lcm"
     assert stack.sd.cfg_scale == 1.5
     assert stack.sd.clip_skip == 2
-    assert "worst quality" in stack.sd.negative_prompt
+    assert stack.sd.negative_prompt == "sdxl_cyberrealistic_simpleneg"
+    assert len(stack.embeddings) == 1
+    assert stack.embeddings[0].repo == "LupusNyx/embedding"
+    assert stack.embeddings[0].file == "sdxl_cyberrealistic_simpleneg-neg.safetensors"
+    assert stack.embeddings[0].as_file == "sdxl_cyberrealistic_simpleneg.safetensors"
     assert stack.limits.min_steps == 8
     assert stack.limits.max_steps == 12
     assert stack.limits.default_steps == 8
@@ -89,7 +93,7 @@ def test_stack_form_sdxl_uses_stack_limits_and_negative():
         "negative_prompt": stack.sd.negative_prompt,
         "strength": 0.3,
     }
-    assert "worst quality" in form["negative_prompt"]
+    assert form["negative_prompt"] == "sdxl_cyberrealistic_simpleneg"
 
 
 def test_list_stacks_includes_klein():
@@ -141,10 +145,36 @@ def test_load_shipped_h3_pdmd_two_step():
     assert form["max_steps"] == 4
 
 
+def test_load_shipped_janku_v5_illustrious():
+    stack = load_stack("janku-v5-illustrious")
+    assert stack.id == "janku-v5-illustrious"
+    assert stack.family == "sdxl"
+    assert stack.weights.checkpoint_repo == "Bairyk/JANKUV5NSFWTrainedNoobai_v50.safetensors"
+    assert stack.weights.checkpoint_file == "JANKUV5NSFWTrainedNoobai_v50.safetensors"
+    assert stack.sd.sampling_method == "euler_a"
+    assert stack.sd.cfg_scale == 3.0
+    assert stack.sd.clip_skip == 2
+    assert stack.limits.min_steps == 20
+    assert stack.limits.max_steps == 40
+    assert stack.limits.default_steps == 30
+    assert stack.limits.max_edit_images == 1
+    assert stack.always_loras == ()
+    assert stack.sd.negative_prompt == "lazyneg"
+    assert stack.sd.prompt_prefix == "lazypos"
+    assert [e.file for e in stack.embeddings] == ["lazyneg.safetensors", "lazypos.safetensors"]
+    assert stack.embeddings[0].repo == "Novachrono93/Lazyneg"
+    assert stack.embeddings[1].repo == "Novachrono93/Lazypos"
+    form = stack_form(stack)
+    assert form["default_steps"] == 30
+    assert form["strength"] == 0.3
+    assert form["negative_prompt"] == "lazyneg"
+
+
 def test_list_stacks_includes_sdxl():
     ids = [s.id for s in list_stacks()]
     assert "flux-3-klein" in ids
     assert "cyberrealistic-xl-v10-dmd2" in ids
+    assert "janku-v5-illustrious" in ids
     assert "minimax-h3-image-ad-q4" in ids
     assert "minimax-h3-image-pdmd-2" in ids
 
@@ -213,6 +243,33 @@ def test_sdxl_always_lora_strength_out_of_range(tmp_path, monkeypatch):
         load_stack("cyberrealistic-xl-v10-dmd2")
     assert "strength" in exc.value.message
     assert "0" in exc.value.message and "2" in exc.value.message
+
+
+def test_klein_with_embeddings_is_mix_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    text = src.read_text().replace(
+        'family = "klein"',
+        'family = "klein"\nembeddings = []',
+        1,
+    )
+    (tmp_path / "flux-3-klein.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
+    assert "embeddings" in exc.value.message
+    assert exc.value.param == "embeddings"
+
+
+def test_sdxl_embeddings_must_be_list(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "janku-v5-illustrious.toml"
+    text = src.read_text()
+    text = text[: text.index("[[embeddings]]")]
+    text = text.replace('family = "sdxl"', 'family = "sdxl"\nembeddings = "nope"', 1)
+    (tmp_path / "janku-v5-illustrious.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("janku-v5-illustrious")
+    assert "embeddings" in exc.value.message
 
 
 def test_sdxl_always_loras_must_be_list(tmp_path, monkeypatch):

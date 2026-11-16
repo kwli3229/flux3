@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 
 from flux3.errors import ServerError
-from flux3.lora import lora_dir
+from flux3.lora import embedding_dir, lora_dir
 from flux3.stack import Stack
 from flux3.weights import WeightPaths
 
@@ -128,6 +128,8 @@ def start_children(
     ]
     lora_path = lora_dir()
     lora_path.mkdir(parents=True, exist_ok=True)
+    embd_path = embedding_dir()
+    embd_path.mkdir(parents=True, exist_ok=True)
     sd_cmd = [
         sd_bin,
         "--listen-ip", sd_host,
@@ -149,6 +151,7 @@ def start_children(
         "--cfg-scale", str(stack.sd.cfg_scale),
         "--sampling-method", stack.sd.sampling_method,
         "--lora-model-dir", str(lora_path),
+        "--embd-dir", str(embd_path),
     ])
     if stack.sd.offload_to_cpu:
         sd_cmd.append("--offload-to-cpu")

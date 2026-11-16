@@ -18,6 +18,9 @@ const editFiles = document.getElementById("edit-files");
 const sizePresets = document.getElementById("size-presets");
 const sizeCustom = document.getElementById("size-custom");
 let sizeChoice = "";
+const seedPresets = document.getElementById("seed-presets");
+const seedEl = document.getElementById("seed");
+let seedChoice = "";
 const tabGenerate = document.getElementById("tab-generate");
 const tabEdit = document.getElementById("tab-edit");
 const drop = document.getElementById("drop");
@@ -174,7 +177,8 @@ function snapshotStack(id) {
     steps: document.getElementById("steps").value,
     sizeChoice: sizeChoice,
     sizeCustom: sizeCustom.value,
-    seed: document.getElementById("seed").value,
+    seedChoice: seedChoice,
+    seed: seedEl.value,
     lora: document.getElementById("lora").value,
     mode: mode,
   };
@@ -202,7 +206,13 @@ function overlayForm(bag, form) {
     const preset = sizePresets.querySelector('[data-size="' + choice + '"]');
     setSizeChoice(preset ? choice : "");
   }
-  document.getElementById("seed").value = bag.seed || "";
+  seedEl.value = bag.seed || "";
+  if (Object.prototype.hasOwnProperty.call(bag, "seedChoice")) {
+    const nextSeed = bag.seedChoice;
+    setSeedChoice(nextSeed === "random" || nextSeed === "fixed" || nextSeed === "custom" ? (nextSeed === "custom" ? "fixed" : nextSeed) : "");
+  } else {
+    setSeedChoice(seedEl.value ? "fixed" : "");
+  }
   document.getElementById("lora").value = bag.lora || "";
   setTab(bag.mode === "generate" ? "generate" : "edit");
   if (form.negative_prompt !== null && Object.prototype.hasOwnProperty.call(bag, "negative_prompt")) {
@@ -254,6 +264,19 @@ function setSizeChoice(value) {
   });
 }
 
+function seedButtons() {
+  return Array.from(seedPresets.querySelectorAll(".size-btn"));
+}
+
+function setSeedChoice(value) {
+  seedChoice = value;
+  seedButtons().forEach((btn) => {
+    const on = btn.getAttribute("data-seed") === value;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
 function setTab(next) {
   mode = next;
   tabGenerate.classList.toggle("active", mode === "generate");
@@ -275,6 +298,12 @@ sizePresets.addEventListener("click", (event) => {
   if (!btn || btn.disabled) return;
   setSizeChoice(btn.getAttribute("data-size"));
 });
+seedPresets.addEventListener("click", (event) => {
+  const btn = event.target.closest(".size-btn");
+  if (!btn) return;
+  setSeedChoice(btn.getAttribute("data-seed"));
+});
+seedEl.addEventListener("input", () => setSeedChoice("fixed"));
 
 function parseLora(raw) {
   return raw.split(",").map((s) => s.trim()).filter(Boolean);
@@ -283,6 +312,16 @@ function parseLora(raw) {
 function sizeValue() {
   if (sizeChoice === "custom") return sizeCustom.value.trim();
   return sizeChoice;
+}
+
+function seedValue() {
+  if (seedChoice === "") return "";
+  if (seedChoice === "random") {
+    const n = crypto.getRandomValues(new Uint32Array(1))[0];
+    seedEl.value = String(n);
+    return String(n);
+  }
+  return seedEl.value.trim();
 }
 
 function setRunEnabled() {
@@ -1206,7 +1245,7 @@ form.addEventListener("submit", async (event) => {
   statusEl.hidden = false;
   statusEl.textContent = "waiting for image…";
   const steps = Number(document.getElementById("steps").value);
-  const seedRaw = document.getElementById("seed").value;
+  const seedRaw = seedValue();
   const lora = parseLora(document.getElementById("lora").value);
   const size = sizeValue();
   try {

@@ -371,6 +371,34 @@ def test_sdxl_generate_skips_pup_and_passes_user_prompt():
     assert kwargs["images"] is None
 
 
+def test_janku_generate_prepends_lazypos():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("janku-v5-illustrious")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    result = engine.generate("1girl, solo", width=1024, height=1024, seed=4, steps=30)
+    engine._pup.upsample.assert_not_called()
+    assert result.revised_prompt == "lazypos 1girl, solo"
+    kwargs = engine._sd.generate.call_args.kwargs
+    assert kwargs["prompt"] == "lazypos 1girl, solo"
+
+
+def test_janku_generate_keeps_existing_lazypos():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("janku-v5-illustrious")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    result = engine.generate("lazypos, 1girl", width=1024, height=1024, seed=4, steps=30)
+    assert result.revised_prompt == "lazypos, 1girl"
+    assert engine._sd.generate.call_args.kwargs["prompt"] == "lazypos, 1girl"
+
+
 def test_sdxl_edit_sends_images_and_strength():
     engine = GGUFEngine()
     engine._ready = True

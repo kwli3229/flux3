@@ -83,7 +83,7 @@ def test_models_form_follows_each_stack():
     assert xl["form"]["default_size"] == "1024x1024"
     assert xl["form"]["max_edit_images"] == 1
     assert xl["form"]["strength"] == 0.3
-    assert "worst quality" in xl["form"]["negative_prompt"]
+    assert xl["form"]["negative_prompt"] == "sdxl_cyberrealistic_simpleneg"
 
 
 def test_models_loaded_true_only_on_current(monkeypatch):
@@ -291,6 +291,22 @@ def test_root_serves_html_ui():
     assert 'data-size="1920x1088"' in body
     assert 'data-size="2048x1024"' in body
     assert 'data-size="custom"' in body
+    size_block = body[body.find('id="size-presets"') : body.find('id="steps"')]
+    rows = size_block.split('class="size-row"')
+    assert len(rows) == 4
+    assert 'data-size=""' in rows[1]
+    assert 'data-size="1024x1024"' in rows[2]
+    assert 'data-size="custom"' in rows[3]
+    assert 'id="size-custom"' in rows[3]
+    assert 'data-size="1024x1024"' not in rows[1]
+    assert 'data-size=""' not in rows[2]
+    assert 'id="seed-presets"' in body
+    seed_block = body[body.find('id="seed-presets"') : body.find('id="lora"')]
+    assert 'data-seed=""' in seed_block
+    assert 'data-seed="random"' in seed_block
+    assert 'data-seed="fixed"' in seed_block
+    assert 'id="seed"' in seed_block
+    assert seed_block.find("omit") < seed_block.find("random") < seed_block.find("fixed") < seed_block.find('id="seed"')
     assert 'id="stack"' in body
     assert "<select" in body
     header = body[body.find("<header>") : body.find("</header>")]
@@ -354,6 +370,9 @@ def test_studio_css_background():
     assert "li.expanded" in css
     assert ".expand" in css
     assert ".size-btn" in css
+    assert ".size-row" in css
+    assert ".size-presets { display: grid" in css
+    assert ".size-row #seed" in css
     assert "#mask-dialog" in css
     assert 'button[data-mask-color][aria-pressed="true"]' in css
     assert "button[aria-pressed=\"true\"]:not([data-mask-color])" in css
@@ -927,6 +946,12 @@ def test_ui_js_polls_jobs():
     assert "stackForm.strength" in js
     assert 'setSizeChoice("")' in js
     assert 'getElementById("size-preset")' not in js
+    assert "seedChoice" in js
+    assert "setSeedChoice" in js
+    assert 'data-seed="random"' not in js
+    assert 'setSeedChoice("fixed")' in js
+    assert "getRandomValues" in js
+    assert "function seedValue" in js
     assert "data:image/png;base64" not in js
     assert 'model: "flux-3-klein"' not in js
     assert "model: 'flux-3-klein'" not in js
@@ -1043,6 +1068,7 @@ def test_studio_per_stack_form_bag_js():
     js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
     assert "flux3.studio.forms.v1" in js
     assert "function snapshotStack" in js
+    assert "seedChoice" in js
     assert "function overlayForm" in js
     assert "function pinLibrary" in js
     assert "library" in js
