@@ -57,7 +57,7 @@ eval "$(./start.sh completion zsh)"
 | `FLUX3_SD_SERVER` | `bin/sd-server` | sd-server binary |
 | `FLUX3_LORA_DIR` | `loras/` | Local Klein/Comfy-named LoRA adapters (`*.safetensors` / `*.ckpt`); also the downloaded DMD2 file |
 | `FLUX3_EMBD_DIR` | `embeddings/` | Textual inversion files (`*.safetensors`); sd-server `--embd-dir` |
-| `FLUX3_STACK` | `flux-3-klein` | Stack id (`stacks/<id>.toml`); stacks have `family` (`klein`, `sdxl`, or `h3`); `flux3 serve --stack` overrides |
+| `FLUX3_STACK` | `flux-3-klein` | Stack id (`stacks/<id>.toml`); stacks have `family` (`klein`, `sdxl`, `h3`, or `h3v`); `flux3 serve --stack` overrides |
 
 Drop adapters in `loras/` (or `FLUX3_LORA_DIR`). Restart serve once after this feature so sd-server has `--lora-model-dir`; new files after that load without another restart.
 
@@ -69,6 +69,8 @@ MiniMax-H3-Image (`minimax-h3-image-ad-q4`, family `h3`) uses AtomicChat `AD-Q4_
 
 `minimax-h3-image-pdmd-2` is the same weights plus the [pDMD 2-NFE LoRA](https://huggingface.co/akhaliq/minimax-h3-image-pdmd-2step) (`minimax_h3_pdmd_2nfe_comfyui.safetensors`, strength 1.0, Apache-2.0). Steps 2–4 (default 2). No `--sigmas minimax-h3-image` so euler is not locked to the 6-step PDD grid. Switch in the header to A/B against the 6-step stack.
 
+HyperFlow H3 Flash (`hyperflow-h3-flash-fl2va`, family `h3v`) is 4-step T2VA with two-pass latent bicubic 864×480 → 1216×672, default 226 frames (~9.4 s at 24 fps). Image generate/edit return 400 while this stack is loaded. Captions still use llama-server pup. MiniMax-H3 Community License excludes EU, UK, Korea, and the USA. First load downloads the Flash FL2VA GGUF plus Comfy-Org video and audio VAEs.
+
 ## CLI
 
 ```bash
@@ -79,6 +81,7 @@ flux3 stack cyberrealistic-xl-v10-dmd2
 flux3 stack janku-v5-illustrious
 flux3 stack minimax-h3-image-ad-q4
 flux3 stack minimax-h3-image-pdmd-2
+flux3 stack hyperflow-h3-flash-fl2va
 flux3 generate "a red bicycle against a white wall" -o bike.png
 flux3 generate "a red bicycle" --lora my_style --lora film:0.6 -o out.png
 flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
@@ -88,7 +91,7 @@ flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 
 ## API
 
-POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`. `GET /v1/models` lists stacks with `family` (`klein` or `sdxl`), `loaded`, and `form`.
+POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`. `GET /v1/models` lists stacks with `family` (`klein`, `sdxl`, `h3`, or `h3v`), `loaded`, and `form`.
 
 ```bash
 TS=$(tailscale ip -4 | head -1)
@@ -141,6 +144,26 @@ while body=$(curl -s "http://$TS:3333$JOB"); do
   sleep 1
 done
 printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > night.jpg
+```
+
+```bash
+curl -X POST http://$TS:3333/v1/stacks/load \
+  -H 'content-type: application/json' \
+  -d '{"id":"hyperflow-h3-flash-fl2va"}'
+
+JOB=$(curl -s -D - http://$TS:3333/v1/videos/generations \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"a fox trots through snow"}' \
+  | awk 'BEGIN{IGNORECASE=1} /^location:/{print $2}' | tr -d '\r')
+while body=$(curl -s "http://$TS:3333$JOB"); do
+  status=$(printf '%s' "$body" | jq -r '.status')
+  case "$status" in
+    succeeded) break ;;
+    failed|cancelled) printf '%s\n' "$body" | jq -r '.error.message // .status' >&2; exit 1 ;;
+  esac
+  sleep 1
+done
+curl -o fox.webm "http://$TS:3333$JOB/video"
 ```
 
 Caption an image (no job poll):
