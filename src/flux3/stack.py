@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from flux3.errors import InvalidRequestError
 
-_FAMILIES = {"klein", "sdxl", "h3"}
+_FAMILIES = {"klein", "sdxl", "h3", "h3v"}
 _KLEIN_MIX_WEIGHTS = ("checkpoint_repo", "checkpoint_file")
 _SDXL_MIX_WEIGHTS = ("te_repo", "te_file", "dit_repo", "dit_file", "vae_repo", "vae_file")
 _H3_MIX_WEIGHTS = _KLEIN_MIX_WEIGHTS
+_H3_AUDIO_KEYS = ("audio_vae_repo", "audio_vae_file")
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,8 @@ class StackWeights:
     vae_file: str | None = None
     checkpoint_repo: str | None = None
     checkpoint_file: str | None = None
+    audio_vae_repo: str | None = None
+    audio_vae_file: str | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,9 @@ class StackSd:
     offload_to_cpu: bool = False
     max_vram: int | None = None
     sigmas: str | None = None
+    hires_upscaler: str = ""
+    hires_width: int | None = None
+    hires_height: int | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +77,9 @@ class StackLimits:
     default_steps: int
     default_size: str
     max_edit_images: int
+    min_frames: int | None = None
+    max_frames: int | None = None
+    default_frames: int | None = None
 
 
 @dataclass(frozen=True)
@@ -226,7 +235,7 @@ def _parse_embeddings(data: dict) -> tuple[StackEmbedding, ...]:
 def _stack_from_data(data: dict) -> Stack:
     family = _need(data, "family", str, param="family")
     if family not in _FAMILIES:
-        raise InvalidRequestError("family must be klein, sdxl, or h3", param="family")
+        raise InvalidRequestError("family must be klein, sdxl, h3, or h3v", param="family")
     weights = _table(data, "weights")
     llama = _table(data, "llama")
     sd = _table(data, "sd")
@@ -238,7 +247,13 @@ def _stack_from_data(data: dict) -> Stack:
         mmproj_file=_need(weights, "mmproj_file", str, param="weights.mmproj_file"),
         prompts_file=_need(weights, "prompts_file", str, param="weights.prompts_file"),
     )
-    if family in {"klein", "h3"}:
+    hires_upscaler = ""
+    hires_width = None
+    hires_height = None
+    min_frames = None
+    max_frames = None
+    default_frames = None
+    if family in {"klein", "h3", "h3v"}:
         _forbid_keys(weights, _KLEIN_MIX_WEIGHTS, family=family, prefix="weights.")
         if family == "klein" and "always_loras" in data:
             raise InvalidRequestError(
@@ -259,8 +274,22 @@ def _stack_from_data(data: dict) -> Stack:
             vae_repo=_need(weights, "vae_repo", str, param="weights.vae_repo"),
             vae_file=_need(weights, "vae_file", str, param="weights.vae_file"),
         )
-        always_loras = _parse_always_loras(data) if family == "h3" else ()
-        embeddings = _parse_embeddings(data) if family == "h3" else ()
+        if family != "h3v":
+            _forbid_keys(weights, _H3_AUDIO_KEYS, family=family, prefix="weights.")
+        else:
+            stack_weights = replace(
+                stack_weights,
+                audio_vae_repo=_need(weights, "audio_vae_repo", str, param="weights.audio_vae_repo"),
+                audio_vae_file=_need(weights, "audio_vae_file", str, param="weights.audio_vae_file"),
+            )
+            hires_upscaler = _need(sd, "hires_upscaler", str, param="sd.hires_upscaler")
+            hires_width = _need(sd, "hires_width", int, param="sd.hires_width")
+            hires_height = _need(sd, "hires_height", int, param="sd.hires_height")
+            min_frames = _need(limits, "min_frames", int, param="limits.min_frames")
+            max_frames = _need(limits, "max_frames", int, param="limits.max_frames")
+            default_frames = _need(limits, "default_frames", int, param="limits.default_frames")
+        always_loras = _parse_always_loras(data) if family in {"h3", "h3v"} else ()
+        embeddings = _parse_embeddings(data) if family in {"h3", "h3v"} else ()
         clip_skip = _optional(sd, "clip_skip", int, param="sd.clip_skip")
         negative_prompt = _optional(sd, "negative_prompt", str, param="sd.negative_prompt")
         if negative_prompt is None:
@@ -299,6 +328,9 @@ def _stack_from_data(data: dict) -> Stack:
             offload_to_cpu=_optional_bool(sd, "offload_to_cpu", param="sd.offload_to_cpu"),
             max_vram=_optional(sd, "max_vram", int, param="sd.max_vram"),
             sigmas=_optional(sd, "sigmas", str, param="sd.sigmas"),
+            hires_upscaler=hires_upscaler,
+            hires_width=hires_width,
+            hires_height=hires_height,
         ),
         limits=StackLimits(
             min_steps=_need(limits, "min_steps", int, param="limits.min_steps"),
@@ -306,6 +338,9 @@ def _stack_from_data(data: dict) -> Stack:
             default_steps=_need(limits, "default_steps", int, param="limits.default_steps"),
             default_size=_need(limits, "default_size", str, param="limits.default_size"),
             max_edit_images=_need(limits, "max_edit_images", int, param="limits.max_edit_images"),
+            min_frames=min_frames,
+            max_frames=max_frames,
+            default_frames=default_frames,
         ),
         pup=StackPup(
             max_tokens=_need(pup, "max_tokens", int, param="pup.max_tokens"),

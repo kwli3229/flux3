@@ -1,0 +1,47 @@
+id = "hyperflow-h3-flash-fl2va"
+family = "h3v"
+
+[weights]
+pup_repo = "AtomicChat/FLUX-3-Image-Klein-pup-Uncensored-GGUF"
+pup_file = "FLUX-3-Image-Klein-pup-Uncensored-AD-Q5_K_M.gguf"
+mmproj_file = "mmproj-FLUX-3-Image-Klein-pup-Uncensored-F16.gguf"
+prompts_file = "system_prompts.json"
+te_repo = "unsloth/MiniMax-H3-GGUF"
+te_file = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+dit_repo = "VideoRebirthAI/hyperflow-h3-flash"
+dit_file = "fl2va_gguf/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf"
+vae_repo = "Comfy-Org/MiniMax-H3"
+vae_file = "vae/minimax_h3_video_vae_fp16.safetensors"
+audio_vae_repo = "Comfy-Org/MiniMax-H3"
+audio_vae_file = "vae/minimax_h3_audio_vae_fp32.safetensors"
+
+[llama]
+ngl = 99
+ctx = 8192
+
+[sd]
+cfg_scale = 1.0
+sampling_method = "euler"
+offload_to_cpu = true
+max_vram = 12
+sigmas = "hyperflow-h3-flash-4"
+hires_upscaler = "Latent (bicubic)"
+hires_width = 1216
+hires_height = 672
+
+[limits]
+min_steps = 4
+max_steps = 4
+default_steps = 4
+default_size = "864x480"
+max_edit_images = 0
+min_frames = 5
+max_frames = 362
+default_frames = 226
+
+[pup]
+max_tokens = 3584
+presence_penalty = 1.5
+i2i_scaffold = """Reference images follow in order (the first image, the second image, ...).
+User request: {instruction}
+Output the caption."""

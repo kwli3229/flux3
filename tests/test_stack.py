@@ -145,6 +145,63 @@ def test_load_shipped_h3_pdmd_two_step():
     assert form["max_steps"] == 4
 
 
+def test_load_shipped_h3v_hyperflow():
+    stack = load_stack("hyperflow-h3-flash-fl2va")
+    assert stack.id == "hyperflow-h3-flash-fl2va"
+    assert stack.family == "h3v"
+    assert stack.weights.dit_file.endswith("minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf")
+    assert stack.weights.audio_vae_file == "vae/minimax_h3_audio_vae_fp32.safetensors"
+    assert stack.sd.sigmas == "hyperflow-h3-flash-4"
+    assert stack.sd.hires_upscaler == "Latent (bicubic)"
+    assert stack.sd.hires_width == 1216
+    assert stack.sd.hires_height == 672
+    assert stack.limits.default_frames == 226
+    assert stack.limits.min_frames == 5
+    assert stack.limits.max_frames == 362
+    assert stack.limits.max_edit_images == 0
+    assert stack.limits.default_steps == 4
+    form = stack_form(stack)
+    assert form["negative_prompt"] is None
+    assert form["strength"] is None
+    assert form["default_size"] == "864x480"
+
+
+def test_h3_with_audio_vae_is_mix_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "minimax-h3-image-ad-q4.toml"
+    text = src.read_text()
+    text = text.replace(
+        'vae_file = "vae/minimax_h3_image_vae_fp16.safetensors"',
+        'vae_file = "vae/minimax_h3_image_vae_fp16.safetensors"\naudio_vae_repo = "Comfy-Org/MiniMax-H3"\naudio_vae_file = "vae/minimax_h3_audio_vae_fp32.safetensors"',
+        1,
+    )
+    (tmp_path / "minimax-h3-image-ad-q4.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("minimax-h3-image-ad-q4")
+    assert "audio_vae" in exc.value.message
+
+
+def test_h3v_without_audio_vae_is_parse_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "hyperflow-h3-flash-fl2va.toml"
+    text = src.read_text()
+    for line in (
+        "audio_vae_repo = ",
+        "audio_vae_file = ",
+        "hires_upscaler = ",
+        "hires_width = ",
+        "hires_height = ",
+        "min_frames = ",
+        "max_frames = ",
+        "default_frames = ",
+    ):
+        text = "\n".join(row for row in text.splitlines() if not row.startswith(line)) + "\n"
+    (tmp_path / "hyperflow-h3-flash-fl2va.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("hyperflow-h3-flash-fl2va")
+    assert exc.value.param in {"weights.audio_vae_repo", "weights.audio_vae_file"}
+
+
 def test_load_shipped_janku_v5_illustrious():
     stack = load_stack("janku-v5-illustrious")
     assert stack.id == "janku-v5-illustrious"
@@ -177,6 +234,7 @@ def test_list_stacks_includes_sdxl():
     assert "janku-v5-illustrious" in ids
     assert "minimax-h3-image-ad-q4" in ids
     assert "minimax-h3-image-pdmd-2" in ids
+    assert "hyperflow-h3-flash-fl2va" in ids
 
 
 def test_unknown_family_is_parse_error(tmp_path, monkeypatch):
