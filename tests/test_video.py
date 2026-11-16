@@ -1,0 +1,44 @@
+import pytest
+
+from flux3.errors import InvalidRequestError
+from flux3.video import FLASH_4_SIGMAS, align_video_frames, parse_video_size
+
+
+def test_align_default_226_stays():
+    assert align_video_frames(226, min_frames=5, max_frames=362) == 226
+
+
+def test_align_216_to_226():
+    assert align_video_frames(216, min_frames=5, max_frames=362) == 226
+
+
+def test_align_5_stays():
+    assert align_video_frames(5, min_frames=5, max_frames=362) == 5
+
+
+def test_frames_below_min_is_400():
+    with pytest.raises(InvalidRequestError) as exc:
+        align_video_frames(4, min_frames=5, max_frames=362)
+    assert exc.value.param == "video_frames"
+
+
+def test_frames_above_max_is_400():
+    with pytest.raises(InvalidRequestError) as exc:
+        align_video_frames(363, min_frames=5, max_frames=362)
+    assert exc.value.param == "video_frames"
+
+
+def test_parse_video_size_multiple_of_32():
+    assert parse_video_size("864x480") == (864, 480)
+
+
+def test_parse_video_size_rejects_16_grid():
+    with pytest.raises(InvalidRequestError) as exc:
+        parse_video_size("1040x1040")
+    assert exc.value.param == "size"
+
+
+def test_flash_4_sigmas_length():
+    assert FLASH_4_SIGMAS[0] == 1.0
+    assert FLASH_4_SIGMAS[-1] == 0.0
+    assert len(FLASH_4_SIGMAS) == 5
