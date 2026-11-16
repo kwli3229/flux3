@@ -1251,3 +1251,78 @@ def test_job_jpeg_failed_409():
     assert png.status_code == 409
     assert png.json()["error"]["message"] == "job has no image"
 
+
+def test_video_generate_returns_webm_job():
+    engine = FakeEngine()
+    engine.switch("hyperflow-h3-flash-fl2va")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/videos/generations",
+        json={"prompt": "a fox trots through snow"},
+    )
+    assert response.status_code == 202
+    job = response.json()
+    assert job["kind"] == "video"
+    done = _wait_job(client, job["id"])
+    assert done["status"] == "succeeded"
+    body = done["result"]
+    assert body["output_format"] == "webm"
+    assert body["mime_type"] == "video/webm"
+    assert body["size"] == "1216x672"
+    assert body["frame_count"] == 226
+    raw = client.get(f"/v1/jobs/{job['id']}/video")
+    assert raw.status_code == 200
+    assert raw.content == b"webm-fixture"
+    assert "webm" in raw.headers["content-type"]
+    jpeg = client.get(f"/v1/jobs/{job['id']}/jpeg")
+    assert jpeg.status_code == 409
+    png = client.get(f"/v1/jobs/{job['id']}/png")
+    assert png.status_code == 409
+
+
+def test_video_aligns_216_frames():
+    engine = FakeEngine()
+    engine.switch("hyperflow-h3-flash-fl2va")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/videos/generations",
+        json={"prompt": "fox", "video_frames": 216},
+    )
+    done = _wait_job(client, response.json()["id"])
+    assert done["status"] == "succeeded"
+    assert engine.video_calls[0]["frames"] == 226
+
+
+def test_video_rejects_4_frames():
+    engine = FakeEngine()
+    engine.switch("hyperflow-h3-flash-fl2va")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/videos/generations",
+        json={"prompt": "fox", "video_frames": 4},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "video_frames"
+
+
+def test_video_on_klein_is_400():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.post(
+        "/v1/videos/generations",
+        json={"prompt": "fox"},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "family"
+
+
+def test_image_generate_on_h3v_is_400():
+    engine = FakeEngine()
+    engine.switch("hyperflow-h3-flash-fl2va")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/generations",
+        json={"prompt": "fox"},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "family"
+

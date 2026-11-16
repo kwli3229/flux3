@@ -8,6 +8,7 @@ from flux3.errors import InvalidRequestError
 from flux3.lora import LoraSpec, parse_lora_field
 from flux3.sizes import SizeError, parse_size
 from flux3.stack import StackLimits
+from flux3.video import align_video_frames, parse_video_size
 
 
 @dataclass(frozen=True)
@@ -147,4 +148,82 @@ def parse_image_request(
         loras=loras,
         negative_prompt=negative_prompt,
         strength=strength,
+    )
+
+
+@dataclass(frozen=True)
+class VideoRequest:
+    prompt: str
+    width: int
+    height: int
+    seed: int | None
+    steps: int
+    frames: int
+
+
+def parse_video_request(
+    data: dict,
+    *,
+    limits: StackLimits,
+    family: str,
+    model_id: str,
+) -> VideoRequest:
+    if (
+        family != "h3v"
+        or limits.min_frames is None
+        or limits.max_frames is None
+        or limits.default_frames is None
+    ):
+        raise InvalidRequestError(
+            "video generate is not supported on this stack",
+            param="family",
+        )
+
+    prompt = data.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise InvalidRequestError("prompt is required", param="prompt")
+
+    model = data.get("model")
+    if model is not None and model != model_id:
+        raise InvalidRequestError(
+            f"model must be {model_id}",
+            param="model",
+        )
+
+    for param in ("mask", "negative_prompt", "strength", "lora"):
+        if param in data and data[param] is not None:
+            raise InvalidRequestError(f"{param} is not supported", param=param)
+
+    steps = limits.default_steps
+    if data.get("steps") is not None:
+        steps = _as_int(data["steps"], param="steps")
+        if steps < limits.min_steps or steps > limits.max_steps:
+            raise InvalidRequestError(
+                f"steps must be between {limits.min_steps} and {limits.max_steps}",
+                param="steps",
+            )
+
+    size_value = data.get("size") or limits.default_size
+    width, height = parse_video_size(str(size_value))
+
+    frames = limits.default_frames
+    if data.get("video_frames") is not None:
+        n = _as_int(data["video_frames"], param="video_frames")
+        frames = align_video_frames(
+            n,
+            min_frames=limits.min_frames,
+            max_frames=limits.max_frames,
+        )
+
+    seed = None
+    if data.get("seed") is not None:
+        seed = _as_int(data["seed"], param="seed")
+
+    return VideoRequest(
+        prompt=prompt.strip(),
+        width=width,
+        height=height,
+        seed=seed,
+        steps=steps,
+        frames=frames,
     )

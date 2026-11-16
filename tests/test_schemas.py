@@ -2,10 +2,11 @@ import pytest
 
 from flux3.errors import InvalidRequestError
 from flux3.lora import LoraSpec
-from flux3.schemas import ImageRequest, parse_image_request
+from flux3.schemas import ImageRequest, VideoRequest, parse_image_request, parse_video_request
 from flux3.stack import load_stack
 
 _KLEIN = load_stack("flux-3-klein")
+_H3V = load_stack("hyperflow-h3-flash-fl2va")
 
 
 def test_generate_defaults():
@@ -230,3 +231,40 @@ def test_strength_rejects_bool():
             allow_strength=True,
         )
     assert exc.value.param == "strength"
+
+
+def test_video_request_defaults():
+    req = parse_video_request(
+        {"prompt": "fox"},
+        limits=_H3V.limits,
+        family="h3v",
+        model_id=_H3V.id,
+    )
+    assert req.prompt == "fox"
+    assert req.width == 864
+    assert req.height == 480
+    assert req.frames == 226
+    assert req.steps == 4
+    assert req.seed is None
+
+
+def test_video_request_steps_not_4():
+    with pytest.raises(InvalidRequestError) as exc:
+        parse_video_request(
+            {"prompt": "fox", "steps": 6},
+            limits=_H3V.limits,
+            family="h3v",
+            model_id=_H3V.id,
+        )
+    assert exc.value.param == "steps"
+
+
+def test_video_request_wrong_family():
+    with pytest.raises(InvalidRequestError) as exc:
+        parse_video_request(
+            {"prompt": "fox"},
+            limits=_KLEIN.limits,
+            family="klein",
+            model_id=_KLEIN.id,
+        )
+    assert exc.value.param == "family"

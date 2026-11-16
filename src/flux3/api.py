@@ -18,7 +18,7 @@ from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, Server
 from flux3.filenames import filename_stem
 from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
-from flux3.schemas import _as_bool, parse_image_request
+from flux3.schemas import _as_bool, parse_image_request, parse_video_request
 from flux3.stack import list_stacks, load_stack, stack_form
 
 
@@ -32,7 +32,7 @@ def _require_ready(engine: Engine) -> None:
 
 
 def _png_from_job(job: Job) -> bytes:
-    if job.status != "succeeded":
+    if job.kind == "video" or job.status != "succeeded":
         raise ServerError("job has no image", status_code=409)
     try:
         b64 = job.result["data"][0]["b64_json"]
@@ -59,7 +59,7 @@ def _job_response(store: JobStore, job, *, status_code: int = 200) -> JSONRespon
     if status_code == 202:
         headers["Location"] = f"/v1/jobs/{job.id}"
     content = store.to_dict(job)
-    if job.status == "succeeded" and job.result:
+    if job.kind != "video" and job.status == "succeeded" and job.result:
         try:
             content["result"] = _jpeg_result(job.result)
         except (TypeError, KeyError, IndexError, ValueError, OSError) as exc:
@@ -157,6 +157,11 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         _require_ready(engine)
         limits = engine.stack.limits
         family = engine.stack.family
+        if family == "h3v":
+            raise InvalidRequestError(
+                "image generate is not supported on this stack",
+                param="family",
+            )
         if payload.get("mask") is not None:
             raise InvalidRequestError("mask is not supported", param="mask")
         req = parse_image_request(
@@ -184,6 +189,11 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         _require_ready(engine)
         limits = engine.stack.limits
         family = engine.stack.family
+        if family == "h3v":
+            raise InvalidRequestError(
+                "image edit is not supported on this stack",
+                param="family",
+            )
         form = await request.form()
         files = [
             item
@@ -263,6 +273,27 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             strength=req.strength,
             mask=mask_image,
             inpainting_mask_invert=invert,
+        )
+        return _job_response(store, job, status_code=202)
+
+    @app.post("/v1/videos/generations")
+    async def video_generations(payload: dict) -> JSONResponse:
+        _require_ready(engine)
+        req = parse_video_request(
+            payload,
+            limits=engine.stack.limits,
+            family=engine.stack.family,
+            model_id=_stack_id(engine),
+        )
+        job = store.enqueue(
+            kind="video",
+            prompt=req.prompt,
+            width=req.width,
+            height=req.height,
+            seed=req.seed,
+            steps=req.steps,
+            loras=(),
+            frames=req.frames,
         )
         return _job_response(store, job, status_code=202)
 
@@ -351,6 +382,25 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             content=png,
             media_type="image/png",
             headers={"Content-Disposition": f'attachment; filename="{stem}.png"'},
+        )
+
+    @app.get("/v1/jobs/{job_id}/video")
+    async def get_job_video(job_id: str) -> Response:
+        job = store.get(job_id)
+        if job is None:
+            raise ServerError("job not found", status_code=404)
+        if job.kind != "video" or job.status != "succeeded":
+            raise ServerError("job has no video", status_code=409)
+        try:
+            b64 = job.result["data"][0]["b64_json"]
+            webm = base64.b64decode(b64)
+        except (TypeError, KeyError, IndexError, ValueError) as exc:
+            raise ServerError("job video is not a webm", status_code=500) from exc
+        stem = filename_stem(job.id, job.created)
+        return Response(
+            content=webm,
+            media_type="video/webm",
+            headers={"Content-Disposition": f'attachment; filename="{stem}.webm"'},
         )
 
     @app.delete("/v1/jobs/{job_id}")
