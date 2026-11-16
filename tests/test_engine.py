@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from flux3.constants import MODEL_ID
-from flux3.engine import EngineResult, GGUFEngine
+from flux3.engine import EngineResult, GGUFEngine, VideoResult
 from flux3.errors import InvalidRequestError, ServerError
 from flux3.lora import LoraSpec
 from flux3.stack import load_stack
@@ -753,4 +753,61 @@ def test_load_waits_for_gpu_lock():
         assert errors == []
         start.assert_called_once()
         assert engine.is_ready()
+
+
+def test_h3v_video_skips_pup_and_calls_sd_video():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("hyperflow-h3-flash-fl2va")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    engine._sd.video.return_value = (b"webm-fixture", 24, 226)
+    result = engine.video(
+        "a fox trots through snow",
+        width=864,
+        height=480,
+        seed=None,
+        steps=4,
+        frames=226,
+    )
+    engine._pup.upsample.assert_not_called()
+    engine._sd.video.assert_called_once()
+    kwargs = engine._sd.video.call_args.kwargs
+    assert kwargs["prompt"] == "a fox trots through snow"
+    assert kwargs["width"] == 864
+    assert kwargs["height"] == 480
+    assert kwargs["frames"] == 226
+    assert result.webm == b"webm-fixture"
+    assert result.width == 1216
+    assert result.height == 672
+    assert result.fps == 24
+    assert result.frame_count == 226
+    assert result.revised_prompt == "a fox trots through snow"
+
+
+def test_h3v_generate_is_family_400():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("hyperflow-h3-flash-fl2va")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    with pytest.raises(InvalidRequestError) as exc:
+        engine.generate("x", width=864, height=480, seed=None, steps=4)
+    assert exc.value.param == "family"
+
+
+def test_h3v_caption_still_calls_pup():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("hyperflow-h3-flash-fl2va")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "caption: x"
+    engine._sd = MagicMock()
+    img = _png_image()
+    text = engine.caption("what is this", [img])
+    assert text == "caption: x"
+    engine._pup.upsample.assert_called_once()
 

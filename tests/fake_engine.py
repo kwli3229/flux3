@@ -6,7 +6,7 @@ from io import BytesIO
 from PIL import Image
 
 from flux3.constants import MODEL_ID
-from flux3.engine import EngineResult
+from flux3.engine import EngineResult, VideoResult
 from flux3.errors import InvalidRequestError, ServerError
 from flux3.lora import LoraSpec
 from flux3.stack import load_stack
@@ -25,6 +25,7 @@ class FakeEngine:
         self.generate_calls: list[dict] = []
         self.edit_calls: list[dict] = []
         self.caption_calls: list[dict] = []
+        self.video_calls: list[dict] = []
         self.stack_id = MODEL_ID
         try:
             self.stack = load_stack(MODEL_ID)
@@ -46,6 +47,11 @@ class FakeEngine:
         loras: tuple[LoraSpec, ...] = (),
         negative_prompt: str | None = None,
     ) -> EngineResult:
+        if self.stack.family == "h3v":
+            raise InvalidRequestError(
+                "image generate is not supported on this stack",
+                param="family",
+            )
         self.generate_calls.append(
             {
                 "prompt": prompt,
@@ -79,6 +85,11 @@ class FakeEngine:
         mask: Image.Image | None = None,
         inpainting_mask_invert: bool = False,
     ) -> EngineResult:
+        if self.stack.family == "h3v":
+            raise InvalidRequestError(
+                "image edit is not supported on this stack",
+                param="family",
+            )
         self.edit_calls.append(
             {
                 "prompt": prompt,
@@ -115,6 +126,36 @@ class FakeEngine:
         )
         return f"caption: {prompt}" if prompt else "caption: describe"
 
+    def video(
+        self,
+        prompt: str,
+        *,
+        width: int,
+        height: int,
+        seed: int | None,
+        steps: int,
+        frames: int,
+    ) -> VideoResult:
+        self.video_calls.append(
+            {
+                "prompt": prompt,
+                "width": width,
+                "height": height,
+                "seed": seed,
+                "steps": steps,
+                "frames": frames,
+            }
+        )
+        stack = self.stack
+        return VideoResult(
+            webm=b"webm-fixture",
+            revised_prompt=prompt,
+            width=stack.sd.hires_width or width,
+            height=stack.sd.hires_height or height,
+            fps=24,
+            frame_count=frames,
+        )
+
     def switch(self, stack_id: str) -> None:
         self.switch_calls.append(stack_id)
         self.stack_id = stack_id
@@ -137,6 +178,9 @@ class LoadingEngine(FakeEngine):
     def caption(self, *args, **kwargs) -> str:
         raise ServerError("model is still loading", status_code=503)
 
+    def video(self, *args, **kwargs) -> VideoResult:
+        raise ServerError("model is still loading", status_code=503)
+
 
 class BoomEngine(FakeEngine):
     def generate(self, *args, **kwargs) -> EngineResult:
@@ -146,6 +190,9 @@ class BoomEngine(FakeEngine):
         raise ServerError("pipeline crashed", status_code=500)
 
     def caption(self, *args, **kwargs) -> str:
+        raise ServerError("pipeline crashed", status_code=500)
+
+    def video(self, *args, **kwargs) -> VideoResult:
         raise ServerError("pipeline crashed", status_code=500)
 
 

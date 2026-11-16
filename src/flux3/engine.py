@@ -28,6 +28,16 @@ class EngineResult:
     height: int
 
 
+@dataclass(frozen=True)
+class VideoResult:
+    webm: bytes
+    revised_prompt: str
+    width: int
+    height: int
+    fps: int
+    frame_count: int
+
+
 class Engine(Protocol):
     stack_id: str
     stack: Stack
@@ -71,6 +81,17 @@ class Engine(Protocol):
         *,
         format: str = "default",
     ) -> str: ...
+
+    def video(
+        self,
+        prompt: str,
+        *,
+        width: int,
+        height: int,
+        seed: int | None,
+        steps: int,
+        frames: int,
+    ) -> VideoResult: ...
 
 
 def _png_size(png: bytes) -> tuple[int, int]:
@@ -236,6 +257,53 @@ class GGUFEngine:
             except Exception as exc:
                 raise ServerError(str(exc), status_code=500) from exc
 
+    def video(
+        self,
+        prompt: str,
+        *,
+        width: int,
+        height: int,
+        seed: int | None,
+        steps: int,
+        frames: int,
+    ) -> VideoResult:
+        with self._lock:
+            pup = self._pup
+            sd = self._sd
+            children = self._children
+            if pup is None or sd is None or children is None or not children.alive():
+                raise ServerError("model is still loading", status_code=503)
+            try:
+                family = self._stack.family if self._stack is not None else "klein"
+                if family != "h3v":
+                    raise InvalidRequestError(
+                        "video generate is not supported on this stack",
+                        param="family",
+                    )
+                webm, fps, frame_count = sd.video(
+                    prompt=prompt,
+                    width=width,
+                    height=height,
+                    seed=seed,
+                    steps=steps,
+                    frames=frames,
+                )
+                stack = self._stack
+                out_w = stack.sd.hires_width if stack is not None else None
+                out_h = stack.sd.hires_height if stack is not None else None
+            except Flux3Error:
+                raise
+            except Exception as exc:
+                raise ServerError(str(exc), status_code=500) from exc
+        return VideoResult(
+            webm=webm,
+            revised_prompt=prompt,
+            width=out_w if out_w is not None else width,
+            height=out_h if out_h is not None else height,
+            fps=fps,
+            frame_count=frame_count,
+        )
+
     def _run(
         self,
         prompt: str,
@@ -259,6 +327,11 @@ class GGUFEngine:
                 raise ServerError("model is still loading", status_code=503)
             try:
                 family = self._stack.family if self._stack is not None else "klein"
+                if family == "h3v":
+                    raise InvalidRequestError(
+                        "image generate is not supported on this stack",
+                        param="family",
+                    )
                 resolve_loras(loras)
                 clean = strip_lora_tags(prompt)
                 if family in {"sdxl", "h3"}:
