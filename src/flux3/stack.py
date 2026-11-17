@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from flux3.errors import InvalidRequestError
@@ -106,6 +106,17 @@ class StackPup:
 
 
 @dataclass(frozen=True)
+class StackComfy:
+    workflow: str = ""
+    tile_cols: int = 1
+    tile_rows: int = 1
+    tile_overlap: int = 0
+    tile_fade: int = 0
+    masked_area_noise: float = 0.0
+    ref_image_size: str = "max"
+
+
+@dataclass(frozen=True)
 class Stack:
     id: str
     family: str
@@ -116,16 +127,21 @@ class Stack:
     pup: StackPup
     always_loras: tuple[AlwaysLora, ...] = ()
     embeddings: tuple[StackEmbedding, ...] = ()
-    comfy_workflow: str = ""
+    comfy: StackComfy = field(default_factory=StackComfy)
+
+    @property
+    def comfy_workflow(self) -> str:
+        return self.comfy.workflow
 
     def workflow_path(self) -> Path | None:
-        if not self.comfy_workflow:
+        if not self.comfy.workflow:
             return None
-        return repo_root() / self.comfy_workflow
+        return repo_root() / self.comfy.workflow
 
 
 def stack_form(stack: Stack) -> dict:
     supported = stack.family == "sdxl"
+    comfy = stack.family == "comfy"
     return {
         "min_steps": stack.limits.min_steps,
         "max_steps": stack.limits.max_steps,
@@ -138,6 +154,12 @@ def stack_form(stack: Stack) -> dict:
         "min_frames": stack.limits.min_frames,
         "max_frames": stack.limits.max_frames,
         "default_frames": stack.limits.default_frames,
+        "tile_cols": stack.comfy.tile_cols if comfy else None,
+        "tile_rows": stack.comfy.tile_rows if comfy else None,
+        "tile_overlap": stack.comfy.tile_overlap if comfy else None,
+        "tile_fade": stack.comfy.tile_fade if comfy else None,
+        "masked_area_noise": stack.comfy.masked_area_noise if comfy else None,
+        "ref_image_size": stack.comfy.ref_image_size if comfy else None,
     }
 
 
@@ -399,6 +421,52 @@ def _stack_from_data(data: dict) -> Stack:
     )
 
 
+
+def _parse_comfy(comfy: dict, workflow: str) -> StackComfy:
+    cols = _optional(comfy, "tile_cols", int, param="comfy.tile_cols")
+    rows = _optional(comfy, "tile_rows", int, param="comfy.tile_rows")
+    overlap = _optional(comfy, "tile_overlap", int, param="comfy.tile_overlap")
+    fade = _optional(comfy, "tile_fade", int, param="comfy.tile_fade")
+    noise = _optional(comfy, "masked_area_noise", (int, float), param="comfy.masked_area_noise")
+    if cols is None:
+        cols = 2
+    if rows is None:
+        rows = 1
+    if overlap is None:
+        overlap = 128
+    if fade is None:
+        fade = 64
+    if noise is None:
+        noise = 0.08
+    if cols < 1 or cols > 9:
+        raise InvalidRequestError("comfy.tile_cols must be 1-9", param="comfy.tile_cols")
+    if rows < 1 or rows > 9:
+        raise InvalidRequestError("comfy.tile_rows must be 1-9", param="comfy.tile_rows")
+    if overlap < 0 or overlap % 32:
+        raise InvalidRequestError("comfy.tile_overlap must be a multiple of 32", param="comfy.tile_overlap")
+    if fade < 0 or fade % 32:
+        raise InvalidRequestError("comfy.tile_fade must be a multiple of 32", param="comfy.tile_fade")
+    if fade > overlap:
+        raise InvalidRequestError("comfy.tile_fade must be <= tile_overlap", param="comfy.tile_fade")
+    noise_f = float(noise)
+    if noise_f < 0.0 or noise_f > 1.0:
+        raise InvalidRequestError("comfy.masked_area_noise must be 0-1", param="comfy.masked_area_noise")
+    size = _optional(comfy, "ref_image_size", str, param="comfy.ref_image_size")
+    if size is None:
+        size = "max"
+    if size not in {"match", "max"}:
+        raise InvalidRequestError("comfy.ref_image_size must be match or max", param="comfy.ref_image_size")
+    return StackComfy(
+        workflow=workflow,
+        tile_cols=cols,
+        tile_rows=rows,
+        tile_overlap=overlap,
+        tile_fade=fade,
+        masked_area_noise=noise_f,
+        ref_image_size=size,
+    )
+
+
 def _comfy_stack(data: dict, weights: dict, limits: dict) -> Stack:
     comfy = _table(data, "comfy")
     workflow = _need(comfy, "workflow", str, param="comfy.workflow")
@@ -451,7 +519,7 @@ def _comfy_stack(data: dict, weights: dict, limits: dict) -> Stack:
             default_frames=_need(limits, "default_frames", int, param="limits.default_frames"),
         ),
         pup=StackPup(max_tokens=0, presence_penalty=0.0, i2i_scaffold=""),
-        comfy_workflow=workflow,
+        comfy=_parse_comfy(comfy, workflow),
     )
 
 

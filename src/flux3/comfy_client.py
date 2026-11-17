@@ -4,13 +4,15 @@ import copy
 import json
 import os
 import time
+from io import BytesIO
 from pathlib import Path
 
 import httpx
+from PIL import Image
 
 from flux3.errors import ServerError
 from flux3.stack import Stack, repo_root
-from flux3.video import avi_to_mp4, mp4_first_frame_jpeg
+from flux3.video import align_video_dim, avi_to_mp4, mp4_first_frame_jpeg
 
 
 def load_workflow(path: Path) -> dict:
@@ -27,6 +29,15 @@ def _is_link(value: object) -> bool:
     return isinstance(value, list) and len(value) == 2 and isinstance(value[0], str)
 
 
+def _axis_tile(total: int, count: int, overlap: int) -> tuple[int, int]:
+    if count <= 1:
+        return total, 0
+    tile = align_video_dim((total + overlap * (count - 1)) / count)
+    if tile >= total:
+        return total, 0
+    return tile, overlap
+
+
 def patch_workflow(
     workflow: dict,
     *,
@@ -36,11 +47,28 @@ def patch_workflow(
     frames: int,
     steps: int,
     seed: int | None,
+    first_frame_name: str | None = None,
+    last_frame_name: str | None = None,
+    mode: str = "generate",
+    ref_image_names: list[str] | None = None,
+    tile_cols: int = 2,
+    tile_rows: int = 1,
+    tile_overlap: int = 128,
+    tile_fade: int = 64,
+    masked_area_noise: float = 0.08,
+    ref_image_size: str = "max",
 ) -> dict:
     graph = copy.deepcopy(workflow)
     duration = round(frames / 24, 4)
-    stage2_w = width * 2
-    stage2_h = height * 2
+    stage2_w = align_video_dim(width)
+    stage2_h = align_video_dim(height)
+    stage1_w = align_video_dim(stage2_w / 2)
+    stage1_h = align_video_dim(stage2_h / 2)
+    tile_w, overlap_w = _axis_tile(stage2_w, tile_cols, tile_overlap)
+    tile_h, overlap_h = _axis_tile(stage2_h, tile_rows, tile_overlap)
+    fade_w = min(tile_fade, overlap_w) if overlap_w else 0
+    fade_h = min(tile_fade, overlap_h) if overlap_h else 0
+    seam_noise = masked_area_noise if (overlap_w or overlap_h) else 0.0
     for node in graph.values():
         if not isinstance(node, dict):
             continue
@@ -50,8 +78,8 @@ def patch_workflow(
         class_type = str(node.get("class_type") or "")
         if "prompt" in inputs and "unet_name" in inputs:
             inputs["prompt"] = prompt
-            inputs["width"] = width
-            inputs["height"] = height
+            inputs["width"] = stage1_w
+            inputs["height"] = stage1_h
             if not _is_link(inputs.get("steps")):
                 inputs["steps"] = steps
             inputs["value_1"] = duration
@@ -69,9 +97,9 @@ def patch_workflow(
                 inputs["prompt"] = prompt
         if class_type == "MiniMaxH3DistilledImageToVideo" and title == "positive":
             if "width" in inputs and not _is_link(inputs.get("width")):
-                inputs["width"] = width
+                inputs["width"] = stage1_w
             if "height" in inputs and not _is_link(inputs.get("height")):
-                inputs["height"] = height
+                inputs["height"] = stage1_h
         elif class_type == "MiniMaxH3DistilledImageToVideo":
             if "width" in inputs and not _is_link(inputs.get("width")):
                 inputs["width"] = stage2_w
@@ -87,6 +115,24 @@ def patch_workflow(
                 inputs["upscale_width"] = stage2_w
             if "upscale_height" in inputs and not _is_link(inputs.get("upscale_height")):
                 inputs["upscale_height"] = stage2_h
+            if "tile_width" in inputs and not _is_link(inputs.get("tile_width")):
+                inputs["tile_width"] = tile_w
+            if "tile_height" in inputs and not _is_link(inputs.get("tile_height")):
+                inputs["tile_height"] = tile_h
+            if "grid_cols" in inputs and not _is_link(inputs.get("grid_cols")):
+                inputs["grid_cols"] = tile_cols
+            if "grid_rows" in inputs and not _is_link(inputs.get("grid_rows")):
+                inputs["grid_rows"] = tile_rows
+            if "spatial_w_overlap" in inputs and not _is_link(inputs.get("spatial_w_overlap")):
+                inputs["spatial_w_overlap"] = overlap_w
+            if "spatial_h_overlap" in inputs and not _is_link(inputs.get("spatial_h_overlap")):
+                inputs["spatial_h_overlap"] = overlap_h
+            if "fade_width" in inputs and not _is_link(inputs.get("fade_width")):
+                inputs["fade_width"] = fade_w
+            if "fade_height" in inputs and not _is_link(inputs.get("fade_height")):
+                inputs["fade_height"] = fade_h
+            if "masked_area_noise" in inputs and not _is_link(inputs.get("masked_area_noise")):
+                inputs["masked_area_noise"] = seam_noise
         if class_type == "PrimitiveFloat" and "duration" in title:
             if "value" in inputs and not _is_link(inputs.get("value")):
                 inputs["value"] = duration
@@ -98,6 +144,76 @@ def patch_workflow(
                 inputs["steps"] = steps
         if seed is not None and "seed" in inputs and not _is_link(inputs.get("seed")):
             inputs["seed"] = seed
+    if first_frame_name or last_frame_name:
+        used = {int(nid) for nid in graph if str(nid).isdigit()}
+        next_id = (max(used) + 1) if used else 201
+        positive = None
+        for nid, node in graph.items():
+            if not isinstance(node, dict):
+                continue
+            if str(node.get("class_type") or "") != "MiniMaxH3DistilledImageToVideo":
+                continue
+            title = ""
+            meta = node.get("_meta")
+            if isinstance(meta, dict) and isinstance(meta.get("title"), str):
+                title = meta["title"].lower()
+            if title == "positive" or positive is None:
+                positive = node
+                if title == "positive":
+                    break
+        if positive is None:
+            raise ServerError("comfy workflow has no MiniMaxH3DistilledImageToVideo node", status_code=503)
+        inputs = positive.setdefault("inputs", {})
+        if first_frame_name:
+            fid = str(next_id)
+            next_id += 1
+            graph[fid] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": first_frame_name},
+                "_meta": {"title": "first_frame"},
+            }
+            inputs["first_frame"] = [fid, 0]
+        if last_frame_name:
+            lid = str(next_id)
+            graph[lid] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": last_frame_name},
+                "_meta": {"title": "last_frame"},
+            }
+            inputs["last_frame"] = [lid, 0]
+    if mode == "reference":
+        names = [n for n in (ref_image_names or []) if n]
+        if not names:
+            raise ServerError("reference mode needs at least one ref image", status_code=400)
+        used = {int(nid) for nid in graph if str(nid).isdigit()}
+        next_id = (max(used) + 1) if used else 201
+        loaders = []
+        for i, name in enumerate(names[:9]):
+            nid = str(next_id)
+            next_id += 1
+            graph[nid] = {
+                "class_type": "LoadImage",
+                "inputs": {"image": name},
+                "_meta": {"title": f"Picture {i + 1}"},
+            }
+            loaders.append([nid, 0])
+        tags = " ".join(f"<Picture {i + 1}>" for i in range(len(loaders)))
+        for node in graph.values():
+            if not isinstance(node, dict):
+                continue
+            if str(node.get("class_type") or "") != "MiniMaxH3DistilledImageToVideo":
+                continue
+            inputs = node.setdefault("inputs", {})
+            node["class_type"] = "MiniMaxH3ReferenceToVideo"
+            for key in ("distilled_adapter", "alpha", "magnitude_match", "first_frame", "last_frame"):
+                inputs.pop(key, None)
+            text = str(inputs.get("prompt") or prompt)
+            if "<Picture" not in text:
+                text = tags + "\n" + text
+            inputs["prompt"] = text
+            inputs["ref_image_size"] = ref_image_size if ref_image_size in {"match", "max"} else "max"
+            for i, link in enumerate(loaders):
+                inputs[f"ref_images.ref_image_{i}"] = link
     return graph
 
 
@@ -185,6 +301,22 @@ class ComfyClient:
         self._poll_s = poll_s
         self._timeout_s = timeout_s
 
+    def _upload_image(self, image: Image.Image, name: str) -> str:
+        buf = BytesIO()
+        image.convert("RGB").save(buf, format="PNG")
+        posted = self._http.post(
+            f"{self._base}/upload/image",
+            files={"image": (name, buf.getvalue(), "image/png")},
+            data={"overwrite": "true", "type": "input"},
+        )
+        if posted.status_code >= 400:
+            raise ServerError(f"comfy upload failed: {posted.text[:300]}", status_code=502)
+        body = posted.json()
+        filename = body.get("name")
+        if not isinstance(filename, str) or not filename:
+            raise ServerError("comfy upload returned no name", status_code=502)
+        return filename
+
     def video(
         self,
         prompt: str,
@@ -194,10 +326,26 @@ class ComfyClient:
         seed: int | None,
         steps: int,
         frames: int,
+        first_frame: Image.Image | None = None,
+        last_frame: Image.Image | None = None,
+        mode: str = "generate",
+        ref_images: list[Image.Image] | None = None,
     ) -> tuple[bytes, bytes, int, int]:
         path = self._stack.workflow_path()
         if path is None:
             raise ServerError("comfy workflow is not configured", status_code=503)
+        first_name = None
+        last_name = None
+        ref_names: list[str] = []
+        if mode == "reference":
+            for i, image in enumerate((ref_images or [])[:9]):
+                ref_names.append(self._upload_image(image, f"flux3-ref-{i}.png"))
+        else:
+            if first_frame is not None:
+                first_name = self._upload_image(first_frame, "flux3-first.png")
+            if last_frame is not None:
+                last_name = self._upload_image(last_frame, "flux3-last.png")
+        tiles = self._stack.comfy
         graph = patch_workflow(
             load_workflow(path),
             prompt=prompt,
@@ -206,6 +354,16 @@ class ComfyClient:
             frames=frames,
             steps=steps,
             seed=seed,
+            first_frame_name=first_name,
+            last_frame_name=last_name,
+            mode=mode,
+            ref_image_names=ref_names or None,
+            tile_cols=tiles.tile_cols,
+            tile_rows=tiles.tile_rows,
+            tile_overlap=tiles.tile_overlap,
+            tile_fade=tiles.tile_fade,
+            masked_area_noise=tiles.masked_area_noise,
+            ref_image_size=tiles.ref_image_size,
         )
         posted = self._http.post(
             f"{self._base}/prompt",

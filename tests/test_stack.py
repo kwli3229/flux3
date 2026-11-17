@@ -82,6 +82,12 @@ def test_stack_form_klein_nulls_unsupported_fields():
         "min_frames": None,
         "max_frames": None,
         "default_frames": None,
+        "tile_cols": None,
+        "tile_rows": None,
+        "tile_overlap": None,
+        "tile_fade": None,
+        "masked_area_noise": None,
+        "ref_image_size": None,
     }
 
 
@@ -100,6 +106,12 @@ def test_stack_form_sdxl_uses_stack_limits_and_negative():
         "min_frames": None,
         "max_frames": None,
         "default_frames": None,
+        "tile_cols": None,
+        "tile_rows": None,
+        "tile_overlap": None,
+        "tile_fade": None,
+        "masked_area_noise": None,
+        "ref_image_size": None,
     }
     assert form["negative_prompt"] == "sdxl_cyberrealistic_simpleneg"
 
@@ -192,7 +204,7 @@ def test_load_shipped_10eros_comfy():
     assert stack.weights.hires_upscaler_dest_name() == "h3-latent-upscaler-3d.safetensors"
     assert stack.limits.default_steps == 8
     assert stack.limits.default_frames == 56
-    assert stack.limits.default_size == "960x544"
+    assert stack.limits.default_size == "1920x1088"
     form = stack_form(stack)
     assert form["negative_prompt"] is None
     assert form["strength"] is None
@@ -200,6 +212,20 @@ def test_load_shipped_10eros_comfy():
     assert form["default_frames"] == 56
     assert form["min_frames"] == 5
     assert form["max_frames"] == 362
+    assert form["max_edit_images"] == 2
+    assert stack.limits.max_edit_images == 2
+    assert stack.comfy.tile_cols == 2
+    assert stack.comfy.tile_rows == 1
+    assert stack.comfy.tile_overlap == 128
+    assert stack.comfy.tile_fade == 64
+    assert stack.comfy.masked_area_noise == 0.08
+    assert form["tile_cols"] == 2
+    assert form["tile_rows"] == 1
+    assert form["tile_overlap"] == 128
+    assert form["tile_fade"] == 64
+    assert form["masked_area_noise"] == 0.08
+    assert stack.comfy.ref_image_size == "max"
+    assert form["ref_image_size"] == "max"
 
 
 def test_comfy_missing_workflow_is_parse_error(tmp_path, monkeypatch):

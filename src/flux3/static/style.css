@@ -111,6 +111,8 @@ nav { display: flex; gap: 1rem; margin-bottom: 0.75rem; }
   cursor: pointer; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.75rem;
 }
 .tab.active { color: #e8e6e1; border-bottom: 1px solid #c4b5a0; }
+.tab[hidden] { display: none; }
+.tab:disabled { color: #5c6168; cursor: default; }
 .size-presets { display: grid; gap: 0.3rem; }
 .size-row { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
 .size-btn {
@@ -152,6 +154,15 @@ button[type="submit"] {
   position: static; width: 100%; padding: 0.25rem 0; margin-top: 0.15rem;
 }
 .thumbs .mask.has-paint { color: #c4b5a0; }
+.thumbs .thumb-label {
+  display: block;
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9aa0a8;
+  margin-top: 0.15rem;
+  text-align: center;
+}
 .queue li {
   background: #15171c; border: 1px solid #2a2d33; padding: 0.45rem 0.55rem;
   margin-bottom: 0.35rem; font-size: 0.8rem;

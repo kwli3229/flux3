@@ -1,0 +1,67 @@
+#+title: Flux3 production brief
+#+startup: overview
+
+* Idea
+
+Generate a cheap clip first, only to feel look, motion, and light.
+Then treat that output as *material* for design. Edit is the important
+step: pull back, empty a room, change a wall, crop a still, write a
+better prompt. Reshoot when the design is closer to the goal.
+
+Do not try to land the final shot on the first generate. The first
+clip is a scout. The second (and third) generate is the take.
+
+* Loop
+
+1. *Scout* — short T2V / still. Fast size, short frames. Ask: does
+   this world feel right? Character, room, light, camera.
+2. *Harvest* — pull posters, frames, empty plates from that scout.
+   Caption if needed. Keep character and place as separate stills.
+3. *Design (edit)* — Klein / SDXL edit on those stills. Camera move,
+   remove a person, extend a room, turn a bedroom into a sitting
+   room. This is where the look is decided.
+4. *Reshoot* — 10eros Generate or ref2v using the designed stills
+   (place as =<Picture 2>=, character as =<Picture 1>=, optional
+   first/last on Generate). Longer, closer to 1080p, if the scout
+   already proved the feel.
+5. Repeat. Each reshoot can feed the next edit.
+
+Jobs die when serve restarts. Save keepers (jpeg / mp4) outside RAM
+if the loop will span a recycle.
+
+* Why edit sits in the middle
+
+Generate is expensive and fuzzy. Edit is cheap and local: one plate,
+one instruction. A scout bedroom can become an empty plate, then a
+sitting room in the same house, then a ref2v walk through that room.
+Without edit, every change is another full video roll.
+
+* Stacks in this loop
+
+| Step     | Stack                         | Mode                         |
+|----------+-------------------------------+------------------------------|
+| Scout    | =10eros-max-turbo-beta7=      | Generate T2V, short frames   |
+| Harvest  | job jpeg / video / captions   | poster + frames              |
+| Design   | =flux-3-klein= / SDXL         | Edit (mask optional)         |
+| Reshoot  | =10eros-max-turbo-beta7=      | Generate I2V or *ref2v*      |
+
+One live GPU stack. Switch with =POST /v1/stacks/load=. Recycle serve
+after toml / code change.
+
+* Current plate (Japanese house)
+
+Scout / edit trail already has a dark-wood ryokan bedroom: shoji,
+tatami with navy borders, navy bed, washi lanterns, night city in the
+window. Latest Klein edits: empty the room, pull camera back five
+metres.
+
+Next design beat: *sitting room in the same house* (no bed, low
+chabudai, zaisu, tokonoma), same timber / lantern / night window.
+Then reshoot motion (walk, sit, pour) with that plate as place ref.
+
+* Not this loop (yet)
+
+- swap / longtake / video refs
+- per-request LoRA on 10eros
+- latent extend
+- treating the first generate as the finished clip

@@ -159,6 +159,9 @@ class VideoRequest:
     seed: int | None
     steps: int
     frames: int
+    first_frame: object | None = None
+    last_frame: object | None = None
+    mode: str = "generate"
 
 
 def parse_video_request(
@@ -200,9 +203,17 @@ def parse_video_request(
         "ref_images",
         "image",
         "images",
+        "first_frame",
+        "last_frame",
     ):
         if param in data and data[param] is not None:
             raise InvalidRequestError(f"{param} is not supported", param=param)
+
+    mode = data.get("mode") or "generate"
+    if not isinstance(mode, str) or mode not in {"generate", "reference"}:
+        raise InvalidRequestError("mode must be generate or reference", param="mode")
+    if mode == "reference" and family != "comfy":
+        raise InvalidRequestError("reference is not supported on this stack", param="mode")
 
     steps = limits.default_steps
     if data.get("steps") is not None:
@@ -236,4 +247,5 @@ def parse_video_request(
         seed=seed,
         steps=steps,
         frames=frames,
+        mode=mode,
     )

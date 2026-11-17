@@ -71,6 +71,8 @@ def test_enqueue_to_dict_queue_position():
     assert da["id"] == "job_1"
     assert da["object"] == "job"
     assert da["kind"] == "generate"
+    assert da["stack"] == ""
+    assert da["seed"] == 1
     assert da["status"] == "queued"
     assert da["queue_position"] == 0
     assert da["result"] is None

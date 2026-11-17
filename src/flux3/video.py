@@ -29,6 +29,11 @@ def align_video_frames(n: int, *, min_frames: int, max_frames: int) -> int:
     return int(aligned)
 
 
+def align_video_dim(n: float | int) -> int:
+    aligned = int(math.floor(float(n) / _DIM_MULTIPLE + 0.5) * _DIM_MULTIPLE)
+    return max(_MIN_DIM, aligned)
+
+
 def parse_video_size(value: str) -> tuple[int, int]:
     match = _SIZE.fullmatch(value.strip())
     if not match:
@@ -36,17 +41,8 @@ def parse_video_size(value: str) -> tuple[int, int]:
             "size must be WIDTHxHEIGHT, for example 864x480",
             param="size",
         )
-    width, height = int(match.group(1)), int(match.group(2))
-    if width < _MIN_DIM or height < _MIN_DIM:
-        raise InvalidRequestError(
-            f"width and height must be at least {_MIN_DIM}",
-            param="size",
-        )
-    if width % _DIM_MULTIPLE or height % _DIM_MULTIPLE:
-        raise InvalidRequestError(
-            f"width and height must be a multiple of {_DIM_MULTIPLE}",
-            param="size",
-        )
+    width = align_video_dim(int(match.group(1)))
+    height = align_video_dim(int(match.group(2)))
     return width, height
 
 

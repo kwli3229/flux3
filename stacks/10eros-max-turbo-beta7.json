@@ -238,24 +238,24 @@
       "upscale_width": 1920,
       "upscale_height": 1088,
       "tile_size_mode": "specific_size",
-      "tile_width": 512,
-      "tile_height": 384,
-      "grid_rows": 2,
+      "tile_width": 1024,
+      "tile_height": 1088,
+      "grid_rows": 1,
       "grid_cols": 2,
       "spatial_w_overlap": 128,
-      "spatial_h_overlap": 128,
-      "fade_width": 32,
-      "fade_height": 32,
+      "spatial_h_overlap": 0,
+      "fade_width": 64,
+      "fade_height": 0,
       "min_tile_size": 256,
       "overlap_mode": "earlier",
-      "overlap_blend": "linear",
-      "masked_area_noise": 0.0,
+      "overlap_blend": "smoothstep",
+      "masked_area_noise": 0.08,
       "brightness_match": false,
       "dynamic_fade": "off",
       "dynamic_fade_min": 32
     },
     "_meta": {
-      "title": "Spatial tiles (tile >= upscale size = OFF)"
+      "title": "Spatial tiles (two full-height columns)"
     }
   },
   "165": {

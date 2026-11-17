@@ -1,7 +1,14 @@
 import pytest
 
 from flux3.errors import InvalidRequestError
-from flux3.video import FLASH_4_SIGMAS, align_video_frames, avi_to_mp4, mp4_first_frame_jpeg, parse_video_size
+from flux3.video import (
+    FLASH_4_SIGMAS,
+    align_video_dim,
+    align_video_frames,
+    avi_to_mp4,
+    mp4_first_frame_jpeg,
+    parse_video_size,
+)
 
 
 def test_align_default_226_stays():
@@ -32,10 +39,19 @@ def test_parse_video_size_multiple_of_32():
     assert parse_video_size("864x480") == (864, 480)
 
 
-def test_parse_video_size_rejects_16_grid():
-    with pytest.raises(InvalidRequestError) as exc:
-        parse_video_size("1040x1040")
-    assert exc.value.param == "size"
+def test_align_video_dim_nearest_32():
+    assert align_video_dim(1080) == 1088
+    assert align_video_dim(1920) == 1920
+    assert align_video_dim(960) == 960
+    assert align_video_dim(544) == 544
+    assert align_video_dim(1920 / 2) == 960
+    assert align_video_dim(1088 / 2) == 544
+    assert align_video_dim(63) == 64
+
+
+def test_parse_video_size_rounds_1080p():
+    assert parse_video_size("1920x1080") == (1920, 1088)
+    assert parse_video_size("1040x1040") == (1056, 1056)
 
 
 def test_flash_4_sigmas_length():

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 from contextlib import asynccontextmanager
 from io import BytesIO
 from pathlib import Path
@@ -16,6 +17,7 @@ from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
 from flux3.engine import Engine
 from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, ServerError, error_body
 from flux3.filenames import filename_stem
+from flux3.metadata import format_export_comment, stamp_jpeg_comment, stamp_mp4_comment, stamp_png_comment
 from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
 from flux3.schemas import _as_bool, parse_image_request, parse_video_request
@@ -54,21 +56,61 @@ def _jpeg_result(result: dict) -> dict:
     return out
 
 
+def _slim_video_result(result: dict) -> dict:
+    out = dict(result)
+    data = result.get("data")
+    if isinstance(data, list) and data and isinstance(data[0], dict):
+        slim = dict(data[0])
+        slim.pop("b64_json", None)
+        out["data"] = [slim, *data[1:]]
+    out.pop("poster_b64", None)
+    return out
+
+
 def _job_response(store: JobStore, job, *, status_code: int = 200) -> JSONResponse:
     headers = {}
     if status_code == 202:
         headers["Location"] = f"/v1/jobs/{job.id}"
     content = store.to_dict(job)
-    if job.kind != "video" and job.status == "succeeded" and job.result:
-        try:
-            content["result"] = _jpeg_result(job.result)
-        except (TypeError, KeyError, IndexError, ValueError, OSError) as exc:
-            raise ServerError("job image is not a png", status_code=500) from exc
+    if job.status == "succeeded" and job.result:
+        if job.kind == "video":
+            content["result"] = _slim_video_result(job.result)
+        else:
+            try:
+                content["result"] = _jpeg_result(job.result)
+            except (TypeError, KeyError, IndexError, ValueError, OSError) as trans:
+                raise ServerError("job image is not a png", status_code=500) from trans
     return JSONResponse(
         status_code=status_code,
         content=content,
         headers=headers,
     )
+
+
+
+def _export_comment(job: Job) -> str:
+    return format_export_comment(
+        prompt=job.prompt,
+        stack=job.stack,
+        seed=job.seed,
+        kind=job.kind,
+    )
+
+
+async def _read_optional_image(form, name: str) -> Image.Image | None:
+    items = [item for item in form.getlist(name) if hasattr(item, "read")]
+    if not items:
+        return None
+    if len(items) != 1:
+        raise InvalidRequestError(f"at most one {name} is allowed", param=name)
+    raw = await items[0].read()
+    try:
+        return Image.open(BytesIO(raw)).convert("RGB")
+    except (OSError, Image.UnidentifiedImageError) as trans:
+        raise InvalidRequestError(
+            f"{name} must be a readable image file",
+            param=name,
+        ) from trans
 
 
 def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
@@ -181,6 +223,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             loras=req.loras,
             negative_prompt=req.negative_prompt,
             strength=req.strength,
+            stack=_stack_id(engine),
         )
         return _job_response(store, job, status_code=202)
 
@@ -273,18 +316,73 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             strength=req.strength,
             mask=mask_image,
             inpainting_mask_invert=invert,
+            stack=_stack_id(engine),
         )
         return _job_response(store, job, status_code=202)
 
     @app.post("/v1/videos/generations")
-    async def video_generations(payload: dict) -> JSONResponse:
+    async def video_generations(request: Request) -> JSONResponse:
         _require_ready(engine)
+        family = engine.stack.family
+        first_frame = None
+        last_frame = None
+        ref_images: list[Image.Image] = []
+        content_type = (request.headers.get("content-type") or "").lower()
+        if "multipart/form-data" in content_type:
+            form = await request.form()
+            payload = {
+                "prompt": form.get("prompt"),
+                "model": form.get("model"),
+                "size": form.get("size"),
+                "seed": form.get("seed"),
+                "steps": form.get("steps"),
+                "video_frames": form.get("video_frames"),
+                "mode": form.get("mode"),
+            }
+            first_frame = await _read_optional_image(form, "first_frame")
+            last_frame = await _read_optional_image(form, "last_frame")
+            if last_frame is not None and first_frame is None:
+                raise InvalidRequestError(
+                    "last_frame requires first_frame",
+                    param="last_frame",
+                )
+            if family != "comfy" and (first_frame is not None or last_frame is not None):
+                param = "first_frame" if first_frame is not None else "last_frame"
+                raise InvalidRequestError(f"{param} is not supported", param=param)
+            for item in form.getlist("ref_image"):
+                if not hasattr(item, "read"):
+                    continue
+                raw = await item.read()
+                try:
+                    ref_images.append(Image.open(BytesIO(raw)).convert("RGB"))
+                except (OSError, Image.UnidentifiedImageError) as trans:
+                    raise InvalidRequestError(
+                        "ref_image must be a readable image file",
+                        param="ref_image",
+                    ) from trans
+            if len(ref_images) > 9:
+                raise InvalidRequestError("at most 9 ref_image files are allowed", param="ref_image")
+        else:
+            raw = await request.body()
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as trans:
+                raise InvalidRequestError("json body is required", param="body") from trans
+            if not isinstance(payload, dict):
+                raise InvalidRequestError("json body is required", param="body")
         req = parse_video_request(
             payload,
             limits=engine.stack.limits,
-            family=engine.stack.family,
+            family=family,
             model_id=_stack_id(engine),
         )
+        if req.mode == "reference":
+            if first_frame is not None or last_frame is not None:
+                raise InvalidRequestError("first_frame is not used in reference mode", param="first_frame")
+            if not ref_images:
+                raise InvalidRequestError("at least one ref_image is required", param="ref_image")
+        elif ref_images:
+            raise InvalidRequestError("ref_image requires mode=reference", param="ref_image")
         job = store.enqueue(
             kind="video",
             prompt=req.prompt,
@@ -294,6 +392,11 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             steps=req.steps,
             loras=(),
             frames=req.frames,
+            first_frame=first_frame,
+            last_frame=last_frame,
+            mode=req.mode,
+            ref_images=ref_images or None,
+            stack=_stack_id(engine),
         )
         return _job_response(store, job, status_code=202)
 
@@ -372,6 +475,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             except (TypeError, KeyError, ValueError) as exc:
                 raise ServerError("job has no poster", status_code=500) from exc
             stem = filename_stem(job.id, job.created)
+            jpeg = stamp_jpeg_comment(jpeg, _export_comment(job))
             return Response(
                 content=jpeg,
                 media_type="image/jpeg",
@@ -383,6 +487,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         except ValueError as exc:
             raise ServerError("job image is not a png", status_code=500) from exc
         stem = filename_stem(job.id, job.created)
+        jpeg = stamp_jpeg_comment(jpeg, _export_comment(job))
         return Response(
             content=jpeg,
             media_type="image/jpeg",
@@ -396,6 +501,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             raise ServerError("job not found", status_code=404)
         png = _png_from_job(job)
         stem = filename_stem(job.id, job.created)
+        png = stamp_png_comment(png, _export_comment(job))
         return Response(
             content=png,
             media_type="image/png",
@@ -415,6 +521,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         except (TypeError, KeyError, IndexError, ValueError) as exc:
             raise ServerError("job video is not an mp4", status_code=500) from exc
         stem = filename_stem(job.id, job.created)
+        webm = stamp_mp4_comment(webm, _export_comment(job))
         return Response(
             content=webm,
             media_type="video/mp4",

@@ -20,32 +20,34 @@ def test_patch_workflow_sets_prompt_size_frames_steps():
     )
     node = graph["131"]["inputs"]
     assert node["prompt"] == "a fox"
-    assert node["width"] == 640
-    assert node["height"] == 352
+    assert node["width"] == 320
+    assert node["height"] == 192
     assert graph["127"]["inputs"]["unet_name"].endswith("activation_learned_HQ.safetensors")
     assert graph["129"]["inputs"]["noise_seed"] == 7
     assert abs(graph["133"]["inputs"]["value"] - 56 / 24) < 1e-3
     assert graph["124"]["inputs"]["steps"] == 8
     assert graph["167"]["inputs"]["steps"] == 6
-    assert graph["164"]["inputs"]["width"] == 1280
-    assert graph["164"]["inputs"]["height"] == 704
-    assert graph["160"]["inputs"]["width"] == 1280
-    assert graph["160"]["inputs"]["height"] == 704
+    assert graph["164"]["inputs"]["width"] == 640
+    assert graph["164"]["inputs"]["height"] == 352
+    assert graph["160"]["inputs"]["width"] == 640
+    assert graph["160"]["inputs"]["height"] == 352
     assert graph["173"]["inputs"]["model"] == ["127", 0]
     assert graph["128"]["inputs"]["clip_name"] == "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
     assert graph["160"]["inputs"]["offload_model"] is True
     assert graph["162"]["inputs"]["tile_size_mode"] == "specific_size"
-    assert graph["162"]["inputs"]["upscale_width"] == 1280
-    assert graph["162"]["inputs"]["upscale_height"] == 704
+    assert graph["162"]["inputs"]["upscale_width"] == 640
+    assert graph["162"]["inputs"]["upscale_height"] == 352
+    assert graph["162"]["inputs"]["tile_width"] == 384
+    assert graph["162"]["inputs"]["tile_height"] == 352
 
 
-def test_patch_workflow_doubles_stage2_to_1080p_pair():
+def test_patch_workflow_uses_size_as_final_and_halves_stage1():
     path = Path(__file__).resolve().parents[1] / "stacks" / "10eros-max-turbo-beta7.json"
     graph = patch_workflow(
         load_workflow(path),
         prompt="a fox",
-        width=960,
-        height=544,
+        width=1920,
+        height=1088,
         frames=56,
         steps=8,
         seed=7,
@@ -58,6 +60,95 @@ def test_patch_workflow_doubles_stage2_to_1080p_pair():
     assert graph["160"]["inputs"]["height"] == 1088
     assert graph["162"]["inputs"]["upscale_width"] == 1920
     assert graph["162"]["inputs"]["upscale_height"] == 1088
+    assert graph["162"]["inputs"]["tile_width"] == 1024
+    assert graph["162"]["inputs"]["tile_height"] == 1088
+    assert graph["162"]["inputs"]["spatial_w_overlap"] == 128
+    assert graph["162"]["inputs"]["fade_width"] == 64
+    assert graph["162"]["inputs"]["masked_area_noise"] == 0.08
+    assert graph["162"]["inputs"]["grid_cols"] == 2
+    assert graph["162"]["inputs"]["grid_rows"] == 1
+    assert "first_frame" not in graph["131"]["inputs"]
+    assert "last_frame" not in graph["131"]["inputs"]
+
+
+def test_patch_workflow_wires_first_last_load_image():
+    path = Path(__file__).resolve().parents[1] / "stacks" / "10eros-max-turbo-beta7.json"
+    graph = patch_workflow(
+        load_workflow(path),
+        prompt="a fox",
+        width=1920,
+        height=1088,
+        frames=56,
+        steps=8,
+        seed=7,
+        first_frame_name="first.png",
+        last_frame_name="last.png",
+    )
+    first = graph["131"]["inputs"]["first_frame"]
+    last = graph["131"]["inputs"]["last_frame"]
+    assert first[1] == 0 and last[1] == 0
+    assert graph[first[0]]["class_type"] == "LoadImage"
+    assert graph[first[0]]["inputs"]["image"] == "first.png"
+    assert graph[last[0]]["class_type"] == "LoadImage"
+    assert graph[last[0]]["inputs"]["image"] == "last.png"
+    assert "first_frame" not in graph["164"]["inputs"]
+
+
+def test_patch_workflow_reference_swaps_cond_and_wires_pictures():
+    path = Path(__file__).resolve().parents[1] / "stacks" / "10eros-max-turbo-beta7.json"
+    graph = patch_workflow(
+        load_workflow(path),
+        prompt="a girl dances",
+        width=1920,
+        height=1088,
+        frames=56,
+        steps=8,
+        seed=7,
+        mode="reference",
+        ref_image_names=["a.png", "b.png"],
+        ref_image_size="match",
+    )
+    assert graph["131"]["class_type"] == "MiniMaxH3ReferenceToVideo"
+    assert graph["164"]["class_type"] == "MiniMaxH3ReferenceToVideo"
+    assert "<Picture 1>" in graph["131"]["inputs"]["prompt"]
+    assert "<Picture 2>" in graph["131"]["inputs"]["prompt"]
+    assert graph["131"]["inputs"]["ref_image_size"] == "match"
+    assert "distilled_adapter" not in graph["131"]["inputs"]
+    pic0 = graph["131"]["inputs"]["ref_images.ref_image_0"]
+    pic1 = graph["131"]["inputs"]["ref_images.ref_image_1"]
+    assert "ref_image_0" not in graph["131"]["inputs"]
+    assert graph[pic0[0]]["inputs"]["image"] == "a.png"
+    assert graph[pic1[0]]["inputs"]["image"] == "b.png"
+    assert graph["164"]["inputs"]["ref_images.ref_image_0"] == pic0
+    assert graph["164"]["inputs"]["ref_images.ref_image_1"] == pic1
+
+
+def test_patch_workflow_3x2_tiles():
+    path = Path(__file__).resolve().parents[1] / "stacks" / "10eros-max-turbo-beta7.json"
+    graph = patch_workflow(
+        load_workflow(path),
+        prompt="a fox",
+        width=1920,
+        height=1088,
+        frames=56,
+        steps=8,
+        seed=7,
+        tile_cols=3,
+        tile_rows=2,
+        tile_overlap=128,
+        tile_fade=64,
+        masked_area_noise=0.08,
+    )
+    split = graph["162"]["inputs"]
+    assert split["grid_cols"] == 3
+    assert split["grid_rows"] == 2
+    assert split["tile_width"] == 736
+    assert split["tile_height"] == 608
+    assert split["spatial_w_overlap"] == 128
+    assert split["spatial_h_overlap"] == 128
+    assert split["fade_width"] == 64
+    assert split["fade_height"] == 64
+    assert split["masked_area_noise"] == 0.08
 
 
 def test_comfy_client_posts_prompt_and_reads_history(tmp_path):

@@ -93,6 +93,10 @@ class Engine(Protocol):
         seed: int | None,
         steps: int,
         frames: int,
+        first_frame: Image.Image | None = None,
+        last_frame: Image.Image | None = None,
+        mode: str = "generate",
+        ref_images: list[Image.Image] | None = None,
     ) -> VideoResult: ...
 
 
@@ -283,6 +287,10 @@ class GGUFEngine:
         seed: int | None,
         steps: int,
         frames: int,
+        first_frame: Image.Image | None = None,
+        last_frame: Image.Image | None = None,
+        mode: str = "generate",
+        ref_images: list[Image.Image] | None = None,
     ) -> VideoResult:
         with self._lock:
             children = self._children
@@ -294,6 +302,11 @@ class GGUFEngine:
                     comfy = self._comfy
                     if comfy is None:
                         raise ServerError("model is still loading", status_code=503)
+                    if mode == "reference" and not ref_images:
+                        raise InvalidRequestError(
+                            "at least one ref_image is required",
+                            param="ref_image",
+                        )
                     webm, poster, fps, frame_count = comfy.video(
                         prompt=prompt,
                         width=width,
@@ -301,12 +314,27 @@ class GGUFEngine:
                         seed=seed,
                         steps=steps,
                         frames=frames,
+                        first_frame=first_frame,
+                        last_frame=last_frame,
+                        mode=mode,
+                        ref_images=ref_images,
                     )
                     out_w, out_h = width, height
                 elif family == "h3v":
                     sd = self._sd
                     if sd is None:
                         raise ServerError("model is still loading", status_code=503)
+                    if first_frame is not None or last_frame is not None:
+                        param = "first_frame" if first_frame is not None else "last_frame"
+                        raise InvalidRequestError(
+                            f"{param} is not supported",
+                            param=param,
+                        )
+                    if mode == "reference" or ref_images:
+                        raise InvalidRequestError(
+                            "reference is not supported on this stack",
+                            param="mode",
+                        )
                     webm, poster, fps, frame_count = sd.video(
                         prompt=prompt,
                         width=width,

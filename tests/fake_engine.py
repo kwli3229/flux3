@@ -146,6 +146,10 @@ class FakeEngine:
         seed: int | None,
         steps: int,
         frames: int,
+        first_frame: Image.Image | None = None,
+        last_frame: Image.Image | None = None,
+        mode: str = "generate",
+        ref_images: list[Image.Image] | None = None,
     ) -> VideoResult:
         self.video_calls.append(
             {
@@ -155,6 +159,10 @@ class FakeEngine:
                 "seed": seed,
                 "steps": steps,
                 "frames": frames,
+                "mode": mode,
+                "ref_images": None if not ref_images else [im.size for im in ref_images],
+                "first_frame": None if first_frame is None else first_frame.size,
+                "last_frame": None if last_frame is None else last_frame.size,
             }
         )
         stack = self.stack

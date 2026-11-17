@@ -28,6 +28,9 @@ const seedEl = document.getElementById("seed");
 let seedChoice = "";
 const tabGenerate = document.getElementById("tab-generate");
 const tabEdit = document.getElementById("tab-edit");
+const tabRef2v = document.getElementById("tab-ref2v");
+const tabSwap = document.getElementById("tab-swap");
+const tabLongtake = document.getElementById("tab-longtake");
 const drop = document.getElementById("drop");
 const fileInput = document.getElementById("images");
 const thumbs = document.getElementById("thumbs");
@@ -226,7 +229,9 @@ function overlayForm(bag, form) {
     setSeedChoice(seedEl.value ? "fixed" : "");
   }
   document.getElementById("lora").value = bag.lora || "";
-  setTab(isVideoStack() || bag.mode === "generate" ? "generate" : "edit");
+  setTab(bag.mode === "reference" && isComfyVideo()
+    ? "reference"
+    : (isVideoStack() || bag.mode === "generate" ? "generate" : "edit"));
   if (form.negative_prompt !== null && Object.prototype.hasOwnProperty.call(bag, "negative_prompt")) {
     negativeEl.value = bag.negative_prompt;
   }
@@ -264,6 +269,7 @@ function bindStack(row) {
 
 let switchInFlight = false;
 let jobInFlight = false;
+let runLockTimer = null;
 let applySeq = 0;
 let healthOk = false;
 let healthTimer = null;
@@ -298,25 +304,47 @@ function isVideoStack() {
   return stackForm.family === "h3v" || stackForm.family === "comfy";
 }
 
+function isComfyVideo() {
+  return stackForm.family === "comfy";
+}
+
+function isReferenceMode() {
+  return isComfyVideo() && mode === "reference";
+}
+
 function setTab(next) {
-  if (isVideoStack()) next = "generate";
+  if (isVideoStack() && next === "edit") next = "generate";
+  if (!isComfyVideo() && next === "reference") next = "generate";
   mode = next;
   tabGenerate.classList.toggle("active", mode === "generate");
   tabEdit.classList.toggle("active", mode === "edit");
+  tabRef2v.classList.toggle("active", mode === "reference");
+  tabSwap.classList.toggle("active", mode === "swap");
+  tabLongtake.classList.toggle("active", mode === "longtake");
   tabEdit.hidden = isVideoStack();
-  editFiles.classList.toggle("hidden", mode !== "edit");
+  tabRef2v.hidden = !isVideoStack();
+  tabRef2v.disabled = !isComfyVideo();
+  tabSwap.hidden = !isVideoStack();
+  tabLongtake.hidden = !isVideoStack();
+  editFiles.classList.toggle("hidden", mode !== "edit" && mode !== "reference" && !(isComfyVideo() && mode === "generate"));
   const omitBtn = sizePresets.querySelector('[data-size=""]');
   omitBtn.disabled = mode !== "edit";
-  if (mode === "generate" && sizeChoice === "") {
+  if ((mode === "generate" || mode === "reference") && sizeChoice === "") {
     setSizeChoice(stackForm.default_size);
   }
   strengthWrap.hidden = stackForm.strength === null || mode !== "edit";
   framesWrap.hidden = !isVideoStack();
+  if (isComfyVideo()) {
+    if (mode === "reference") dropHint.textContent = "Drop 1–9 stills as <Picture i>";
+    else dropHint.textContent = "Drop first, then last frame (optional)";
+    renderThumbs();
+  }
 }
 
 setTab("edit");
 tabGenerate.addEventListener("click", () => setTab("generate"));
 tabEdit.addEventListener("click", () => setTab("edit"));
+tabRef2v.addEventListener("click", () => setTab("reference"));
 sizePresets.addEventListener("click", (event) => {
   const btn = event.target.closest(".size-btn");
   if (!btn || btn.disabled) return;
@@ -350,6 +378,17 @@ function seedValue() {
 
 function setRunEnabled() {
   submit.disabled = !healthOk || switchInFlight || jobInFlight;
+}
+
+function lockRun(ms) {
+  jobInFlight = true;
+  setRunEnabled();
+  if (runLockTimer) clearTimeout(runLockTimer);
+  runLockTimer = setTimeout(() => {
+    jobInFlight = false;
+    runLockTimer = null;
+    setRunEnabled();
+  }, ms);
 }
 
 function setHealthPoll(ms) {
@@ -415,7 +454,11 @@ function renderThumbs() {
   refFiles.forEach((file, index) => {
     const li = document.createElement("li");
     const img = document.createElement("img");
-    img.alt = "ref " + (index + 1);
+    img.alt = isReferenceMode()
+      ? "Picture " + (index + 1)
+      : isComfyVideo()
+        ? (index === 0 ? "first frame" : "last frame")
+        : "ref " + (index + 1);
     img.src = URL.createObjectURL(file);
     const btn = document.createElement("button");
     btn.type = "button";
@@ -440,8 +483,17 @@ function renderThumbs() {
     });
     li.appendChild(img);
     li.appendChild(btn);
-    li.appendChild(show);
-    if (index === 0) {
+    if (isComfyVideo()) {
+      const label = document.createElement("span");
+      label.className = "thumb-label";
+      label.textContent = isReferenceMode()
+        ? "<Picture " + (index + 1) + ">"
+        : (index === 0 ? "first" : "last");
+      li.appendChild(label);
+    } else {
+      li.appendChild(show);
+    }
+    if (index === 0 && !isComfyVideo()) {
       const maskBtn = document.createElement("button");
       maskBtn.type = "button";
       maskBtn.className = "mask";
@@ -931,7 +983,7 @@ function shouldAutosize() {
 function addFiles(list) {
   const incoming = Array.from(list || []).filter(isImageFile);
   if (!incoming.length) return;
-  const cap = stackForm.max_edit_images;
+  const cap = isComfyVideo() ? (isReferenceMode() ? 9 : 2) : stackForm.max_edit_images;
   if (cap === 1) {
     const old = refFiles[0];
     if (old && old !== incoming[0]) {
@@ -947,7 +999,7 @@ function addFiles(list) {
       if (refFiles.length >= cap) break;
       refFiles.push(file);
     }
-    if (wasEmpty && refFiles.length && shouldAutosize()) autosizeFromFile(refFiles[0]);
+    if (wasEmpty && refFiles.length && shouldAutosize() && !isVideoStack()) autosizeFromFile(refFiles[0]);
   }
   renderThumbs();
 }
@@ -960,7 +1012,11 @@ function applyForm(form) {
   stepsEl.value = String(form.default_steps);
   setSizeChoice("");
   const cap = form.max_edit_images;
-  dropHint.textContent = cap === 1 ? "Drop 1 image or click" : "Drop 1–" + cap + " images or click";
+  if (form.family === "comfy") {
+    dropHint.textContent = "Drop first, then last frame (optional)";
+  } else {
+    dropHint.textContent = cap === 1 ? "Drop 1 image or click" : "Drop 1–" + cap + " images or click";
+  }
   renderThumbs();
   renderCaptionList();
   if (form.negative_prompt === null) {
@@ -1075,12 +1131,12 @@ fileInput.addEventListener("change", () => {
 });
 document.addEventListener("dragover", (event) => {
   event.preventDefault();
-  if (mode === "edit") drop.classList.add("drag");
+  if (mode === "edit" || mode === "reference" || (isComfyVideo() && mode === "generate")) drop.classList.add("drag");
 });
 document.addEventListener("drop", (event) => {
   event.preventDefault();
   drop.classList.remove("drag");
-  if (mode !== "edit") return;
+  if (mode !== "edit" && mode !== "reference" && !(isComfyVideo() && mode === "generate")) return;
   addFiles(event.dataTransfer.files);
 });
 
@@ -1112,6 +1168,10 @@ async function waitJob(id, onStatus) {
     if (!job) throw new Error(res.statusText);
     onStatus(jobLine(job));
     if (job.status === "succeeded") {
+      if (job.kind === "video") {
+        if (!job.result) throw new Error("job succeeded without output");
+        return job;
+      }
       if (!job.result || !job.result.data || !job.result.data[0]) {
         throw new Error("job succeeded without output");
       }
@@ -1324,6 +1384,7 @@ setInterval(pollJobs, 1000);
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (jobInFlight || !healthOk || switchInFlight) return;
   const prompt = document.getElementById("prompt").value.trim();
   if (!prompt) {
     showError("prompt is required");
@@ -1339,13 +1400,15 @@ form.addEventListener("submit", async (event) => {
       return;
     }
   }
+  if (isReferenceMode() && !refFiles.length) {
+    showError("drop at least one still for Reference");
+    return;
+  }
   hideError();
   previewPinned = false;
-  jobInFlight = true;
-  submit.disabled = true;
-  setRunEnabled();
+  lockRun(2000);
   statusEl.hidden = false;
-  statusEl.textContent = isVideoStack() ? "waiting for video…" : "waiting for image…";
+  statusEl.textContent = isVideoStack() ? "queued…" : "queued…";
   const steps = Number(document.getElementById("steps").value);
   const seedRaw = seedValue();
   const lora = parseLora(document.getElementById("lora").value);
@@ -1353,17 +1416,39 @@ form.addEventListener("submit", async (event) => {
   try {
     let res;
     if (isVideoStack()) {
-      const body = { prompt };
-      if (size) body.size = size;
-      if (steps) body.steps = steps;
-      if (seedRaw !== "") body.seed = Number(seedRaw);
       const frames = Number(framesEl.value);
-      if (frames) body.video_frames = frames;
-      res = await fetch("/v1/videos/generations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      if (isReferenceMode()) {
+        const data = new FormData();
+        data.append("prompt", prompt);
+        data.append("mode", "reference");
+        if (size) data.append("size", size);
+        if (steps) data.append("steps", String(steps));
+        if (seedRaw !== "") data.append("seed", seedRaw);
+        if (frames) data.append("video_frames", String(frames));
+        for (const file of refFiles) data.append("ref_image", file);
+        res = await fetch("/v1/videos/generations", { method: "POST", body: data });
+      } else if (isComfyVideo() && refFiles.length) {
+        const data = new FormData();
+        data.append("prompt", prompt);
+        if (size) data.append("size", size);
+        if (steps) data.append("steps", String(steps));
+        if (seedRaw !== "") data.append("seed", seedRaw);
+        if (frames) data.append("video_frames", String(frames));
+        data.append("first_frame", refFiles[0]);
+        if (refFiles[1]) data.append("last_frame", refFiles[1]);
+        res = await fetch("/v1/videos/generations", { method: "POST", body: data });
+      } else {
+        const body = { prompt };
+        if (size) body.size = size;
+        if (steps) body.steps = steps;
+        if (seedRaw !== "") body.seed = Number(seedRaw);
+        if (frames) body.video_frames = frames;
+        res = await fetch("/v1/videos/generations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      }
     } else if (mode === "generate") {
       const body = { prompt };
       if (size) body.size = size;
@@ -1400,11 +1485,8 @@ form.addEventListener("submit", async (event) => {
     const json = await res.json().catch(() => null);
     if (res.status === 202) {
       currentJobId = json.id;
-      const job = await waitJob(json.id, (line) => {
-        statusEl.textContent = line;
-      });
-      showPreview(job);
-      renderLists(window._jobsCache || []);
+      statusEl.textContent = "queued";
+      pollJobs();
       return;
     }
     if (!res.ok) {
@@ -1416,8 +1498,8 @@ form.addEventListener("submit", async (event) => {
   } catch (err) {
     showError(String(err && err.message ? err.message : err));
   } finally {
-    jobInFlight = false;
-    setRunEnabled();
-    statusEl.hidden = true;
+    if (statusEl.textContent === "queued" || statusEl.textContent === "queued…") {
+      statusEl.hidden = true;
+    }
   }
 });

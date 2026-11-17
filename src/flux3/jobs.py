@@ -67,6 +67,11 @@ class Job:
     mask: Image.Image | None = None
     inpainting_mask_invert: bool = False
     frames: int | None = None
+    first_frame: Image.Image | None = None
+    last_frame: Image.Image | None = None
+    mode: str = "generate"
+    ref_images: list[Image.Image] | None = None
+    stack: str = ""
     result: dict | None = None
     error: dict | None = None
     finished_at: float | None = None
@@ -109,6 +114,11 @@ class JobStore:
         mask: Image.Image | None = None,
         inpainting_mask_invert: bool = False,
         frames: int | None = None,
+        first_frame: Image.Image | None = None,
+        last_frame: Image.Image | None = None,
+        mode: str = "generate",
+        ref_images: list[Image.Image] | None = None,
+        stack: str = "",
     ) -> Job:
         with self._cv:
             self._expire_locked()
@@ -131,6 +141,11 @@ class JobStore:
                 mask=mask,
                 inpainting_mask_invert=inpainting_mask_invert,
                 frames=frames,
+                first_frame=first_frame,
+                last_frame=last_frame,
+                mode=mode,
+                ref_images=list(ref_images) if ref_images else None,
+                stack=stack,
             )
             self._jobs[job.id] = job
             self._queue.append(job.id)
@@ -157,6 +172,9 @@ class JobStore:
             job.status = "cancelled"
             job.images = None
             job.mask = None
+            job.first_frame = None
+            job.last_frame = None
+            job.ref_images = None
             job.finished_at = self._time()
             return job
 
@@ -174,6 +192,8 @@ class JobStore:
                 "created": job.created,
                 "filename_stem": filename_stem(job.id, job.created),
                 "kind": job.kind,
+                "stack": job.stack,
+                "seed": job.seed,
                 "status": job.status,
                 "queue_position": position,
                 "result": job.result,
@@ -255,8 +275,15 @@ class JobStore:
         assert engine is not None
         images = job.images
         mask = job.mask
+        first_frame = job.first_frame
+        last_frame = job.last_frame
+        mode = job.mode
+        ref_images = job.ref_images
         job.images = None
         job.mask = None
+        job.first_frame = None
+        job.last_frame = None
+        job.ref_images = None
         try:
             if job.kind == "video":
                 assert job.width is not None and job.height is not None
@@ -268,6 +295,10 @@ class JobStore:
                     seed=job.seed,
                     steps=job.steps,
                     frames=job.frames,
+                    first_frame=first_frame,
+                    last_frame=last_frame,
+                    mode=mode,
+                    ref_images=ref_images,
                 )
                 payload = video_payload(result_v)
             elif job.kind == "generate":

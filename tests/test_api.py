@@ -17,6 +17,7 @@ from tests.fake_engine import (
     FakeEngine,
     LoadingEngine,
     tiny_jpeg_bytes,
+    tiny_png_bytes,
 )
 
 
@@ -69,6 +70,12 @@ def test_models_lists_every_stack_with_loaded_flag():
             "min_frames",
             "max_frames",
             "default_frames",
+            "tile_cols",
+            "tile_rows",
+            "tile_overlap",
+            "tile_fade",
+            "masked_area_noise",
+            "ref_image_size",
         }
     klein = next(row for row in body["data"] if row["id"] == "flux-3-klein")
     assert klein["family"] == "klein"
@@ -90,6 +97,12 @@ def test_models_form_follows_each_stack():
         "min_frames": None,
         "max_frames": None,
         "default_frames": None,
+        "tile_cols": None,
+        "tile_rows": None,
+        "tile_overlap": None,
+        "tile_fade": None,
+        "masked_area_noise": None,
+        "ref_image_size": None,
     }
     assert xl["form"]["min_steps"] == 8
     assert xl["form"]["max_steps"] == 12
@@ -264,6 +277,10 @@ def test_root_serves_html_ui():
     assert 'id="download-mp4"' in body
     assert 'id="frames-wrap"' in body
     assert 'id="frames"' in body
+    assert 'id="tab-ref2v"' in body
+    assert 'id="tab-swap"' in body
+    assert 'id="tab-longtake"' in body
+    assert ">ref2v<" in body
     jpeg_idx = body.find('id="download-jpeg"')
     png_idx = body.find('id="download-png"')
     assert 0 <= jpeg_idx < png_idx
@@ -965,6 +982,14 @@ def test_ui_js_polls_jobs():
     assert "resultVideo.autoplay = false" in js
     assert "/v1/videos/generations" in js
     assert "video_frames" in js
+    assert "2000" in js
+    assert "waitJob(json.id" not in js
+    assert "first_frame" in js
+    assert "last_frame" in js
+    assert 'mode", "reference"' in js or 'append("mode", "reference")' in js
+    assert "ref_image" in js
+    assert 'id="tab-ref2v"' in (Path(__file__).resolve().parents[1] / "src/flux3/static/index.html").read_text()
+    assert 'id="tab-swap"' in js or 'tab-swap' in (Path(__file__).resolve().parents[1] / "src/flux3/static/index.html").read_text()
     assert "showImage(json.id" not in js
     assert 'download="flux3.jpg"' not in js
     assert "sizeChoice" in js
@@ -1227,7 +1252,12 @@ def test_job_jpeg_and_png_file_routes():
     assert jpeg.headers["content-type"].startswith("image/jpeg")
     assert f'filename="{stem}.jpg"' in jpeg.headers["content-disposition"]
     assert "inline" in jpeg.headers["content-disposition"]
-    assert jpeg.content == jpeg_b64
+    comment = Image.open(BytesIO(jpeg.content)).info.get("comment")
+    if isinstance(comment, bytes):
+        comment = comment.decode("utf-8", "replace")
+    assert "prompt=fox" in comment
+    assert "stack=flux-3-klein" in comment
+    assert "kind=generate" in comment
 
     png = client.get(f"/v1/jobs/{job_id}/png")
     assert png.status_code == 200
@@ -1235,6 +1265,10 @@ def test_job_jpeg_and_png_file_routes():
     assert f'filename="{stem}.png"' in png.headers["content-disposition"]
     assert "attachment" in png.headers["content-disposition"]
     assert png.content.startswith(b"\x89PNG")
+    png_info = Image.open(BytesIO(png.content))
+    png_comment = png_info.info.get("Comment") or png_info.text.get("Comment")
+    assert "prompt=fox" in png_comment
+    assert "kind=generate" in png_comment
 
     json_job = client.get(f"/v1/jobs/{job_id}")
     assert json_job.json()["result"]["output_format"] == "jpeg"
@@ -1315,7 +1349,11 @@ def test_video_generate_returns_webm_job():
     jpeg = client.get(f"/v1/jobs/{job['id']}/jpeg")
     assert jpeg.status_code == 200
     assert jpeg.headers["content-type"].startswith("image/jpeg")
-    assert jpeg.content == tiny_jpeg_bytes()
+    comment = Image.open(BytesIO(jpeg.content)).info.get("comment")
+    if isinstance(comment, bytes):
+        comment = comment.decode("utf-8", "replace")
+    assert "prompt=a fox trots through snow" in comment
+    assert "kind=generate" in comment
     png = client.get(f"/v1/jobs/{job['id']}/png")
     assert png.status_code == 409
 
@@ -1367,6 +1405,90 @@ def test_video_on_klein_is_400():
     assert response.json()["error"]["param"] == "family"
 
 
+def test_video_comfy_multipart_first_last():
+    engine = FakeEngine()
+    engine.switch("10eros-max-turbo-beta7")
+    client = TestClient(create_app(engine))
+    first = tiny_png_bytes()
+    last = tiny_png_bytes()
+    response = client.post(
+        "/v1/videos/generations",
+        data={"prompt": "a tiger in a forest", "size": "1920x1080", "video_frames": "56"},
+        files={
+            "first_frame": ("first.png", first, "image/png"),
+            "last_frame": ("last.png", last, "image/png"),
+        },
+    )
+    assert response.status_code == 202
+    done = _wait_job(client, response.json()["id"])
+    assert done["status"] == "succeeded"
+    call = engine.video_calls[0]
+    assert call["first_frame"] == (1, 1)
+    assert call["last_frame"] == (1, 1)
+    assert call["width"] == 1920
+    assert call["height"] == 1088
+
+
+def test_video_jpeg_body_is_400_not_500():
+    engine = FakeEngine()
+    engine.switch("10eros-max-turbo-beta7")
+    client = TestClient(create_app(engine))
+    jpeg = tiny_jpeg_bytes()
+    response = client.post(
+        "/v1/videos/generations",
+        content=jpeg,
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "body"
+
+
+def test_video_comfy_multipart_reference_stills():
+    engine = FakeEngine()
+    engine.switch("10eros-max-turbo-beta7")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/videos/generations",
+        data={"prompt": "a girl dances", "mode": "reference", "size": "1920x1080"},
+        files=[
+            ("ref_image", ("a.png", tiny_png_bytes(), "image/png")),
+            ("ref_image", ("b.png", tiny_png_bytes(), "image/png")),
+        ],
+    )
+    assert response.status_code == 202
+    done = _wait_job(client, response.json()["id"])
+    assert done["status"] == "succeeded"
+    call = engine.video_calls[0]
+    assert call["mode"] == "reference"
+    assert call["ref_images"] == [(1, 1), (1, 1)]
+    assert call["first_frame"] is None
+
+
+def test_video_reference_without_stills_is_400():
+    engine = FakeEngine()
+    engine.switch("10eros-max-turbo-beta7")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/videos/generations",
+        json={"prompt": "a girl dances", "mode": "reference"},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "ref_image"
+
+
+def test_video_h3v_rejects_first_frame_file():
+    engine = FakeEngine()
+    engine.switch("hyperflow-h3-flash-fl2va")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/videos/generations",
+        data={"prompt": "fox"},
+        files={"first_frame": ("first.png", tiny_png_bytes(), "image/png")},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "first_frame"
+
+
 def test_video_on_comfy_stack_is_202():
     engine = FakeEngine()
     engine.switch("10eros-max-turbo-beta7")
@@ -1380,10 +1502,17 @@ def test_video_on_comfy_stack_is_202():
     assert done["status"] == "succeeded"
     assert done["kind"] == "video"
     assert engine.video_calls[0]["frames"] == 56
-    assert engine.video_calls[0]["width"] == 960
-    assert engine.video_calls[0]["height"] == 544
+    assert engine.video_calls[0]["width"] == 1920
+    assert engine.video_calls[0]["height"] == 1088
     jpeg = client.get(f"/v1/jobs/{response.json()['id']}/jpeg")
     assert jpeg.status_code == 200
+    result = done["result"]
+    assert "b64_json" not in json.dumps(result)
+    assert "poster_b64" not in result
+    assert result["data"][0]["revised_prompt"] == "a fox trots through snow"
+    video = client.get(f"/v1/jobs/{response.json()['id']}/video")
+    assert video.status_code == 200
+    assert video.headers["content-type"].startswith("video/mp4")
 
 
 def test_image_generate_on_comfy_is_400():

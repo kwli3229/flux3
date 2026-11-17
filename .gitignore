@@ -19,4 +19,5 @@ models/**/*.safetensors
 models/**/*.gguf
 models/**/*.ckpt
 models/**/*.quantization.json
+inbox
 
