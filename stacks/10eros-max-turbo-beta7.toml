@@ -5,20 +5,25 @@ family = "comfy"
 workflow = "stacks/10eros-max-turbo-beta7.json"
 
 [weights]
-dit_repo = "TenStrip/10Eros-Max"
-dit_file = "10Eros_Max_h3_8stepTURBO_beta7_fix1.safetensors"
+dit_repo = "LokkenJP/TenEros_Max_optimized_learned"
+dit_file = "10Eros_Max_h3_8stepTURBO_beta7_fix1_activation_learned_HQ.safetensors"
 vae_repo = "Comfy-Org/MiniMax-H3"
 vae_file = "vae/minimax_h3_video_vae_fp16.safetensors"
 audio_vae_repo = "Comfy-Org/MiniMax-H3"
 audio_vae_file = "vae/minimax_h3_audio_vae_fp32.safetensors"
-te_repo = "unsloth/MiniMax-H3-GGUF"
-te_file = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+te_repo = "Comfy-Org/MiniMax-H3"
+te_file = "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+hires_upscaler_repo = "LBH-123-AI/Minimax_h3_latent_Upscaler"
+hires_upscaler_file = "minimax_h3_latent_upscaler_3d_conv_v1/minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors"
+hires_upscaler_as_file = "h3-latent-upscaler-3d.safetensors"
+semantic_bridge_repo = "speach1sdef178/MiniMax-H3-Semantic-Bridge"
+semantic_bridge_file = "MiniMaxH3_SemanticBridge_v1.safetensors"
 
 [limits]
 min_steps = 6
 max_steps = 8
 default_steps = 8
-default_size = "640x352"
+default_size = "960x544"
 max_edit_images = 0
 min_frames = 5
 max_frames = 362

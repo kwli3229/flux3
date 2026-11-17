@@ -55,6 +55,8 @@ class StackWeights:
     hires_upscaler_repo: str | None = None
     hires_upscaler_file: str | None = None
     hires_upscaler_as_file: str | None = None
+    semantic_bridge_repo: str | None = None
+    semantic_bridge_file: str | None = None
 
     def hires_upscaler_dest_name(self) -> str:
         name = self.hires_upscaler_as_file or (
@@ -132,6 +134,10 @@ def stack_form(stack: Stack) -> dict:
         "max_edit_images": stack.limits.max_edit_images,
         "negative_prompt": stack.sd.negative_prompt if supported else None,
         "strength": 0.3 if supported else None,
+        "family": stack.family,
+        "min_frames": stack.limits.min_frames,
+        "max_frames": stack.limits.max_frames,
+        "default_frames": stack.limits.default_frames,
     }
 
 
@@ -412,6 +418,21 @@ def _comfy_stack(data: dict, weights: dict, limits: dict) -> Stack:
         audio_vae_file=_need(weights, "audio_vae_file", str, param="weights.audio_vae_file"),
         te_repo=_need(weights, "te_repo", str, param="weights.te_repo"),
         te_file=_need(weights, "te_file", str, param="weights.te_file"),
+        hires_upscaler_repo=_optional(
+            weights, "hires_upscaler_repo", str, param="weights.hires_upscaler_repo"
+        ),
+        hires_upscaler_file=_optional(
+            weights, "hires_upscaler_file", str, param="weights.hires_upscaler_file"
+        ),
+        hires_upscaler_as_file=_optional(
+            weights, "hires_upscaler_as_file", str, param="weights.hires_upscaler_as_file"
+        ),
+        semantic_bridge_repo=_optional(
+            weights, "semantic_bridge_repo", str, param="weights.semantic_bridge_repo"
+        ),
+        semantic_bridge_file=_optional(
+            weights, "semantic_bridge_file", str, param="weights.semantic_bridge_file"
+        ),
     )
     return Stack(
         id=_need(data, "id", str, param="id"),

@@ -1,40 +1,462 @@
 {
-  "1": {
-    "class_type": "CLIPTextEncode",
+  "119": {
+    "class_type": "VAELoader",
     "inputs": {
-      "text": "PROMPT",
-      "clip": ["2", 0]
-    },
-    "_meta": { "title": "positive" }
+      "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+    }
   },
-  "3": {
-    "class_type": "EmptyH3Latent",
+  "120": {
+    "class_type": "VAELoader",
     "inputs": {
-      "width": 640,
-      "height": 352,
-      "frames": 56
-    },
-    "_meta": { "title": "latent" }
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    }
   },
-  "4": {
-    "class_type": "KSampler",
+  "121": {
+    "class_type": "VAEDecodeAudio",
     "inputs": {
-      "seed": 0,
-      "steps": 8,
-      "cfg": 1,
-      "sampler_name": "euler",
+      "samples": [
+        "163",
+        0
+      ],
+      "vae": [
+        "120",
+        0
+      ]
+    }
+  },
+  "122": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "163",
+        0
+      ],
+      "vae": [
+        "119",
+        0
+      ]
+    }
+  },
+  "123": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "_meta": {
+      "title": "Sampler"
+    }
+  },
+  "124": {
+    "class_type": "BasicScheduler",
+    "inputs": {
+      "model": [
+        "173",
+        0
+      ],
+      "denoise": 1,
       "scheduler": "simple",
-      "positive": ["1", 0],
-      "latent_image": ["3", 0]
+      "steps": 6
     },
-    "_meta": { "title": "sampler" }
+    "_meta": {
+      "title": "Scheduler (stage 1)"
+    }
   },
-  "9": {
+  "125": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "129",
+        0
+      ],
+      "guider": [
+        "126",
+        0
+      ],
+      "sampler": [
+        "123",
+        0
+      ],
+      "sigmas": [
+        "124",
+        0
+      ],
+      "latent_image": [
+        "131",
+        1
+      ]
+    }
+  },
+  "126": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "model": [
+        "173",
+        0
+      ],
+      "conditioning": [
+        "131",
+        0
+      ]
+    }
+  },
+  "127": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "weight_dtype": "default",
+      "unet_name": "10Eros_Max_h3_8stepTURBO_beta7_fix1_activation_learned_HQ.safetensors"
+    }
+  },
+  "128": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "type": "minimax",
+      "device": "default",
+      "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+    }
+  },
+  "129": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 757358688076805,
+      "control_after_generate": "randomize"
+    }
+  },
+  "130": {
+    "class_type": "CreateVideo",
+    "inputs": {
+      "images": [
+        "122",
+        0
+      ],
+      "audio": [
+        "121",
+        0
+      ],
+      "fps": 24,
+      "bit_depth": 8
+    }
+  },
+  "131": {
+    "class_type": "MiniMaxH3DistilledImageToVideo",
+    "inputs": {
+      "clip": [
+        "128",
+        0
+      ],
+      "vae": [
+        "119",
+        0
+      ],
+      "length": [
+        "132",
+        1
+      ],
+      "distilled_adapter": "MiniMaxH3_SemanticBridge_v1.safetensors",
+      "alpha": 0.1,
+      "magnitude_match": "per_token",
+      "prompt": "integrated_multimodal_description: [Shot 1] Photorealistic cinematic shot, 85mm lens at f/1.8, shallow depth of field with creamy bokeh. A beautiful young woman in her mid-twenties stands on a weathered wooden causeway stretching over a windswept beach, leaning back casually against the salt-faded white railing with one elbow resting on it, her weight shifted onto one hip in an effortlessly confident, playful stance.\n\nShe has vibrant honey-red auburn hair catching the golden hour light, loose strands whipping gently across her face and lifting in the warm ocean breeze, sunlit edges glowing like copper filaments against the sky. Her expression is a soft, genuine half-smile with slightly squinted eyes from the sunlight, radiating warmth, mischief, and quiet self-assurance. Faint freckles dust her nose and cheekbones.\n\nShe wears a flowing ivory-and-blush chiffon sundress that billows and ripples in the wind, fabric translucent where the low sun shines through it, hugging her figure then trailing away like liquid silk.\n\nBehind her the Atlantic horizon meets a dramatic sky painted in peach, apricot, and lavender, soft cirrus clouds streaked gold. Distant waves break in slow white foam; wet sand reflects the sunset like polished glass.\n\nWarm late-afternoon sunlight rakes across her face from camera-left, luminous rim lighting on her hair and shoulders. Natural skin texture, Kodak Portra 400 color science, soft film grain, cinematic teal-orange grading. The camera holds a medium-wide shot along the causeway, slightly below eye level. She looks toward the camera with a relaxed smile, then turns her face toward the sea. Single continuous shot, no cuts, no on-screen text.\n\noverall_soundscape: Soft ocean waves, distant seagulls, light wind across the wooden railing, chiffon fabric rustling.\n\nnon_diegetic_music: Gentle acoustic guitar, warm and unobtrusive.",
+      "width": 960,
+      "height": 544
+    },
+    "_meta": {
+      "title": "positive"
+    }
+  },
+  "132": {
+    "class_type": "ComfyMathExpression",
+    "inputs": {
+      "values.a": [
+        "133",
+        0
+      ],
+      "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+    }
+  },
+  "133": {
+    "class_type": "PrimitiveFloat",
+    "inputs": {
+      "value": 5
+    },
+    "_meta": {
+      "title": "Float (duration)"
+    }
+  },
+  "164": {
+    "class_type": "MiniMaxH3DistilledImageToVideo",
+    "inputs": {
+      "clip": [
+        "128",
+        0
+      ],
+      "vae": [
+        "119",
+        0
+      ],
+      "length": [
+        "132",
+        1
+      ],
+      "distilled_adapter": "MiniMaxH3_SemanticBridge_v1.safetensors",
+      "alpha": 0.1,
+      "magnitude_match": "per_token",
+      "prompt": "integrated_multimodal_description: [Shot 1] Photorealistic cinematic shot, 85mm lens at f/1.8, shallow depth of field with creamy bokeh. A beautiful young woman in her mid-twenties stands on a weathered wooden causeway stretching over a windswept beach, leaning back casually against the salt-faded white railing with one elbow resting on it, her weight shifted onto one hip in an effortlessly confident, playful stance.\n\nShe has vibrant honey-red auburn hair catching the golden hour light, loose strands whipping gently across her face and lifting in the warm ocean breeze, sunlit edges glowing like copper filaments against the sky. Her expression is a soft, genuine half-smile with slightly squinted eyes from the sunlight, radiating warmth, mischief, and quiet self-assurance. Faint freckles dust her nose and cheekbones.\n\nShe wears a flowing ivory-and-blush chiffon sundress that billows and ripples in the wind, fabric translucent where the low sun shines through it, hugging her figure then trailing away like liquid silk.\n\nBehind her the Atlantic horizon meets a dramatic sky painted in peach, apricot, and lavender, soft cirrus clouds streaked gold. Distant waves break in slow white foam; wet sand reflects the sunset like polished glass.\n\nWarm late-afternoon sunlight rakes across her face from camera-left, luminous rim lighting on her hair and shoulders. Natural skin texture, Kodak Portra 400 color science, soft film grain, cinematic teal-orange grading. The camera holds a medium-wide shot along the causeway, slightly below eye level. She looks toward the camera with a relaxed smile, then turns her face toward the sea. Single continuous shot, no cuts, no on-screen text.\n\noverall_soundscape: Soft ocean waves, distant seagulls, light wind across the wooden railing, chiffon fabric rustling.\n\nnon_diegetic_music: Gentle acoustic guitar, warm and unobtrusive.",
+      "width": 1920,
+      "height": 1088
+    },
+    "_meta": {
+      "title": "Upscale conditioning + Semantic Bridge (must match W/H)"
+    }
+  },
+  "160": {
+    "class_type": "MMH3LatentUpscaleWithModelParams",
+    "inputs": {
+      "device": "cuda",
+      "precision": "fp16",
+      "offload_model": true,
+      "model_name": "h3-latent-upscaler-3d.safetensors",
+      "width": 1920,
+      "height": 1088
+    },
+    "_meta": {
+      "title": "H3 3D latent upscaler (fp16)"
+    }
+  },
+  "161": {
+    "class_type": "MMH3TemporalSplitParams",
+    "inputs": {
+      "chunk_length": 1020,
+      "temporal_overlap": 34,
+      "anchor_strength": 0.999
+    },
+    "_meta": {
+      "title": "Temporal split (chunk >= clip frames = OFF)"
+    }
+  },
+  "162": {
+    "class_type": "MMH3SpatialSplitParams",
+    "inputs": {
+      "upscale_width": 1920,
+      "upscale_height": 1088,
+      "tile_size_mode": "specific_size",
+      "tile_width": 512,
+      "tile_height": 384,
+      "grid_rows": 2,
+      "grid_cols": 2,
+      "spatial_w_overlap": 128,
+      "spatial_h_overlap": 128,
+      "fade_width": 32,
+      "fade_height": 32,
+      "min_tile_size": 256,
+      "overlap_mode": "earlier",
+      "overlap_blend": "linear",
+      "masked_area_noise": 0.0,
+      "brightness_match": false,
+      "dynamic_fade": "off",
+      "dynamic_fade_min": 32
+    },
+    "_meta": {
+      "title": "Spatial tiles (tile >= upscale size = OFF)"
+    }
+  },
+  "165": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 374948628947561,
+      "control_after_generate": "randomize"
+    },
+    "_meta": {
+      "title": "Upscale noise"
+    }
+  },
+  "167": {
+    "class_type": "BasicScheduler",
+    "inputs": {
+      "model": [
+        "173",
+        0
+      ],
+      "scheduler": "simple",
+      "steps": 6,
+      "denoise": 0.18
+    },
+    "_meta": {
+      "title": "Stage 2 sigmas"
+    }
+  },
+  "163": {
+    "class_type": "MMH3UltimateUpscale",
+    "inputs": {
+      "model": [
+        "173",
+        0
+      ],
+      "conditioning": [
+        "164",
+        0
+      ],
+      "latent": [
+        "125",
+        0
+      ],
+      "noise": [
+        "165",
+        0
+      ],
+      "sampler": [
+        "175",
+        0
+      ],
+      "sigmas": [
+        "167",
+        0
+      ],
+      "latent_upscale_param": [
+        "160",
+        0
+      ],
+      "temporal_split_param": [
+        "161",
+        0
+      ],
+      "spatial_split_param": [
+        "162",
+        0
+      ],
+      "cfg": 1
+    }
+  },
+  "170": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "125",
+        0
+      ],
+      "vae": [
+        "119",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Stage 1 decode (original)"
+    }
+  },
+  "171": {
+    "class_type": "VAEDecodeAudio",
+    "inputs": {
+      "samples": [
+        "125",
+        0
+      ],
+      "vae": [
+        "120",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Stage 1 audio (original)"
+    }
+  },
+  "172": {
+    "class_type": "CreateVideo",
+    "inputs": {
+      "images": [
+        "170",
+        0
+      ],
+      "audio": [
+        "171",
+        0
+      ],
+      "fps": 24,
+      "bit_depth": 8
+    },
+    "_meta": {
+      "title": "Original (before upscale)"
+    }
+  },
+  "173": {
+    "class_type": "ModelAttentionBackend",
+    "inputs": {
+      "model": [
+        "127",
+        0
+      ],
+      "attention": "comfy kitchen attention"
+    },
+    "_meta": {
+      "title": "Attention (Comfy Kitchen INT8)"
+    }
+  },
+  "175": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "_meta": {
+      "title": "Stage 2 sampler"
+    }
+  },
+  "150": {
+    "class_type": "SeedNode",
+    "inputs": {
+      "seed": 130638355255192,
+      "fixed": "randomize"
+    },
+    "_meta": {
+      "title": "Seed \u2014 randomize each run"
+    }
+  },
+  "155": {
     "class_type": "SaveVideo",
     "inputs": {
-      "filename_prefix": "flux3",
-      "format": "mp4"
+      "video": [
+        "172",
+        0
+      ],
+      "filename_prefix": "video/MiniMax_H3_Original",
+      "format": "auto",
+      "codec": "auto"
     },
-    "_meta": { "title": "save" }
+    "_meta": {
+      "title": "Save ORIGINAL (before upscale)"
+    }
+  },
+  "115": {
+    "class_type": "ResolutionSelector",
+    "inputs": {
+      "aspect_ratio": "9:16 (Portrait Widescreen)",
+      "megapixels": 0.4,
+      "multiple": 32
+    },
+    "_meta": {
+      "title": "Stage 1 resolution (8GB: 0.3\u20130.4 MP)"
+    }
+  },
+  "92": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "130",
+        0
+      ],
+      "filename_prefix": "video/MiniMax_H3_UltimateUpscale",
+      "format": "auto",
+      "codec": "auto"
+    },
+    "_meta": {
+      "title": "Save UPSCALED"
+    }
+  },
+  "152": {
+    "class_type": "ResolutionSelector",
+    "inputs": {
+      "aspect_ratio": "9:16 (Portrait Widescreen)",
+      "megapixels": 0.9,
+      "multiple": 32
+    },
+    "_meta": {
+      "title": "Stage 2 upscale size (8GB: 0.9 MP)"
+    }
   }
 }

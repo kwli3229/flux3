@@ -18,4 +18,5 @@ latent_upscale_models/*.ckpt
 models/**/*.safetensors
 models/**/*.gguf
 models/**/*.ckpt
+models/**/*.quantization.json
 

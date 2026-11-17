@@ -5,6 +5,8 @@ const negativeWrap = document.getElementById("negative-wrap");
 const negativeEl = document.getElementById("negative");
 const strengthWrap = document.getElementById("strength-wrap");
 const strengthEl = document.getElementById("strength");
+const framesWrap = document.getElementById("frames-wrap");
+const framesEl = document.getElementById("frames");
 const form = document.getElementById("form");
 const submit = document.getElementById("submit");
 const statusEl = document.getElementById("status");
@@ -12,6 +14,7 @@ const errorEl = document.getElementById("error");
 const resultEl = document.getElementById("result");
 const resultImg = document.getElementById("result-img");
 const resultVideo = document.getElementById("result-video");
+const videoDialog = document.getElementById("video-dialog");
 const revised = document.getElementById("revised");
 const downloadJpeg = document.getElementById("download-jpeg");
 const downloadPng = document.getElementById("download-png");
@@ -131,6 +134,8 @@ const JOB_WAIT_MS = 1800000;
 let mode = "edit";
 let resultUrl = null;
 let currentJobId = null;
+let previewMp4 = "";
+let previewPinned = false;
 let refFiles = [];
 let stackForm = {
   min_steps: 4,
@@ -140,6 +145,10 @@ let stackForm = {
   max_edit_images: 10,
   negative_prompt: null,
   strength: null,
+  family: "klein",
+  min_frames: null,
+  max_frames: null,
+  default_frames: null,
 };
 let appliedStackId = "";
 const FORMS_KEY = "flux3.studio.forms.v1";
@@ -183,6 +192,7 @@ function snapshotStack(id) {
     seed: seedEl.value,
     lora: document.getElementById("lora").value,
     mode: mode,
+    frames: framesEl.value,
   };
   if (!negativeWrap.hidden) bag.negative_prompt = negativeEl.value;
   if (stackForm.strength !== null) bag.strength = strengthEl.value;
@@ -216,12 +226,17 @@ function overlayForm(bag, form) {
     setSeedChoice(seedEl.value ? "fixed" : "");
   }
   document.getElementById("lora").value = bag.lora || "";
-  setTab(bag.mode === "generate" ? "generate" : "edit");
+  setTab(isVideoStack() || bag.mode === "generate" ? "generate" : "edit");
   if (form.negative_prompt !== null && Object.prototype.hasOwnProperty.call(bag, "negative_prompt")) {
     negativeEl.value = bag.negative_prompt;
   }
   if (form.strength !== null && Object.prototype.hasOwnProperty.call(bag, "strength")) {
     strengthEl.value = bag.strength;
+  }
+  if (form.default_frames != null && Object.prototype.hasOwnProperty.call(bag, "frames")) {
+    let frames = Number(bag.frames);
+    if (!Number.isFinite(frames)) frames = form.default_frames;
+    framesEl.value = String(Math.min(form.max_frames, Math.max(form.min_frames, frames)));
   }
 }
 
@@ -279,10 +294,16 @@ function setSeedChoice(value) {
   });
 }
 
+function isVideoStack() {
+  return stackForm.family === "h3v" || stackForm.family === "comfy";
+}
+
 function setTab(next) {
+  if (isVideoStack()) next = "generate";
   mode = next;
   tabGenerate.classList.toggle("active", mode === "generate");
   tabEdit.classList.toggle("active", mode === "edit");
+  tabEdit.hidden = isVideoStack();
   editFiles.classList.toggle("hidden", mode !== "edit");
   const omitBtn = sizePresets.querySelector('[data-size=""]');
   omitBtn.disabled = mode !== "edit";
@@ -290,6 +311,7 @@ function setTab(next) {
     setSizeChoice(stackForm.default_size);
   }
   strengthWrap.hidden = stackForm.strength === null || mode !== "edit";
+  framesWrap.hidden = !isVideoStack();
 }
 
 setTab("edit");
@@ -954,6 +976,15 @@ function applyForm(form) {
     strengthEl.value = String(form.strength);
     strengthWrap.hidden = mode !== "edit";
   }
+  if (form.default_frames == null) {
+    framesWrap.hidden = true;
+  } else {
+    framesEl.min = String(form.min_frames);
+    framesEl.max = String(form.max_frames);
+    framesEl.value = String(form.default_frames);
+    framesWrap.hidden = false;
+  }
+  if (isVideoStack()) setTab("generate");
 }
 
 async function fetchModels() {
@@ -1082,7 +1113,7 @@ async function waitJob(id, onStatus) {
     onStatus(jobLine(job));
     if (job.status === "succeeded") {
       if (!job.result || !job.result.data || !job.result.data[0]) {
-        throw new Error("job succeeded without image");
+        throw new Error("job succeeded without output");
       }
       return job;
     }
@@ -1099,16 +1130,22 @@ async function waitJob(id, onStatus) {
   }
 }
 
+function showPreview(job) {
+  if (!job || job.status !== "succeeded" || !job.result) return;
+  currentJobId = job.id;
+  if (job.kind === "video") showVideo(job.id, job.result, job.filename_stem);
+  else showImage(job.id, job.result, job.filename_stem);
+}
+
 function showImage(jobId, json, filenameStem) {
   if (resultUrl) {
     URL.revokeObjectURL(resultUrl);
     resultUrl = null;
   }
+  previewMp4 = "";
   const jpegHref = "/v1/jobs/" + jobId + "/jpeg";
   const stem = filenameStem || "";
-  resultVideo.hidden = true;
-  resultVideo.removeAttribute("src");
-  resultVideo.removeAttribute("poster");
+  resultImg.classList.remove("playable");
   resultImg.hidden = false;
   resultImg.src = jpegHref;
   downloadJpeg.href = jpegHref;
@@ -1131,11 +1168,14 @@ function showVideo(jobId, json, filenameStem) {
   const jpegHref = "/v1/jobs/" + jobId + "/jpeg";
   const mp4Href = "/v1/jobs/" + jobId + "/video";
   const stem = filenameStem || "";
-  resultImg.hidden = true;
-  resultImg.removeAttribute("src");
-  resultVideo.hidden = false;
+  previewMp4 = mp4Href;
+  resultImg.classList.add("playable");
+  resultImg.hidden = false;
+  resultImg.src = jpegHref;
+  resultVideo.autoplay = false;
+  resultVideo.pause();
+  resultVideo.removeAttribute("src");
   resultVideo.poster = jpegHref;
-  resultVideo.src = mp4Href;
   downloadJpeg.href = jpegHref;
   downloadJpeg.download = stem ? stem + ".jpg" : "poster.jpg";
   downloadPng.hidden = true;
@@ -1146,12 +1186,36 @@ function showVideo(jobId, json, filenameStem) {
   resultEl.hidden = false;
 }
 
+function openVideoPlayer() {
+  if (!previewMp4) return;
+  resultVideo.autoplay = false;
+  resultVideo.preload = "metadata";
+  resultVideo.poster = resultImg.src;
+  resultVideo.src = previewMp4;
+  resultVideo.pause();
+  resultVideo.addEventListener("loadedmetadata", () => resultVideo.pause(), { once: true });
+  if (typeof videoDialog.showModal === "function") videoDialog.showModal();
+}
+
+resultImg.addEventListener("click", () => {
+  if (resultImg.classList.contains("playable")) openVideoPlayer();
+});
+videoDialog.addEventListener("close", () => {
+  resultVideo.pause();
+  resultVideo.removeAttribute("src");
+});
+
 async function cancelJob(id) {
   const res = await fetch("/v1/jobs/" + id, { method: "DELETE" });
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     showError((json && json.error && json.error.message) || res.statusText);
   }
+}
+
+function selectRecent(id) {
+  previewPinned = true;
+  openJob(id);
 }
 
 async function openJob(id) {
@@ -1165,10 +1229,8 @@ async function openJob(id) {
     showError(job.status === "failed" && job.error ? job.error.message : job.status);
     return;
   }
-  currentJobId = id;
   hideError();
-  if (job.kind === "video") showVideo(id, job.result, job.filename_stem);
-  else showImage(id, job.result, job.filename_stem);
+  showPreview(job);
   renderLists(window._jobsCache || []);
 }
 
@@ -1205,8 +1267,12 @@ function renderLists(jobs) {
       const img = document.createElement("img");
       img.alt = "recent";
       img.src = "/v1/jobs/" + job.id + "/jpeg";
-      img.addEventListener("click", () => openJob(job.id));
+      img.addEventListener("click", (event) => {
+        event.stopPropagation();
+        selectRecent(job.id);
+      });
       li.appendChild(img);
+      li.addEventListener("click", () => selectRecent(job.id));
     } else {
       const slot = document.createElement("div");
       slot.className = "slot";
@@ -1233,6 +1299,9 @@ function renderLists(jobs) {
       texts.querySelectorAll("textarea").forEach(fitTextarea);
     }
   }
+  const latest = done.find((j) => j.status === "succeeded");
+  const inflight = jobs.some((j) => j.id === currentJobId && (j.status === "queued" || j.status === "running"));
+  if (!previewPinned && latest && latest.id !== currentJobId && !inflight) openJob(latest.id);
 }
 
 async function pollJobs() {
@@ -1271,18 +1340,31 @@ form.addEventListener("submit", async (event) => {
     }
   }
   hideError();
+  previewPinned = false;
   jobInFlight = true;
   submit.disabled = true;
   setRunEnabled();
   statusEl.hidden = false;
-  statusEl.textContent = "waiting for image…";
+  statusEl.textContent = isVideoStack() ? "waiting for video…" : "waiting for image…";
   const steps = Number(document.getElementById("steps").value);
   const seedRaw = seedValue();
   const lora = parseLora(document.getElementById("lora").value);
   const size = sizeValue();
   try {
     let res;
-    if (mode === "generate") {
+    if (isVideoStack()) {
+      const body = { prompt };
+      if (size) body.size = size;
+      if (steps) body.steps = steps;
+      if (seedRaw !== "") body.seed = Number(seedRaw);
+      const frames = Number(framesEl.value);
+      if (frames) body.video_frames = frames;
+      res = await fetch("/v1/videos/generations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } else if (mode === "generate") {
       const body = { prompt };
       if (size) body.size = size;
       if (steps) body.steps = steps;
@@ -1321,7 +1403,8 @@ form.addEventListener("submit", async (event) => {
       const job = await waitJob(json.id, (line) => {
         statusEl.textContent = line;
       });
-      showImage(json.id, job.result, job.filename_stem);
+      showPreview(job);
+      renderLists(window._jobsCache || []);
       return;
     }
     if (!res.ok) {

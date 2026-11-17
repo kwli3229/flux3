@@ -65,6 +65,10 @@ def test_models_lists_every_stack_with_loaded_flag():
             "max_edit_images",
             "negative_prompt",
             "strength",
+            "family",
+            "min_frames",
+            "max_frames",
+            "default_frames",
         }
     klein = next(row for row in body["data"] if row["id"] == "flux-3-klein")
     assert klein["family"] == "klein"
@@ -82,6 +86,10 @@ def test_models_form_follows_each_stack():
         "max_edit_images": 10,
         "negative_prompt": None,
         "strength": None,
+        "family": "klein",
+        "min_frames": None,
+        "max_frames": None,
+        "default_frames": None,
     }
     assert xl["form"]["min_steps"] == 8
     assert xl["form"]["max_steps"] == 12
@@ -251,7 +259,11 @@ def test_root_serves_html_ui():
     assert 'download="flux3.png"' not in body
     assert 'id="download-png"' in body
     assert 'id="result-video"' in body
+    assert 'id="video-dialog"' in body
+    assert "autoplay" not in body.split('id="result-video"')[1].split(">")[0]
     assert 'id="download-mp4"' in body
+    assert 'id="frames-wrap"' in body
+    assert 'id="frames"' in body
     jpeg_idx = body.find('id="download-jpeg"')
     png_idx = body.find('id="download-png"')
     assert 0 <= jpeg_idx < png_idx
@@ -402,9 +414,8 @@ def test_studio_css_background():
     assert "label[hidden]" in css
     hidden_label = css.split("label[hidden]")[1].split("}")[0]
     assert "display: none" in hidden_label
-    assert "#result-video[hidden]" in css
-    video_hidden = css.split("#result-video[hidden]")[1].split("}")[0]
-    assert "display: none" in video_hidden
+    assert "#video-dialog" in css
+    assert "#result-img.playable" in css
     assert "#col-refs img" in css
     refs_img = css.split("#col-refs img")[1].split("}")[0]
     assert "max-width: 100%" in refs_img
@@ -948,7 +959,13 @@ def test_ui_js_polls_jobs():
     assert 'job.kind === "video"' in js
     assert "result-video" in js
     assert "download-mp4" in js
-    assert "resultVideo.poster" in js
+    assert "videoDialog" in js
+    assert "showModal" in js
+    assert "resultVideo.pause()" in js
+    assert "resultVideo.autoplay = false" in js
+    assert "/v1/videos/generations" in js
+    assert "video_frames" in js
+    assert "showImage(json.id" not in js
     assert 'download="flux3.jpg"' not in js
     assert "sizeChoice" in js
     assert 'sizeChoice === "custom"' in js
@@ -1021,6 +1038,11 @@ def test_studio_recent_gallery_js():
     assert "className = \"slot\"" in js
     assert "openJob" in js
     assert "addEventListener(\"click\"" in js or "addEventListener('click'" in js
+    assert "selectRecent" in js
+    assert "previewPinned" in js
+    assert "showPreview" in js
+    assert "openJob(latest.id)" in js
+    assert "resultImg.addEventListener" in js
     assert "JSON.stringify" in js
     assert "_jobsSnap" in js
 
@@ -1358,7 +1380,8 @@ def test_video_on_comfy_stack_is_202():
     assert done["status"] == "succeeded"
     assert done["kind"] == "video"
     assert engine.video_calls[0]["frames"] == 56
-    assert engine.video_calls[0]["width"] == 640
+    assert engine.video_calls[0]["width"] == 960
+    assert engine.video_calls[0]["height"] == 544
     jpeg = client.get(f"/v1/jobs/{response.json()['id']}/jpeg")
     assert jpeg.status_code == 200
 

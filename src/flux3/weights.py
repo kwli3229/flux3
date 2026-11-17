@@ -61,9 +61,25 @@ def download_weights(stack: Stack) -> WeightPaths:
         audio = _hub(w.audio_vae_repo, w.audio_vae_file)
         te = _hub(w.te_repo, w.te_file)
         _symlink_model(dit, "diffusion_models")
+        sidecar = w.dit_file + ".quantization.json"
+        try:
+            _symlink_model(_hub(w.dit_repo, sidecar), "diffusion_models")
+        except ServerError:
+            pass
         _symlink_model(vae, "vae")
         _symlink_model(audio, "vae")
         _symlink_model(te, "text_encoders")
+        if w.hires_upscaler_repo and w.hires_upscaler_file:
+            src = _hub(w.hires_upscaler_repo, w.hires_upscaler_file)
+            dest = hires_upscaler_dir() / w.hires_upscaler_dest_name()
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if Path(src).resolve() != dest.resolve():
+                shutil.copy2(src, dest)
+        if w.semantic_bridge_repo and w.semantic_bridge_file:
+            _symlink_model(
+                _hub(w.semantic_bridge_repo, w.semantic_bridge_file),
+                "semantic_bridge",
+            )
         return WeightPaths(pup="", mmproj="", prompts="", te=te, dit=dit, vae=vae, audio_vae=audio)
     pup = _hub(w.pup_repo, w.pup_file)
     mmproj = _hub(w.pup_repo, w.mmproj_file)

@@ -256,8 +256,8 @@ def test_video_request_comfy_defaults():
         family="comfy",
         model_id=_COMFY.id,
     )
-    assert req.width == 640
-    assert req.height == 352
+    assert req.width == 960
+    assert req.height == 544
     assert req.frames == 56
     assert req.steps == 8
 

@@ -83,6 +83,9 @@
           <label>Steps
             <input id="steps" type="number" min="4" max="16" value="16">
           </label>
+          <label id="frames-wrap" hidden>Frames
+            <input id="frames" type="number" min="5" max="362" value="56">
+          </label>
           <label>Seed
             <div id="seed-presets" class="size-row">
               <button type="button" class="size-btn on" data-seed="" aria-pressed="true">omit</button>
@@ -108,8 +111,7 @@
       <section id="col-live">
         <h2>Jobs</h2>
         <figure id="result" hidden>
-          <img id="result-img" alt="result">
-          <video id="result-video" hidden controls playsinline></video>
+          <img id="result-img" alt="result" hidden>
           <figcaption id="revised"></figcaption>
           <a id="download-jpeg">download jpg</a>
           <a id="download-png">png</a>
@@ -126,6 +128,15 @@
       </section>
     </div>
   </main>
+  <dialog id="video-dialog">
+    <form method="dialog">
+      <header>
+        <span>Video</span>
+        <button type="submit" value="close" aria-label="close">✕</button>
+      </header>
+      <video id="result-video" controls playsinline></video>
+    </form>
+  </dialog>
   <dialog id="mask-dialog">
     <form method="dialog" id="mask-form">
       <header>

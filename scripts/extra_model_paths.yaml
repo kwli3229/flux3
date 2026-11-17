@@ -11,3 +11,4 @@ flux3:
   loras: models/loras/
   embeddings: models/embeddings/
   latent_upscale_models: models/latent_upscale_models/
+  semantic_bridge: models/semantic_bridge/

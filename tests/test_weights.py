@@ -197,7 +197,9 @@ def test_comfy_downloads_and_symlinks(tmp_path, monkeypatch):
         paths = download_weights(stack)
     from pathlib import Path
 
-    assert "10Eros_Max_h3_8stepTURBO_beta7_fix1.safetensors" in paths.dit
+    assert "10Eros_Max_h3_8stepTURBO_beta7_fix1_activation_learned_HQ.safetensors" in paths.dit
     assert (models / "diffusion_models" / Path(paths.dit).name).is_symlink()
     assert (models / "vae" / Path(paths.vae).name).is_symlink()
     assert (stack.weights.dit_repo, stack.weights.dit_file) in calls
+    assert (stack.weights.semantic_bridge_repo, stack.weights.semantic_bridge_file) in calls
+    assert (models / "semantic_bridge" / "MiniMaxH3_SemanticBridge_v1.safetensors").is_symlink()

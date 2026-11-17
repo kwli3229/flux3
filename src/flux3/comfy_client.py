@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import time
 from pathlib import Path
 
 import httpx
 
 from flux3.errors import ServerError
-from flux3.stack import Stack
+from flux3.stack import Stack, repo_root
 from flux3.video import avi_to_mp4, mp4_first_frame_jpeg
 
 
@@ -22,6 +23,10 @@ def load_workflow(path: Path) -> dict:
     return data
 
 
+def _is_link(value: object) -> bool:
+    return isinstance(value, list) and len(value) == 2 and isinstance(value[0], str)
+
+
 def patch_workflow(
     workflow: dict,
     *,
@@ -33,29 +38,65 @@ def patch_workflow(
     seed: int | None,
 ) -> dict:
     graph = copy.deepcopy(workflow)
+    duration = round(frames / 24, 4)
+    stage2_w = width * 2
+    stage2_h = height * 2
     for node in graph.values():
         if not isinstance(node, dict):
             continue
         inputs = node.get("inputs")
         if not isinstance(inputs, dict):
             continue
+        class_type = str(node.get("class_type") or "")
+        if "prompt" in inputs and "unet_name" in inputs:
+            inputs["prompt"] = prompt
+            inputs["width"] = width
+            inputs["height"] = height
+            if not _is_link(inputs.get("steps")):
+                inputs["steps"] = steps
+            inputs["value_1"] = duration
+            if seed is not None and "noise_seed" in inputs:
+                inputs["noise_seed"] = seed
+            continue
         title = ""
         meta = node.get("_meta")
         if isinstance(meta, dict) and isinstance(meta.get("title"), str):
             title = meta["title"].lower()
-        class_type = str(node.get("class_type") or "")
-        if title == "positive" or class_type == "CLIPTextEncode":
-            if "text" in inputs:
+        if title == "positive" or class_type in {"CLIPTextEncode", "MiniMaxH3DistilledImageToVideo"}:
+            if "text" in inputs and not _is_link(inputs.get("text")):
                 inputs["text"] = prompt
-        if "width" in inputs:
-            inputs["width"] = width
-        if "height" in inputs:
-            inputs["height"] = height
-        if "frames" in inputs:
-            inputs["frames"] = frames
-        if "steps" in inputs:
-            inputs["steps"] = steps
-        if seed is not None and "seed" in inputs:
+            if "prompt" in inputs and not _is_link(inputs.get("prompt")):
+                inputs["prompt"] = prompt
+        if class_type == "MiniMaxH3DistilledImageToVideo" and title == "positive":
+            if "width" in inputs and not _is_link(inputs.get("width")):
+                inputs["width"] = width
+            if "height" in inputs and not _is_link(inputs.get("height")):
+                inputs["height"] = height
+        elif class_type == "MiniMaxH3DistilledImageToVideo":
+            if "width" in inputs and not _is_link(inputs.get("width")):
+                inputs["width"] = stage2_w
+            if "height" in inputs and not _is_link(inputs.get("height")):
+                inputs["height"] = stage2_h
+        if class_type == "MMH3LatentUpscaleWithModelParams":
+            if "width" in inputs and not _is_link(inputs.get("width")):
+                inputs["width"] = stage2_w
+            if "height" in inputs and not _is_link(inputs.get("height")):
+                inputs["height"] = stage2_h
+        if class_type == "MMH3SpatialSplitParams":
+            if "upscale_width" in inputs and not _is_link(inputs.get("upscale_width")):
+                inputs["upscale_width"] = stage2_w
+            if "upscale_height" in inputs and not _is_link(inputs.get("upscale_height")):
+                inputs["upscale_height"] = stage2_h
+        if class_type == "PrimitiveFloat" and "duration" in title:
+            if "value" in inputs and not _is_link(inputs.get("value")):
+                inputs["value"] = duration
+        if class_type == "RandomNoise" and seed is not None:
+            if "noise_seed" in inputs and not _is_link(inputs.get("noise_seed")):
+                inputs["noise_seed"] = seed
+        if class_type == "BasicScheduler" and "stage 2" not in title:
+            if "steps" in inputs and not _is_link(inputs.get("steps")):
+                inputs["steps"] = steps
+        if seed is not None and "seed" in inputs and not _is_link(inputs.get("seed")):
             inputs["seed"] = seed
     return graph
 
@@ -73,10 +114,36 @@ def _history_error(entry: dict) -> str | None:
     return None
 
 
+def _comfy_output_dir() -> Path:
+    root = Path(os.environ.get("FLUX3_COMFY_ROOT") or (repo_root() / "vendor" / "comfyui"))
+    return root / "output"
+
+
+def _item_path(item: dict) -> Path | None:
+    folder = item.get("fullpath") or item.get("abs_path")
+    if isinstance(folder, str) and Path(folder).is_file():
+        return Path(folder)
+    filename = item.get("filename")
+    if not isinstance(filename, str) or not filename:
+        return None
+    sub = item.get("subfolder") or ""
+    directory = item.get("output_directory")
+    bases: list[Path] = []
+    if isinstance(directory, str) and directory:
+        bases.append(Path(directory))
+    bases.append(_comfy_output_dir())
+    for base in bases:
+        path = base / str(sub) / filename
+        if path.is_file():
+            return path
+    return None
+
+
 def _output_file(entry: dict) -> Path | None:
     outputs = entry.get("outputs")
     if not isinstance(outputs, dict):
         return None
+    found: list[Path] = []
     for node_out in outputs.values():
         if not isinstance(node_out, dict):
             continue
@@ -87,17 +154,13 @@ def _output_file(entry: dict) -> Path | None:
             for item in items:
                 if not isinstance(item, dict):
                     continue
-                folder = item.get("fullpath") or item.get("abs_path")
-                if isinstance(folder, str) and Path(folder).is_file():
-                    return Path(folder)
-                filename = item.get("filename")
-                directory = item.get("output_directory")
-                sub = item.get("subfolder") or ""
-                if isinstance(filename, str) and isinstance(directory, str):
-                    path = Path(directory) / str(sub) / filename
-                    if path.is_file():
-                        return path
-    return None
+                path = _item_path(item)
+                if path is not None:
+                    found.append(path)
+    for path in found:
+        if "UltimateUpscale" in path.name:
+            return path
+    return found[0] if found else None
 
 
 def _to_mp4(raw: bytes) -> bytes:

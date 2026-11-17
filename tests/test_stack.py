@@ -78,6 +78,10 @@ def test_stack_form_klein_nulls_unsupported_fields():
         "max_edit_images": 10,
         "negative_prompt": None,
         "strength": None,
+        "family": "klein",
+        "min_frames": None,
+        "max_frames": None,
+        "default_frames": None,
     }
 
 
@@ -92,6 +96,10 @@ def test_stack_form_sdxl_uses_stack_limits_and_negative():
         "max_edit_images": 1,
         "negative_prompt": stack.sd.negative_prompt,
         "strength": 0.3,
+        "family": "sdxl",
+        "min_frames": None,
+        "max_frames": None,
+        "default_frames": None,
     }
     assert form["negative_prompt"] == "sdxl_cyberrealistic_simpleneg"
 
@@ -166,6 +174,8 @@ def test_load_shipped_h3v_hyperflow():
     assert form["negative_prompt"] is None
     assert form["strength"] is None
     assert form["default_size"] == "640x352"
+    assert form["family"] == "h3v"
+    assert form["default_frames"] == 192
 
 
 def test_load_shipped_10eros_comfy():
@@ -174,13 +184,22 @@ def test_load_shipped_10eros_comfy():
     assert stack.family == "comfy"
     assert stack.comfy_workflow == "stacks/10eros-max-turbo-beta7.json"
     assert stack.workflow_path() is not None and stack.workflow_path().is_file()
-    assert stack.weights.dit_file == "10Eros_Max_h3_8stepTURBO_beta7_fix1.safetensors"
+    assert stack.weights.dit_repo == "LokkenJP/TenEros_Max_optimized_learned"
+    assert stack.weights.dit_file == "10Eros_Max_h3_8stepTURBO_beta7_fix1_activation_learned_HQ.safetensors"
+    assert stack.weights.te_repo == "Comfy-Org/MiniMax-H3"
+    assert stack.weights.te_file == "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+    assert stack.weights.semantic_bridge_file == "MiniMaxH3_SemanticBridge_v1.safetensors"
+    assert stack.weights.hires_upscaler_dest_name() == "h3-latent-upscaler-3d.safetensors"
     assert stack.limits.default_steps == 8
     assert stack.limits.default_frames == 56
-    assert stack.limits.default_size == "640x352"
+    assert stack.limits.default_size == "960x544"
     form = stack_form(stack)
     assert form["negative_prompt"] is None
     assert form["strength"] is None
+    assert form["family"] == "comfy"
+    assert form["default_frames"] == 56
+    assert form["min_frames"] == 5
+    assert form["max_frames"] == 362
 
 
 def test_comfy_missing_workflow_is_parse_error(tmp_path, monkeypatch):
