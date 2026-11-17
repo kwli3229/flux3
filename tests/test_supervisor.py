@@ -333,6 +333,10 @@ def test_h3v_start_uses_audio_vae_sigmas_and_tiling():
     assert "--sigmas" in sd_argv and sd_argv[sd_argv.index("--sigmas") + 1] == "hyperflow-h3-flash-4"
     assert "--vae-tiling" in sd_argv
     assert "--offload-to-cpu" in sd_argv
+    assert "--hires-upscalers-dir" in sd_argv
+    assert "--backend" in sd_argv
+    assert sd_argv[sd_argv.index("--backend") + 1] == "all=cuda"
+    assert "--diffusion-fa" in sd_argv
     assert "--force-sdxl-vae-conv-scale" not in sd_argv
     children.stop()
 

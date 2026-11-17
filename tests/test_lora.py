@@ -110,3 +110,10 @@ def test_embedding_dir_env(monkeypatch, tmp_path):
     monkeypatch.setenv("FLUX3_EMBD_DIR", str(tmp_path))
     assert embedding_dir() == tmp_path
 
+
+def test_hires_upscaler_dir_env(monkeypatch, tmp_path):
+    from flux3.lora import hires_upscaler_dir
+
+    monkeypatch.setenv("FLUX3_HIRES_DIR", str(tmp_path))
+    assert hires_upscaler_dir() == tmp_path
+

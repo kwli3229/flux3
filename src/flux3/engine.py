@@ -31,6 +31,7 @@ class EngineResult:
 @dataclass(frozen=True)
 class VideoResult:
     webm: bytes
+    poster: bytes
     revised_prompt: str
     width: int
     height: int
@@ -280,7 +281,7 @@ class GGUFEngine:
                         "video generate is not supported on this stack",
                         param="family",
                     )
-                webm, fps, frame_count = sd.video(
+                webm, poster, fps, frame_count = sd.video(
                     prompt=prompt,
                     width=width,
                     height=height,
@@ -297,6 +298,7 @@ class GGUFEngine:
                 raise ServerError(str(exc), status_code=500) from exc
         return VideoResult(
             webm=webm,
+            poster=poster,
             revised_prompt=prompt,
             width=out_w if out_w is not None else width,
             height=out_h if out_h is not None else height,

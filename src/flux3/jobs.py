@@ -41,10 +41,11 @@ def video_payload(result: VideoResult, *, created: int | None = None) -> dict:
             }
         ],
         "size": f"{result.width}x{result.height}",
-        "output_format": "webm",
-        "mime_type": "video/webm",
+        "output_format": "mp4",
+        "mime_type": "video/mp4",
         "fps": result.fps,
         "frame_count": result.frame_count,
+        "poster_b64": base64.b64encode(result.poster).decode("ascii"),
     }
 
 

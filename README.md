@@ -69,7 +69,7 @@ MiniMax-H3-Image (`minimax-h3-image-ad-q4`, family `h3`) uses AtomicChat `AD-Q4_
 
 `minimax-h3-image-pdmd-2` is the same weights plus the [pDMD 2-NFE LoRA](https://huggingface.co/akhaliq/minimax-h3-image-pdmd-2step) (`minimax_h3_pdmd_2nfe_comfyui.safetensors`, strength 1.0, Apache-2.0). Steps 2–4 (default 2). No `--sigmas minimax-h3-image` so euler is not locked to the 6-step PDD grid. Switch in the header to A/B against the 6-step stack.
 
-HyperFlow H3 Flash (`hyperflow-h3-flash-fl2va`, family `h3v`) is 4-step T2VA with two-pass latent bicubic 864×480 → 1216×672, default 226 frames (~9.4 s at 24 fps). Image generate/edit return 400 while this stack is loaded. Captions still use llama-server pup. MiniMax-H3 Community License excludes EU, UK, Korea, and the USA. First load downloads the Flash FL2VA GGUF plus Comfy-Org video and audio VAEs.
+HyperFlow H3 Flash (`hyperflow-h3-flash-fl2va`, family `h3v`) is 4-step T2VA with two-pass **learned 3D latent upscaler** (LBH-123-AI, fp16, all CUDA) 640×352 → 1312×736 (~2× of half-736, ×32), default 192 frames (8.0 s at 24 fps). Image generate/edit return 400 while this stack is loaded. Captions still use llama-server pup. MiniMax-H3 Community License excludes EU, UK, Korea, and the USA. First load downloads the Flash FL2VA GGUF, Comfy-Org video/audio VAEs, and the latent upscaler.
 
 ## CLI
 
@@ -163,7 +163,7 @@ while body=$(curl -s "http://$TS:3333$JOB"); do
   esac
   sleep 1
 done
-curl -o fox.webm "http://$TS:3333$JOB/video"
+curl -o fox.mp4 "http://$TS:3333$JOB/video"
 ```
 
 Caption an image (no job poll):

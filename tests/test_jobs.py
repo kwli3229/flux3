@@ -444,13 +444,14 @@ def test_video_job_succeeds_without_jpeg():
         )
         got = _wait(store, job.id, "succeeded")
         assert got.status == "succeeded"
-        assert got.result["output_format"] == "webm"
-        assert got.result["mime_type"] == "video/webm"
-        assert got.result["size"] == "1216x672"
+        assert got.result["output_format"] == "mp4"
+        assert got.result["mime_type"] == "video/mp4"
+        assert got.result["size"] == "1312x736"
         assert got.result["frame_count"] == 226
         assert engine.video_calls[0]["frames"] == 226
         raw = base64.b64decode(got.result["data"][0]["b64_json"])
         assert raw == b"webm-fixture"
+        assert got.result["poster_b64"]
     finally:
         store.stop()
 

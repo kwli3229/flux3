@@ -149,13 +149,19 @@ def test_sdxl_embedding_as_file_renames_on_copy(tmp_path, monkeypatch):
     assert not (embeds / "sdxl_cyberrealistic_simpleneg-neg.safetensors").exists()
 
 
-def test_h3v_downloads_audio_vae():
+def test_h3v_downloads_audio_vae(tmp_path, monkeypatch):
     stack = load_stack("hyperflow-h3-flash-fl2va")
+    cache = tmp_path / "cache"
+    hires = tmp_path / "hires"
+    monkeypatch.setenv("FLUX3_HIRES_DIR", str(hires))
     calls = []
 
     def fake_hub(repo_id, filename, **kwargs):
         calls.append((repo_id, filename))
-        return f"/cache/{filename.split('/')[-1]}"
+        path = cache / filename.replace("/", "_")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+        return str(path)
 
     with (
         patch("flux3.weights.hf_hub_download", side_effect=fake_hub),
@@ -166,4 +172,8 @@ def test_h3v_downloads_audio_vae():
     assert "minimax_h3_video_vae_fp16.safetensors" in paths.vae
     assert "minimax_h3_audio_vae_fp32.safetensors" in paths.audio_vae
     assert (stack.weights.audio_vae_repo, stack.weights.audio_vae_file) in calls
+    assert (stack.weights.hires_upscaler_repo, stack.weights.hires_upscaler_file) in calls
+    dest = hires / "h3-latent-upscaler-3d.safetensors"
+    assert dest.is_file()
+    assert dest.read_bytes() == b"x"
     assert not any(repo == HF_KLEIN_ID for repo, _ in calls)

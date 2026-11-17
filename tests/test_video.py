@@ -1,7 +1,7 @@
 import pytest
 
 from flux3.errors import InvalidRequestError
-from flux3.video import FLASH_4_SIGMAS, align_video_frames, parse_video_size
+from flux3.video import FLASH_4_SIGMAS, align_video_frames, avi_to_mp4, mp4_first_frame_jpeg, parse_video_size
 
 
 def test_align_default_226_stays():
@@ -42,3 +42,34 @@ def test_flash_4_sigmas_length():
     assert FLASH_4_SIGMAS[0] == 1.0
     assert FLASH_4_SIGMAS[-1] == 0.0
     assert len(FLASH_4_SIGMAS) == 5
+
+
+def test_avi_to_mp4_runs_ffmpeg(monkeypatch):
+    from pathlib import Path
+
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        Path(argv[-1]).write_bytes(b"mp4-out")
+
+    monkeypatch.setattr("flux3.video.subprocess.run", fake_run)
+    assert avi_to_mp4(b"avi-in") == b"mp4-out"
+    assert calls[0][0] == "ffmpeg"
+    assert "libx264" in calls[0]
+    assert "aac" in calls[0]
+
+
+def test_mp4_first_frame_jpeg_runs_ffmpeg(monkeypatch):
+    from pathlib import Path
+
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        Path(argv[-1]).write_bytes(b"jpeg-out")
+
+    monkeypatch.setattr("flux3.video.subprocess.run", fake_run)
+    assert mp4_first_frame_jpeg(b"mp4-in") == b"jpeg-out"
+    assert calls[0][0] == "ffmpeg"
+    assert "-frames:v" in calls[0]

@@ -13,4 +13,6 @@ loras/*.safetensors
 loras/*.ckpt
 embeddings/*.safetensors
 embeddings/*.ckpt
+latent_upscale_models/*.safetensors
+latent_upscale_models/*.ckpt
 

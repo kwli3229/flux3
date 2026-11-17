@@ -11,9 +11,11 @@ const statusEl = document.getElementById("status");
 const errorEl = document.getElementById("error");
 const resultEl = document.getElementById("result");
 const resultImg = document.getElementById("result-img");
+const resultVideo = document.getElementById("result-video");
 const revised = document.getElementById("revised");
 const downloadJpeg = document.getElementById("download-jpeg");
 const downloadPng = document.getElementById("download-png");
+const downloadMp4 = document.getElementById("download-mp4");
 const editFiles = document.getElementById("edit-files");
 const sizePresets = document.getElementById("size-presets");
 const sizeCustom = document.getElementById("size-custom");
@@ -1104,13 +1106,42 @@ function showImage(jobId, json, filenameStem) {
   }
   const jpegHref = "/v1/jobs/" + jobId + "/jpeg";
   const stem = filenameStem || "";
+  resultVideo.hidden = true;
+  resultVideo.removeAttribute("src");
+  resultVideo.removeAttribute("poster");
+  resultImg.hidden = false;
   resultImg.src = jpegHref;
   downloadJpeg.href = jpegHref;
   downloadPng.href = "/v1/jobs/" + jobId + "/png";
+  downloadPng.hidden = false;
+  downloadMp4.hidden = true;
   if (stem) {
     downloadJpeg.download = stem + ".jpg";
     downloadPng.download = stem + ".png";
   }
+  revised.textContent = (json && json.data && json.data[0] && json.data[0].revised_prompt) || "";
+  resultEl.hidden = false;
+}
+
+function showVideo(jobId, json, filenameStem) {
+  if (resultUrl) {
+    URL.revokeObjectURL(resultUrl);
+    resultUrl = null;
+  }
+  const jpegHref = "/v1/jobs/" + jobId + "/jpeg";
+  const mp4Href = "/v1/jobs/" + jobId + "/video";
+  const stem = filenameStem || "";
+  resultImg.hidden = true;
+  resultImg.removeAttribute("src");
+  resultVideo.hidden = false;
+  resultVideo.poster = jpegHref;
+  resultVideo.src = mp4Href;
+  downloadJpeg.href = jpegHref;
+  downloadJpeg.download = stem ? stem + ".jpg" : "poster.jpg";
+  downloadPng.hidden = true;
+  downloadMp4.hidden = false;
+  downloadMp4.href = mp4Href;
+  downloadMp4.download = stem ? stem + ".mp4" : "flux3.mp4";
   revised.textContent = (json && json.data && json.data[0] && json.data[0].revised_prompt) || "";
   resultEl.hidden = false;
 }
@@ -1136,7 +1167,8 @@ async function openJob(id) {
   }
   currentJobId = id;
   hideError();
-  showImage(id, job.result, job.filename_stem);
+  if (job.kind === "video") showVideo(id, job.result, job.filename_stem);
+  else showImage(id, job.result, job.filename_stem);
   renderLists(window._jobsCache || []);
 }
 

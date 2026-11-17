@@ -152,10 +152,12 @@ def test_load_shipped_h3v_hyperflow():
     assert stack.weights.dit_file.endswith("minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf")
     assert stack.weights.audio_vae_file == "vae/minimax_h3_audio_vae_fp32.safetensors"
     assert stack.sd.sigmas == "hyperflow-h3-flash-4"
-    assert stack.sd.hires_upscaler == "Latent (bicubic)"
-    assert stack.sd.hires_width == 1216
-    assert stack.sd.hires_height == 672
-    assert stack.limits.default_frames == 226
+    assert stack.sd.hires_upscaler == "h3-latent-upscaler-3d"
+    assert stack.weights.hires_upscaler_repo == "LBH-123-AI/Minimax_h3_latent_Upscaler"
+    assert stack.weights.hires_upscaler_dest_name() == "h3-latent-upscaler-3d.safetensors"
+    assert stack.sd.hires_width == 1312
+    assert stack.sd.hires_height == 736
+    assert stack.limits.default_frames == 192
     assert stack.limits.min_frames == 5
     assert stack.limits.max_frames == 362
     assert stack.limits.max_edit_images == 0
@@ -163,7 +165,7 @@ def test_load_shipped_h3v_hyperflow():
     form = stack_form(stack)
     assert form["negative_prompt"] is None
     assert form["strength"] is None
-    assert form["default_size"] == "864x480"
+    assert form["default_size"] == "640x352"
 
 
 def test_h3_with_audio_vae_is_mix_error(tmp_path, monkeypatch):

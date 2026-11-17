@@ -82,6 +82,13 @@ def embedding_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "embeddings"
 
 
+def hires_upscaler_dir() -> Path:
+    override = os.environ.get("FLUX3_HIRES_DIR")
+    if override:
+        return Path(override)
+    return Path(__file__).resolve().parents[2] / "latent_upscale_models"
+
+
 def resolve_lora_filename(
     spec: LoraSpec,
     *,

@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 
 from flux3.errors import ServerError
-from flux3.lora import embedding_dir, lora_dir
+from flux3.lora import embedding_dir, hires_upscaler_dir, lora_dir
 from flux3.stack import Stack
 from flux3.weights import WeightPaths
 
@@ -148,7 +148,15 @@ def start_children(
             "--vae", weights.vae,
         ])
         if stack.family == "h3v":
-            sd_cmd.extend(["--audio-vae", weights.audio_vae, "--vae-tiling"])
+            hires_path = hires_upscaler_dir()
+            hires_path.mkdir(parents=True, exist_ok=True)
+            sd_cmd.extend([
+                "--audio-vae", weights.audio_vae,
+                "--vae-tiling",
+                "--hires-upscalers-dir", str(hires_path),
+                "--backend", "all=cuda",
+                "--diffusion-fa",
+            ])
     sd_cmd.extend([
         "--cfg-scale", str(stack.sd.cfg_scale),
         "--sampling-method", stack.sd.sampling_method,

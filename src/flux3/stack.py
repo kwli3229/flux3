@@ -11,6 +11,11 @@ _KLEIN_MIX_WEIGHTS = ("checkpoint_repo", "checkpoint_file")
 _SDXL_MIX_WEIGHTS = ("te_repo", "te_file", "dit_repo", "dit_file", "vae_repo", "vae_file")
 _H3_MIX_WEIGHTS = _KLEIN_MIX_WEIGHTS
 _H3_AUDIO_KEYS = ("audio_vae_repo", "audio_vae_file")
+_H3_HIRES_KEYS = (
+    "hires_upscaler_repo",
+    "hires_upscaler_file",
+    "hires_upscaler_as_file",
+)
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,15 @@ class StackWeights:
     checkpoint_file: str | None = None
     audio_vae_repo: str | None = None
     audio_vae_file: str | None = None
+    hires_upscaler_repo: str | None = None
+    hires_upscaler_file: str | None = None
+    hires_upscaler_as_file: str | None = None
+
+    def hires_upscaler_dest_name(self) -> str:
+        name = self.hires_upscaler_as_file or (
+            Path(self.hires_upscaler_file).name if self.hires_upscaler_file else ""
+        )
+        return Path(name).name
 
 
 @dataclass(frozen=True)
@@ -276,11 +290,21 @@ def _stack_from_data(data: dict) -> Stack:
         )
         if family != "h3v":
             _forbid_keys(weights, _H3_AUDIO_KEYS, family=family, prefix="weights.")
+            _forbid_keys(weights, _H3_HIRES_KEYS, family=family, prefix="weights.")
         else:
             stack_weights = replace(
                 stack_weights,
                 audio_vae_repo=_need(weights, "audio_vae_repo", str, param="weights.audio_vae_repo"),
                 audio_vae_file=_need(weights, "audio_vae_file", str, param="weights.audio_vae_file"),
+                hires_upscaler_repo=_need(
+                    weights, "hires_upscaler_repo", str, param="weights.hires_upscaler_repo"
+                ),
+                hires_upscaler_file=_need(
+                    weights, "hires_upscaler_file", str, param="weights.hires_upscaler_file"
+                ),
+                hires_upscaler_as_file=_optional(
+                    weights, "hires_upscaler_as_file", str, param="weights.hires_upscaler_as_file"
+                ),
             )
             hires_upscaler = _need(sd, "hires_upscaler", str, param="sd.hires_upscaler")
             hires_width = _need(sd, "hires_width", int, param="sd.hires_width")

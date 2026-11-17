@@ -20,6 +20,12 @@ def tiny_png_bytes() -> bytes:
     return buf.getvalue()
 
 
+def tiny_jpeg_bytes() -> bytes:
+    buf = BytesIO()
+    Image.new("RGB", (8, 8), (20, 40, 60)).save(buf, format="JPEG", quality=85)
+    return buf.getvalue()
+
+
 class FakeEngine:
     def __init__(self) -> None:
         self.generate_calls: list[dict] = []
@@ -149,6 +155,7 @@ class FakeEngine:
         stack = self.stack
         return VideoResult(
             webm=b"webm-fixture",
+            poster=tiny_jpeg_bytes(),
             revised_prompt=prompt,
             width=stack.sd.hires_width or width,
             height=stack.sd.hires_height or height,

@@ -11,7 +11,13 @@ from flux3.api import create_app
 from flux3.constants import MODEL_ID
 from flux3.errors import ServerError
 from flux3.filenames import filename_stem
-from tests.fake_engine import BlockingEngine, BoomEngine, FakeEngine, LoadingEngine
+from tests.fake_engine import (
+    BlockingEngine,
+    BoomEngine,
+    FakeEngine,
+    LoadingEngine,
+    tiny_jpeg_bytes,
+)
 
 
 def test_health_ok_when_ready():
@@ -244,6 +250,8 @@ def test_root_serves_html_ui():
     assert 'download="flux3.jpg"' not in body
     assert 'download="flux3.png"' not in body
     assert 'id="download-png"' in body
+    assert 'id="result-video"' in body
+    assert 'id="download-mp4"' in body
     jpeg_idx = body.find('id="download-jpeg"')
     png_idx = body.find('id="download-png"')
     assert 0 <= jpeg_idx < png_idx
@@ -394,6 +402,9 @@ def test_studio_css_background():
     assert "label[hidden]" in css
     hidden_label = css.split("label[hidden]")[1].split("}")[0]
     assert "display: none" in hidden_label
+    assert "#result-video[hidden]" in css
+    video_hidden = css.split("#result-video[hidden]")[1].split("}")[0]
+    assert "display: none" in video_hidden
     assert "#col-refs img" in css
     refs_img = css.split("#col-refs img")[1].split("}")[0]
     assert "max-width: 100%" in refs_img
@@ -933,6 +944,11 @@ def test_ui_js_polls_jobs():
     assert "filename_stem" in js
     assert 'stem + ".jpg"' in js
     assert 'stem + ".png"' in js
+    assert "showVideo" in js
+    assert 'job.kind === "video"' in js
+    assert "result-video" in js
+    assert "download-mp4" in js
+    assert "resultVideo.poster" in js
     assert 'download="flux3.jpg"' not in js
     assert "sizeChoice" in js
     assert 'sizeChoice === "custom"' in js
@@ -1266,16 +1282,18 @@ def test_video_generate_returns_webm_job():
     done = _wait_job(client, job["id"])
     assert done["status"] == "succeeded"
     body = done["result"]
-    assert body["output_format"] == "webm"
-    assert body["mime_type"] == "video/webm"
-    assert body["size"] == "1216x672"
-    assert body["frame_count"] == 226
+    assert body["output_format"] == "mp4"
+    assert body["mime_type"] == "video/mp4"
+    assert body["size"] == "1312x736"
+    assert body["frame_count"] == 192
     raw = client.get(f"/v1/jobs/{job['id']}/video")
     assert raw.status_code == 200
     assert raw.content == b"webm-fixture"
-    assert "webm" in raw.headers["content-type"]
+    assert "mp4" in raw.headers["content-type"]
     jpeg = client.get(f"/v1/jobs/{job['id']}/jpeg")
-    assert jpeg.status_code == 409
+    assert jpeg.status_code == 200
+    assert jpeg.headers["content-type"].startswith("image/jpeg")
+    assert jpeg.content == tiny_jpeg_bytes()
     png = client.get(f"/v1/jobs/{job['id']}/png")
     assert png.status_code == 409
 

@@ -762,7 +762,7 @@ def test_h3v_video_skips_pup_and_calls_sd_video():
     engine._children = MagicMock(alive=MagicMock(return_value=True))
     engine._pup = MagicMock()
     engine._sd = MagicMock()
-    engine._sd.video.return_value = (b"webm-fixture", 24, 226)
+    engine._sd.video.return_value = (b"webm-fixture", b"poster-jpeg", 24, 226)
     result = engine.video(
         "a fox trots through snow",
         width=864,
@@ -779,8 +779,9 @@ def test_h3v_video_skips_pup_and_calls_sd_video():
     assert kwargs["height"] == 480
     assert kwargs["frames"] == 226
     assert result.webm == b"webm-fixture"
-    assert result.width == 1216
-    assert result.height == 672
+    assert result.poster == b"poster-jpeg"
+    assert result.width == 1312
+    assert result.height == 736
     assert result.fps == 24
     assert result.frame_count == 226
     assert result.revised_prompt == "a fox trots through snow"

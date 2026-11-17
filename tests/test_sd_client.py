@@ -2,6 +2,8 @@ import base64
 import json
 from io import BytesIO
 
+from unittest.mock import patch
+
 import httpx
 from PIL import Image
 
@@ -372,7 +374,7 @@ def test_video_posts_vid_gen_hires_and_polls():
                     "id": "vjob",
                     "status": "completed",
                     "result": {
-                        "output_format": "webm",
+                        "output_format": "avi",
                         "fps": 24,
                         "frame_count": 226,
                         "b64_json": b64,
@@ -387,15 +389,22 @@ def test_video_posts_vid_gen_hires_and_polls():
         http=httpx.Client(transport=httpx.MockTransport(handler), base_url="http://127.0.0.1:9"),
         poll_s=0.01,
     )
-    blob, fps, frames = client.video(
-        prompt="a fox trots through snow",
-        width=864,
-        height=480,
-        seed=None,
-        steps=4,
-        frames=226,
-    )
-    assert blob == webm
+    with (
+        patch("flux3.sd_client.avi_to_mp4", return_value=b"mp4-fixture") as conv,
+        patch("flux3.sd_client.mp4_first_frame_jpeg", return_value=b"poster-jpeg") as poster,
+    ):
+        blob, poster_bytes, fps, frames = client.video(
+            prompt="a fox trots through snow",
+            width=864,
+            height=480,
+            seed=None,
+            steps=4,
+            frames=226,
+        )
+    assert blob == b"mp4-fixture"
+    assert poster_bytes == b"poster-jpeg"
+    conv.assert_called_once_with(webm)
+    poster.assert_called_once_with(b"mp4-fixture")
     assert fps == 24
     assert frames == 226
     body = posts[0]
@@ -404,7 +413,7 @@ def test_video_posts_vid_gen_hires_and_polls():
     assert body["height"] == 480
     assert body["video_frames"] == 226
     assert body["fps"] == 24
-    assert body["output_format"] == "webm"
+    assert body["output_format"] == "avi"
     assert "seed" not in body
     assert body["sample_params"]["sample_steps"] == 4
     assert body["sample_params"]["sample_method"] == "euler"
@@ -412,9 +421,9 @@ def test_video_posts_vid_gen_hires_and_polls():
         1.0, 0.962575853, 0.755781889, 0.312497854, 0.0,
     ]
     assert body["hires"]["enabled"] is True
-    assert body["hires"]["upscaler"] == "Latent (bicubic)"
-    assert body["hires"]["target_width"] == 1216
-    assert body["hires"]["target_height"] == 672
+    assert body["hires"]["upscaler"] == "h3-latent-upscaler-3d"
+    assert body["hires"]["target_width"] == 1312
+    assert body["hires"]["target_height"] == 736
     assert body["hires"]["steps"] == 4
     assert body["hires"]["custom_sigmas"] == body["sample_params"]["custom_sigmas"]
     assert "init_image" not in body

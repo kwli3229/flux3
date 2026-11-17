@@ -241,9 +241,9 @@ def test_video_request_defaults():
         model_id=_H3V.id,
     )
     assert req.prompt == "fox"
-    assert req.width == 864
-    assert req.height == 480
-    assert req.frames == 226
+    assert req.width == 640
+    assert req.height == 352
+    assert req.frames == 192
     assert req.steps == 4
     assert req.seed is None
 

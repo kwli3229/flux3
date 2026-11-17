@@ -8,7 +8,7 @@ from huggingface_hub import hf_hub_download, try_to_load_from_cache
 
 from flux3.constants import HF_KLEIN_ID, VAE_NAME
 from flux3.errors import ServerError
-from flux3.lora import embedding_dir, lora_dir
+from flux3.lora import embedding_dir, hires_upscaler_dir, lora_dir
 from flux3.stack import Stack
 
 
@@ -79,6 +79,12 @@ def download_weights(stack: Stack) -> WeightPaths:
         assert w.dit_repo is not None and w.dit_file is not None
         assert w.vae_repo is not None and w.vae_file is not None
         assert w.audio_vae_repo is not None and w.audio_vae_file is not None
+        if w.hires_upscaler_repo and w.hires_upscaler_file:
+            src = _hub(w.hires_upscaler_repo, w.hires_upscaler_file)
+            dest = hires_upscaler_dir() / w.hires_upscaler_dest_name()
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if Path(src).resolve() != dest.resolve():
+                shutil.copy2(src, dest)
         return WeightPaths(
             pup=pup, mmproj=mmproj, prompts=prompts,
             te=_hub(w.te_repo, w.te_file),

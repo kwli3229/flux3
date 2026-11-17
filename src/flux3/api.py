@@ -359,6 +359,19 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         job = store.get(job_id)
         if job is None:
             raise ServerError("job not found", status_code=404)
+        if job.kind == "video":
+            if job.status != "succeeded" or not job.result:
+                raise ServerError("job has no image", status_code=409)
+            try:
+                jpeg = base64.b64decode(job.result["poster_b64"])
+            except (TypeError, KeyError, ValueError) as exc:
+                raise ServerError("job has no poster", status_code=500) from exc
+            stem = filename_stem(job.id, job.created)
+            return Response(
+                content=jpeg,
+                media_type="image/jpeg",
+                headers={"Content-Disposition": f'inline; filename="{stem}.jpg"'},
+            )
         png = _png_from_job(job)
         try:
             jpeg = png_to_jpeg(png)
@@ -395,12 +408,12 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             b64 = job.result["data"][0]["b64_json"]
             webm = base64.b64decode(b64)
         except (TypeError, KeyError, IndexError, ValueError) as exc:
-            raise ServerError("job video is not a webm", status_code=500) from exc
+            raise ServerError("job video is not an mp4", status_code=500) from exc
         stem = filename_stem(job.id, job.created)
         return Response(
             content=webm,
-            media_type="video/webm",
-            headers={"Content-Disposition": f'attachment; filename="{stem}.webm"'},
+            media_type="video/mp4",
+            headers={"Content-Disposition": f'attachment; filename="{stem}.mp4"'},
         )
 
     @app.delete("/v1/jobs/{job_id}")

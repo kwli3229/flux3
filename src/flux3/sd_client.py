@@ -11,7 +11,7 @@ from PIL import Image
 from flux3.errors import ServerError
 from flux3.lora import LoraSpec, resolve_lora_filename
 from flux3.stack import Stack
-from flux3.video import FLASH_4_SIGMAS
+from flux3.video import FLASH_4_SIGMAS, avi_to_mp4, mp4_first_frame_jpeg
 
 
 def _png_b64(image: Image.Image) -> str:
@@ -146,7 +146,7 @@ class SdClient:
         steps: int,
         frames: int,
         timeout_s: float | None = None,
-    ) -> tuple[bytes, int, int]:
+    ) -> tuple[bytes, bytes, int, int]:
         stack = self._stack
         body: dict = {
             "prompt": prompt,
@@ -154,11 +154,10 @@ class SdClient:
             "height": height,
             "video_frames": frames,
             "fps": 24,
-            "output_format": "webm",
+            "output_format": "avi",
             "sample_params": {
                 "sample_method": stack.sd.sampling_method,
                 "sample_steps": steps,
-                "custom_sigmas": list(FLASH_4_SIGMAS),
                 "guidance": {"txt_cfg": stack.sd.cfg_scale},
             },
             "hires": {
@@ -167,9 +166,12 @@ class SdClient:
                 "target_width": stack.sd.hires_width,
                 "target_height": stack.sd.hires_height,
                 "steps": steps,
-                "custom_sigmas": list(FLASH_4_SIGMAS),
             },
         }
+        if stack.sd.sigmas == "hyperflow-h3-flash-4":
+            sigmas = list(FLASH_4_SIGMAS)
+            body["sample_params"]["custom_sigmas"] = sigmas
+            body["hires"]["custom_sigmas"] = sigmas
         if seed is not None:
             body["seed"] = seed
         timeout = 1800.0 if timeout_s is None else timeout_s
@@ -188,10 +190,11 @@ class SdClient:
                     b64 = result["b64_json"]
                     if "," in b64:
                         b64 = b64.split(",", 1)[1]
-                    blob = base64.b64decode(b64)
+                    blob = avi_to_mp4(base64.b64decode(b64))
+                    poster = mp4_first_frame_jpeg(blob)
                     fps = int(result.get("fps") or 24)
                     frame_count = int(result.get("frame_count") or frames)
-                    return blob, fps, frame_count
+                    return blob, poster, fps, frame_count
                 if status in {"failed", "cancelled"}:
                     err = (payload.get("error") or {}).get("message") or status
                     raise ServerError(f"sd-server job {status}: {err}", status_code=500)
