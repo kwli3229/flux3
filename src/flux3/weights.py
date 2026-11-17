@@ -8,7 +8,7 @@ from huggingface_hub import hf_hub_download, try_to_load_from_cache
 
 from flux3.constants import HF_KLEIN_ID, VAE_NAME
 from flux3.errors import ServerError
-from flux3.lora import embedding_dir, hires_upscaler_dir, lora_dir
+from flux3.lora import embedding_dir, hires_upscaler_dir, lora_dir, models_dir
 from flux3.stack import Stack
 
 
@@ -41,8 +41,30 @@ def _hub(repo_id: str, filename: str) -> str:
         ) from exc
 
 
+def _symlink_model(src: str, slot: str) -> None:
+    dest_dir = models_dir() / slot
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / Path(src).name
+    target = Path(src).resolve()
+    if dest.exists() or dest.is_symlink():
+        dest.unlink()
+    dest.symlink_to(target)
+
+
 def download_weights(stack: Stack) -> WeightPaths:
     w = stack.weights
+    if stack.family == "comfy":
+        assert w.dit_repo and w.dit_file and w.vae_repo and w.vae_file
+        assert w.audio_vae_repo and w.audio_vae_file and w.te_repo and w.te_file
+        dit = _hub(w.dit_repo, w.dit_file)
+        vae = _hub(w.vae_repo, w.vae_file)
+        audio = _hub(w.audio_vae_repo, w.audio_vae_file)
+        te = _hub(w.te_repo, w.te_file)
+        _symlink_model(dit, "diffusion_models")
+        _symlink_model(vae, "vae")
+        _symlink_model(audio, "vae")
+        _symlink_model(te, "text_encoders")
+        return WeightPaths(pup="", mmproj="", prompts="", te=te, dit=dit, vae=vae, audio_vae=audio)
     pup = _hub(w.pup_repo, w.pup_file)
     mmproj = _hub(w.pup_repo, w.mmproj_file)
     prompts = _hub(w.pup_repo, w.prompts_file)

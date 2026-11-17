@@ -177,3 +177,27 @@ def test_h3v_downloads_audio_vae(tmp_path, monkeypatch):
     assert dest.is_file()
     assert dest.read_bytes() == b"x"
     assert not any(repo == HF_KLEIN_ID for repo, _ in calls)
+
+
+def test_comfy_downloads_and_symlinks(tmp_path, monkeypatch):
+    stack = load_stack("10eros-max-turbo-beta7")
+    cache = tmp_path / "cache"
+    models = tmp_path / "models"
+    monkeypatch.setenv("FLUX3_MODELS_DIR", str(models))
+    calls = []
+
+    def fake_hub(repo_id, filename, **kwargs):
+        calls.append((repo_id, filename))
+        path = cache / filename.replace("/", "_")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"w")
+        return str(path)
+
+    with patch("flux3.weights.hf_hub_download", side_effect=fake_hub):
+        paths = download_weights(stack)
+    from pathlib import Path
+
+    assert "10Eros_Max_h3_8stepTURBO_beta7_fix1.safetensors" in paths.dit
+    assert (models / "diffusion_models" / Path(paths.dit).name).is_symlink()
+    assert (models / "vae" / Path(paths.vae).name).is_symlink()
+    assert (stack.weights.dit_repo, stack.weights.dit_file) in calls

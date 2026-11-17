@@ -59,7 +59,8 @@ eval "$(./start.sh completion zsh)"
 | `FLUX3_LORA_DIR` | `models/loras/` | Local Klein/Comfy-named LoRA adapters (`*.safetensors` / `*.ckpt`); also the downloaded DMD2 file |
 | `FLUX3_EMBD_DIR` | `models/embeddings/` | Textual inversion files (`*.safetensors`); sd-server `--embd-dir` |
 | `FLUX3_HIRES_DIR` | `models/latent_upscale_models/` | H3 learned latent upscaler; sd-server `--hires-upscalers-dir` |
-| `FLUX3_STACK` | `flux-3-klein` | Stack id (`stacks/<id>.toml`); stacks have `family` (`klein`, `sdxl`, `h3`, or `h3v`); `flux3 serve --stack` overrides |
+| `FLUX3_STACK` | `flux-3-klein` | Stack id (`stacks/<id>.toml`); stacks have `family` (`klein`, `sdxl`, `h3`, `h3v`, or `comfy`); `flux3 serve --stack` overrides |
+| `FLUX3_COMFY_ROOT` | `vendor/comfyui` | Headless ComfyUI clone (`scripts/setup-comfy.sh`) |
 
 Drop adapters in `models/loras/` (or `FLUX3_LORA_DIR`). Restart serve once after this feature so sd-server has `--lora-model-dir`; new files after that load without another restart.
 
@@ -73,6 +74,8 @@ MiniMax-H3-Image (`minimax-h3-image-ad-q4`, family `h3`) uses AtomicChat `AD-Q4_
 
 HyperFlow H3 Flash (`hyperflow-h3-flash-fl2va`, family `h3v`) is 4-step T2VA with two-pass **learned 3D latent upscaler** (LBH-123-AI, fp16, all CUDA) 640×352 → 1312×736 (~2× of half-736, ×32), default 192 frames (8.0 s at 24 fps). Image generate/edit return 400 while this stack is loaded. Captions still use llama-server pup. MiniMax-H3 Community License excludes EU, UK, Korea, and the USA. First load downloads the Flash FL2VA GGUF, Comfy-Org video/audio VAEs, and the latent upscaler.
 
+`10eros-max-turbo-beta7` (family `comfy`) runs TenStrip 10Eros-Max Turbo Beta7 fix1 through **headless ComfyUI**, not sd-server. Same `POST /v1/videos/generations` as HyperFlow. Image generate/edit/captions return 400. Default 640×352, 56 frames, 8 steps, no latent hires in v1. Clone Comfy with `scripts/setup-comfy.sh` (gitignored `vendor/comfyui`). One live GPU stack: Comfy **or** llama+sd-server. MiniMax-H3 Community License. Workflow JSON is `stacks/10eros-max-turbo-beta7.json` (fixture until a real export).
+
 ## CLI
 
 ```bash
@@ -84,6 +87,7 @@ flux3 stack janku-v5-illustrious
 flux3 stack minimax-h3-image-ad-q4
 flux3 stack minimax-h3-image-pdmd-2
 flux3 stack hyperflow-h3-flash-fl2va
+flux3 stack 10eros-max-turbo-beta7
 flux3 generate "a red bicycle against a white wall" -o bike.png
 flux3 generate "a red bicycle" --lora my_style --lora film:0.6 -o out.png
 flux3 edit "put a red bandana on the dog" --image dog.png -o out.png

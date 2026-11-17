@@ -168,6 +168,35 @@ def test_load_shipped_h3v_hyperflow():
     assert form["default_size"] == "640x352"
 
 
+def test_load_shipped_10eros_comfy():
+    stack = load_stack("10eros-max-turbo-beta7")
+    assert stack.id == "10eros-max-turbo-beta7"
+    assert stack.family == "comfy"
+    assert stack.comfy_workflow == "stacks/10eros-max-turbo-beta7.json"
+    assert stack.workflow_path() is not None and stack.workflow_path().is_file()
+    assert stack.weights.dit_file == "10Eros_Max_h3_8stepTURBO_beta7_fix1.safetensors"
+    assert stack.limits.default_steps == 8
+    assert stack.limits.default_frames == 56
+    assert stack.limits.default_size == "640x352"
+    form = stack_form(stack)
+    assert form["negative_prompt"] is None
+    assert form["strength"] is None
+
+
+def test_comfy_missing_workflow_is_parse_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "10eros-max-turbo-beta7.toml"
+    text = src.read_text().replace(
+        'workflow = "stacks/10eros-max-turbo-beta7.json"',
+        'workflow = "stacks/does-not-exist-10eros.json"',
+        1,
+    )
+    (tmp_path / "10eros-max-turbo-beta7.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as trans:
+        load_stack("10eros-max-turbo-beta7")
+    assert trans.value.param == "comfy.workflow"
+
+
 def test_h3_with_audio_vae_is_mix_error(tmp_path, monkeypatch):
     src = Path(__file__).resolve().parents[1] / "stacks" / "minimax-h3-image-ad-q4.toml"
     text = src.read_text()
@@ -237,6 +266,7 @@ def test_list_stacks_includes_sdxl():
     assert "minimax-h3-image-ad-q4" in ids
     assert "minimax-h3-image-pdmd-2" in ids
     assert "hyperflow-h3-flash-fl2va" in ids
+    assert "10eros-max-turbo-beta7" in ids
 
 
 def test_unknown_family_is_parse_error(tmp_path, monkeypatch):

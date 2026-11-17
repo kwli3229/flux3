@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 
 from flux3.errors import ServerError
-from flux3.lora import embedding_dir, hires_upscaler_dir, lora_dir
+from flux3.lora import embedding_dir, hires_upscaler_dir, lora_dir, models_dir
 from flux3.stack import Stack
 from flux3.weights import WeightPaths
 
@@ -60,17 +60,27 @@ def _raise_if_exited(name: str, proc: subprocess.Popen) -> None:
 
 @dataclass
 class ChildServers:
-    llama: subprocess.Popen
-    sd: subprocess.Popen
+    llama: subprocess.Popen | None
+    sd: subprocess.Popen | None
     llama_url: str
     sd_url: str
+    comfy: subprocess.Popen | None = None
+    comfy_url: str = ""
 
     def stop(self) -> None:
-        for proc in (self.llama, self.sd):
-            _stop_proc(proc)
+        for proc in (self.llama, self.sd, self.comfy):
+            if proc is not None:
+                _stop_proc(proc)
 
     def alive(self) -> bool:
-        return self.llama.poll() is None and self.sd.poll() is None
+        if self.comfy is not None:
+            return self.comfy.poll() is None
+        return (
+            self.llama is not None
+            and self.sd is not None
+            and self.llama.poll() is None
+            and self.sd.poll() is None
+        )
 
 
 def _wait_http(
@@ -110,6 +120,8 @@ def start_children(
     ready_timeout_s: float = 600.0,
     poll_s: float = 1.0,
 ) -> ChildServers:
+    if stack.family == "comfy":
+        return _start_comfy(stack, ready_timeout_s=ready_timeout_s, poll_s=poll_s)
     llama_bin = _binary("llama-server", "FLUX3_LLAMA_SERVER")
     sd_bin = _binary("sd-server", "FLUX3_SD_SERVER")
     llama_host = os.environ.get("FLUX3_LLAMA_HOST", "127.0.0.1")
@@ -201,6 +213,62 @@ def start_children(
         )
         for proc_name, proc in procs:
             _raise_if_exited(proc_name, proc)
+    except Exception:
+        children.stop()
+        raise
+    return children
+
+
+def _comfy_python() -> str:
+    override = os.environ.get("FLUX3_COMFY_PYTHON")
+    if override:
+        return override
+    root = Path(os.environ.get("FLUX3_COMFY_ROOT") or (repo_root() / "vendor" / "comfyui"))
+    venv = root / ".venv" / "bin" / "python"
+    if venv.is_file():
+        return str(venv)
+    return "python3"
+
+
+def _start_comfy(stack: Stack, *, ready_timeout_s: float, poll_s: float) -> ChildServers:
+    root = Path(os.environ.get("FLUX3_COMFY_ROOT") or (repo_root() / "vendor" / "comfyui"))
+    main = root / "main.py"
+    if not main.is_file():
+        raise ServerError(
+            f"ComfyUI not found at {root}; run scripts/setup-comfy.sh",
+            status_code=503,
+        )
+    models_dir().mkdir(parents=True, exist_ok=True)
+    host = os.environ.get("FLUX3_COMFY_HOST", "127.0.0.1")
+    port = free_localhost_port()
+    cmd = [
+        _comfy_python(),
+        str(main),
+        "--listen",
+        host,
+        "--port",
+        str(port),
+        "--disable-auto-launch",
+    ]
+    proc = subprocess.Popen(cmd, cwd=str(root))
+    url = f"http://{host}:{port}"
+    children = ChildServers(
+        llama=None,
+        sd=None,
+        llama_url="",
+        sd_url="",
+        comfy=proc,
+        comfy_url=url,
+    )
+    try:
+        _wait_http(
+            f"{url}/system_stats",
+            lambda r: r.status_code == 200,
+            timeout_s=ready_timeout_s,
+            poll_s=poll_s,
+            name="comfyui",
+            procs=(("comfyui", proc),),
+        )
     except Exception:
         children.stop()
         raise

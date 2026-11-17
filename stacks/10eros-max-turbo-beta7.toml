@@ -1,0 +1,25 @@
+id = "10eros-max-turbo-beta7"
+family = "comfy"
+
+[comfy]
+workflow = "stacks/10eros-max-turbo-beta7.json"
+
+[weights]
+dit_repo = "TenStrip/10Eros-Max"
+dit_file = "10Eros_Max_h3_8stepTURBO_beta7_fix1.safetensors"
+vae_repo = "Comfy-Org/MiniMax-H3"
+vae_file = "vae/minimax_h3_video_vae_fp16.safetensors"
+audio_vae_repo = "Comfy-Org/MiniMax-H3"
+audio_vae_file = "vae/minimax_h3_audio_vae_fp32.safetensors"
+te_repo = "unsloth/MiniMax-H3-GGUF"
+te_file = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+
+[limits]
+min_steps = 6
+max_steps = 8
+default_steps = 8
+default_size = "640x352"
+max_edit_images = 0
+min_frames = 5
+max_frames = 362
+default_frames = 56

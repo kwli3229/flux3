@@ -7,6 +7,7 @@ from flux3.stack import load_stack
 
 _KLEIN = load_stack("flux-3-klein")
 _H3V = load_stack("hyperflow-h3-flash-fl2va")
+_COMFY = load_stack("10eros-max-turbo-beta7")
 
 
 def test_generate_defaults():
@@ -246,6 +247,19 @@ def test_video_request_defaults():
     assert req.frames == 192
     assert req.steps == 4
     assert req.seed is None
+
+
+def test_video_request_comfy_defaults():
+    req = parse_video_request(
+        {"prompt": "fox"},
+        limits=_COMFY.limits,
+        family="comfy",
+        model_id=_COMFY.id,
+    )
+    assert req.width == 640
+    assert req.height == 352
+    assert req.frames == 56
+    assert req.steps == 8
 
 
 def test_video_request_steps_not_4():

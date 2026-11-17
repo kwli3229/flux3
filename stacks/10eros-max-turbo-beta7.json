@@ -1,0 +1,40 @@
+{
+  "1": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "PROMPT",
+      "clip": ["2", 0]
+    },
+    "_meta": { "title": "positive" }
+  },
+  "3": {
+    "class_type": "EmptyH3Latent",
+    "inputs": {
+      "width": 640,
+      "height": 352,
+      "frames": 56
+    },
+    "_meta": { "title": "latent" }
+  },
+  "4": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 0,
+      "steps": 8,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "positive": ["1", 0],
+      "latent_image": ["3", 0]
+    },
+    "_meta": { "title": "sampler" }
+  },
+  "9": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "filename_prefix": "flux3",
+      "format": "mp4"
+    },
+    "_meta": { "title": "save" }
+  }
+}

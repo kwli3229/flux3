@@ -341,6 +341,46 @@ def test_h3v_start_uses_audio_vae_sigmas_and_tiling():
     children.stop()
 
 
+def test_comfy_start_spawns_main_py_only(tmp_path, monkeypatch):
+    stack = load_stack("10eros-max-turbo-beta7")
+    comfy_root = tmp_path / "comfy"
+    comfy_root.mkdir()
+    (comfy_root / "main.py").write_text("# comfy\n")
+    monkeypatch.setenv("FLUX3_COMFY_ROOT", str(comfy_root))
+    pops = []
+
+    def fake_popen(argv, **kwargs):
+        pops.append(argv)
+        proc = MagicMock()
+        proc.poll.return_value = None
+        proc.pid = 1
+        return proc
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/system_stats":
+            return httpx.Response(200, json={"system": {}})
+        return httpx.Response(404)
+
+    real_client = httpx.Client
+    with (
+        patch("flux3.supervisor.subprocess.Popen", side_effect=fake_popen),
+        patch("flux3.supervisor.free_localhost_port", return_value=8188),
+        patch(
+            "flux3.supervisor.httpx.Client",
+            side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
+        ),
+    ):
+        children = start_children(stack, WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
+    assert len(pops) == 1
+    argv = pops[0]
+    assert str(comfy_root / "main.py") in argv
+    assert "--listen" in argv and argv[argv.index("--listen") + 1] == "127.0.0.1"
+    assert "--port" in argv and argv[argv.index("--port") + 1] == "8188"
+    assert children.llama is None and children.sd is None
+    assert children.comfy_url == "http://127.0.0.1:8188"
+    children.stop()
+
+
 def test_sdxl_start_uses_model_flag_not_trio():
     stack = load_stack("cyberrealistic-xl-v10-dmd2")
     pops = []

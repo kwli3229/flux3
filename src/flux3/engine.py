@@ -13,6 +13,7 @@ from flux3.captions import load_caption_format
 from flux3.constants import MODEL_ID
 from flux3.errors import Flux3Error, InvalidRequestError, ServerError
 from flux3.lora import LoraSpec, append_lora_tags, resolve_loras, strip_lora_tags
+from flux3.comfy_client import ComfyClient
 from flux3.pup_client import PupClient, load_system_prompts
 from flux3.sd_client import SdClient
 from flux3.stack import Stack, load_stack
@@ -107,6 +108,7 @@ class GGUFEngine:
         self._children: ChildServers | None = None
         self._pup: PupClient | None = None
         self._sd: SdClient | None = None
+        self._comfy: ComfyClient | None = None
         self._stack: Stack | None = None
         self.stack_id = MODEL_ID
         atexit.register(self.close)
@@ -133,6 +135,7 @@ class GGUFEngine:
                 self._children = None
             self._pup = None
             self._sd = None
+            self._comfy = None
             self._load_unlocked(stack)
 
     def switch(self, stack_id: str) -> None:
@@ -146,22 +149,29 @@ class GGUFEngine:
                 self._children = None
             self._pup = None
             self._sd = None
+            self._comfy = None
             self._load_unlocked(stack)
 
     def _load_unlocked(self, stack: Stack) -> None:
         try:
             weights = download_weights(stack)
-            prompts = load_system_prompts(weights.prompts)
             children = start_children(stack, weights)
             self._children = children
-            self._pup = PupClient(
-                children.llama_url,
-                prompts=prompts,
-                max_tokens=stack.pup.max_tokens,
-                presence_penalty=stack.pup.presence_penalty,
-                i2i_scaffold=stack.pup.i2i_scaffold,
-            )
-            self._sd = SdClient(children.sd_url, stack=stack)
+            if stack.family == "comfy":
+                self._comfy = ComfyClient(children.comfy_url, stack=stack)
+                self._pup = None
+                self._sd = None
+            else:
+                prompts = load_system_prompts(weights.prompts)
+                self._pup = PupClient(
+                    children.llama_url,
+                    prompts=prompts,
+                    max_tokens=stack.pup.max_tokens,
+                    presence_penalty=stack.pup.presence_penalty,
+                    i2i_scaffold=stack.pup.i2i_scaffold,
+                )
+                self._sd = SdClient(children.sd_url, stack=stack)
+                self._comfy = None
             self.stack_id = stack.id
         except ServerError:
             self.close()
@@ -179,6 +189,7 @@ class GGUFEngine:
             self._children = None
         self._pup = None
         self._sd = None
+        self._comfy = None
         self._stack = None
 
     def generate(
@@ -246,6 +257,11 @@ class GGUFEngine:
         format: str = "default",
     ) -> str:
         with self._lock:
+            if self._stack is not None and self._stack.family == "comfy":
+                raise InvalidRequestError(
+                    "caption is not supported on this stack",
+                    param="family",
+                )
             pup = self._pup
             children = self._children
             if pup is None or children is None or not children.alive():
@@ -269,29 +285,44 @@ class GGUFEngine:
         frames: int,
     ) -> VideoResult:
         with self._lock:
-            pup = self._pup
-            sd = self._sd
             children = self._children
-            if pup is None or sd is None or children is None or not children.alive():
+            if children is None or not children.alive():
                 raise ServerError("model is still loading", status_code=503)
             try:
                 family = self._stack.family if self._stack is not None else "klein"
-                if family != "h3v":
+                if family == "comfy":
+                    comfy = self._comfy
+                    if comfy is None:
+                        raise ServerError("model is still loading", status_code=503)
+                    webm, poster, fps, frame_count = comfy.video(
+                        prompt=prompt,
+                        width=width,
+                        height=height,
+                        seed=seed,
+                        steps=steps,
+                        frames=frames,
+                    )
+                    out_w, out_h = width, height
+                elif family == "h3v":
+                    sd = self._sd
+                    if sd is None:
+                        raise ServerError("model is still loading", status_code=503)
+                    webm, poster, fps, frame_count = sd.video(
+                        prompt=prompt,
+                        width=width,
+                        height=height,
+                        seed=seed,
+                        steps=steps,
+                        frames=frames,
+                    )
+                    stack = self._stack
+                    out_w = stack.sd.hires_width if stack is not None else None
+                    out_h = stack.sd.hires_height if stack is not None else None
+                else:
                     raise InvalidRequestError(
                         "video generate is not supported on this stack",
                         param="family",
                     )
-                webm, poster, fps, frame_count = sd.video(
-                    prompt=prompt,
-                    width=width,
-                    height=height,
-                    seed=seed,
-                    steps=steps,
-                    frames=frames,
-                )
-                stack = self._stack
-                out_w = stack.sd.hires_width if stack is not None else None
-                out_h = stack.sd.hires_height if stack is not None else None
             except Flux3Error:
                 raise
             except Exception as exc:
@@ -329,7 +360,7 @@ class GGUFEngine:
                 raise ServerError("model is still loading", status_code=503)
             try:
                 family = self._stack.family if self._stack is not None else "klein"
-                if family == "h3v":
+                if family in {"h3v", "comfy"}:
                     raise InvalidRequestError(
                         "image generate is not supported on this stack",
                         param="family",

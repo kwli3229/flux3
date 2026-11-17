@@ -6,7 +6,7 @@ from pathlib import Path
 
 from flux3.errors import InvalidRequestError
 
-_FAMILIES = {"klein", "sdxl", "h3", "h3v"}
+_FAMILIES = {"klein", "sdxl", "h3", "h3v", "comfy"}
 _KLEIN_MIX_WEIGHTS = ("checkpoint_repo", "checkpoint_file")
 _SDXL_MIX_WEIGHTS = ("te_repo", "te_file", "dit_repo", "dit_file", "vae_repo", "vae_file")
 _H3_MIX_WEIGHTS = _KLEIN_MIX_WEIGHTS
@@ -114,6 +114,12 @@ class Stack:
     pup: StackPup
     always_loras: tuple[AlwaysLora, ...] = ()
     embeddings: tuple[StackEmbedding, ...] = ()
+    comfy_workflow: str = ""
+
+    def workflow_path(self) -> Path | None:
+        if not self.comfy_workflow:
+            return None
+        return repo_root() / self.comfy_workflow
 
 
 def stack_form(stack: Stack) -> dict:
@@ -129,8 +135,12 @@ def stack_form(stack: Stack) -> dict:
     }
 
 
+def repo_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
 def stacks_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "stacks"
+    return repo_root() / "stacks"
 
 
 def _type_label(typ) -> str:
@@ -249,11 +259,16 @@ def _parse_embeddings(data: dict) -> tuple[StackEmbedding, ...]:
 def _stack_from_data(data: dict) -> Stack:
     family = _need(data, "family", str, param="family")
     if family not in _FAMILIES:
-        raise InvalidRequestError("family must be klein, sdxl, h3, or h3v", param="family")
+        raise InvalidRequestError(
+            "family must be klein, sdxl, h3, h3v, or comfy",
+            param="family",
+        )
     weights = _table(data, "weights")
+    limits = _table(data, "limits")
+    if family == "comfy":
+        return _comfy_stack(data, weights, limits)
     llama = _table(data, "llama")
     sd = _table(data, "sd")
-    limits = _table(data, "limits")
     pup = _table(data, "pup")
     shared = dict(
         pup_repo=_need(weights, "pup_repo", str, param="weights.pup_repo"),
@@ -375,6 +390,47 @@ def _stack_from_data(data: dict) -> Stack:
         ),
         always_loras=always_loras,
         embeddings=embeddings,
+    )
+
+
+def _comfy_stack(data: dict, weights: dict, limits: dict) -> Stack:
+    comfy = _table(data, "comfy")
+    workflow = _need(comfy, "workflow", str, param="comfy.workflow")
+    path = repo_root() / workflow
+    if not path.is_file():
+        raise InvalidRequestError("comfy workflow file is missing", param="comfy.workflow")
+    stack_weights = StackWeights(
+        pup_repo="",
+        pup_file="",
+        mmproj_file="",
+        prompts_file="",
+        dit_repo=_need(weights, "dit_repo", str, param="weights.dit_repo"),
+        dit_file=_need(weights, "dit_file", str, param="weights.dit_file"),
+        vae_repo=_need(weights, "vae_repo", str, param="weights.vae_repo"),
+        vae_file=_need(weights, "vae_file", str, param="weights.vae_file"),
+        audio_vae_repo=_need(weights, "audio_vae_repo", str, param="weights.audio_vae_repo"),
+        audio_vae_file=_need(weights, "audio_vae_file", str, param="weights.audio_vae_file"),
+        te_repo=_need(weights, "te_repo", str, param="weights.te_repo"),
+        te_file=_need(weights, "te_file", str, param="weights.te_file"),
+    )
+    return Stack(
+        id=_need(data, "id", str, param="id"),
+        family="comfy",
+        weights=stack_weights,
+        llama=StackLlama(ngl=0, ctx=0),
+        sd=StackSd(cfg_scale=1.0, sampling_method="euler"),
+        limits=StackLimits(
+            min_steps=_need(limits, "min_steps", int, param="limits.min_steps"),
+            max_steps=_need(limits, "max_steps", int, param="limits.max_steps"),
+            default_steps=_need(limits, "default_steps", int, param="limits.default_steps"),
+            default_size=_need(limits, "default_size", str, param="limits.default_size"),
+            max_edit_images=_need(limits, "max_edit_images", int, param="limits.max_edit_images"),
+            min_frames=_need(limits, "min_frames", int, param="limits.min_frames"),
+            max_frames=_need(limits, "max_frames", int, param="limits.max_frames"),
+            default_frames=_need(limits, "default_frames", int, param="limits.default_frames"),
+        ),
+        pup=StackPup(max_tokens=0, presence_penalty=0.0, i2i_scaffold=""),
+        comfy_workflow=workflow,
     )
 
 

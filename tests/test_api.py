@@ -55,7 +55,7 @@ def test_models_lists_every_stack_with_loaded_flag():
         assert row["object"] == "model"
         assert row["owned_by"] == "flux3"
         assert row["loaded"] is (row["id"] == engine.stack_id)
-        assert row["family"] in {"klein", "sdxl", "h3", "h3v"}
+        assert row["family"] in {"klein", "sdxl", "h3", "h3v", "comfy"}
         form = row["form"]
         assert set(form) == {
             "min_steps",
@@ -1341,6 +1341,33 @@ def test_video_on_klein_is_400():
         "/v1/videos/generations",
         json={"prompt": "fox"},
     )
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "family"
+
+
+def test_video_on_comfy_stack_is_202():
+    engine = FakeEngine()
+    engine.switch("10eros-max-turbo-beta7")
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/videos/generations",
+        json={"prompt": "a fox trots through snow"},
+    )
+    assert response.status_code == 202
+    done = _wait_job(client, response.json()["id"])
+    assert done["status"] == "succeeded"
+    assert done["kind"] == "video"
+    assert engine.video_calls[0]["frames"] == 56
+    assert engine.video_calls[0]["width"] == 640
+    jpeg = client.get(f"/v1/jobs/{response.json()['id']}/jpeg")
+    assert jpeg.status_code == 200
+
+
+def test_image_generate_on_comfy_is_400():
+    engine = FakeEngine()
+    engine.switch("10eros-max-turbo-beta7")
+    client = TestClient(create_app(engine))
+    response = client.post("/v1/images/generations", json={"prompt": "fox"})
     assert response.status_code == 400
     assert response.json()["error"]["param"] == "family"
 

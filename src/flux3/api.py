@@ -157,7 +157,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         _require_ready(engine)
         limits = engine.stack.limits
         family = engine.stack.family
-        if family == "h3v":
+        if family in {"h3v", "comfy"}:
             raise InvalidRequestError(
                 "image generate is not supported on this stack",
                 param="family",
@@ -189,7 +189,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         _require_ready(engine)
         limits = engine.stack.limits
         family = engine.stack.family
-        if family == "h3v":
+        if family in {"h3v", "comfy"}:
             raise InvalidRequestError(
                 "image edit is not supported on this stack",
                 param="family",
@@ -300,6 +300,11 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
     @app.post("/v1/images/captions")
     async def captions(request: Request) -> JSONResponse:
         _require_ready(engine)
+        if engine.stack.family == "comfy":
+            raise InvalidRequestError(
+                "caption is not supported on this stack",
+                param="family",
+            )
         form = await request.form()
         if form.get("mask") is not None:
             raise InvalidRequestError("mask is not supported", param="mask")

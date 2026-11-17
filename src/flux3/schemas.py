@@ -169,7 +169,7 @@ def parse_video_request(
     model_id: str,
 ) -> VideoRequest:
     if (
-        family != "h3v"
+        family not in {"h3v", "comfy"}
         or limits.min_frames is None
         or limits.max_frames is None
         or limits.default_frames is None
