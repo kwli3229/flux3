@@ -54,7 +54,7 @@ def test_check_missing_in_empty_tree(tmp_path):
 def test_check_lora_dir_line_does_not_change_exit(tmp_path):
     dest = tmp_path / "start.sh"
     shutil.copy(SCRIPT, dest)
-    (tmp_path / "loras").mkdir()
+    (tmp_path / "models" / "loras").mkdir(parents=True)
     result = _run("check", script=dest)
     assert result.returncode == 1
     assert "ok lora-dir" in result.stdout

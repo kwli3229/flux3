@@ -110,7 +110,7 @@ cmd_check() {
   else
     missing gpu
   fi
-  LORA_DIR="${FLUX3_LORA_DIR:-$ROOT/loras}"
+  LORA_DIR="${FLUX3_LORA_DIR:-$ROOT/models/loras}"
   if [[ -d "$LORA_DIR" ]]; then
     ok lora-dir
   else

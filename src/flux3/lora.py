@@ -68,25 +68,32 @@ def append_lora_tags(caption: str, loras: tuple[LoraSpec, ...]) -> str:
     return caption + extra
 
 
+def models_dir() -> Path:
+    override = os.environ.get("FLUX3_MODELS_DIR")
+    if override:
+        return Path(override)
+    return Path(__file__).resolve().parents[2] / "models"
+
+
 def lora_dir() -> Path:
     override = os.environ.get("FLUX3_LORA_DIR")
     if override:
         return Path(override)
-    return Path(__file__).resolve().parents[2] / "loras"
+    return models_dir() / "loras"
 
 
 def embedding_dir() -> Path:
     override = os.environ.get("FLUX3_EMBD_DIR")
     if override:
         return Path(override)
-    return Path(__file__).resolve().parents[2] / "embeddings"
+    return models_dir() / "embeddings"
 
 
 def hires_upscaler_dir() -> Path:
     override = os.environ.get("FLUX3_HIRES_DIR")
     if override:
         return Path(override)
-    return Path(__file__).resolve().parents[2] / "latent_upscale_models"
+    return models_dir() / "latent_upscale_models"
 
 
 def resolve_lora_filename(

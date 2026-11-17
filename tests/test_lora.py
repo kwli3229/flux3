@@ -99,9 +99,11 @@ def test_lora_dir_env(monkeypatch, tmp_path):
 
 
 def test_embedding_dir_default():
-    from flux3.lora import embedding_dir
+    from flux3.lora import embedding_dir, lora_dir, models_dir
 
-    assert embedding_dir().name == "embeddings"
+    assert models_dir().name == "models"
+    assert embedding_dir() == models_dir() / "embeddings"
+    assert lora_dir() == models_dir() / "loras"
 
 
 def test_embedding_dir_env(monkeypatch, tmp_path):
