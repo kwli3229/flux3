@@ -53,7 +53,7 @@ class FakeEngine:
         loras: tuple[LoraSpec, ...] = (),
         negative_prompt: str | None = None,
     ) -> EngineResult:
-        if self.stack.family in {"h3v", "comfy"}:
+        if self.stack.family in {"h3v-sdcpp", "h3v-comfy"}:
             raise InvalidRequestError(
                 "image generate is not supported on this stack",
                 param="family",
@@ -91,7 +91,7 @@ class FakeEngine:
         mask: Image.Image | None = None,
         inpainting_mask_invert: bool = False,
     ) -> EngineResult:
-        if self.stack.family in {"h3v", "comfy"}:
+        if self.stack.family in {"h3v-sdcpp", "h3v-comfy"}:
             raise InvalidRequestError(
                 "image edit is not supported on this stack",
                 param="family",
@@ -127,7 +127,7 @@ class FakeEngine:
         *,
         format: str | None = None,
     ) -> str:
-        if self.stack.family == "comfy":
+        if self.stack.family == "h3v-comfy":
             raise InvalidRequestError(
                 "caption is not supported on this stack",
                 param="family",

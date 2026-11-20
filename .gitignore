@@ -21,3 +21,11 @@ models/**/*.ckpt
 models/**/*.quantization.json
 inbox
 
+
+
+# Local caches and agent state
+# Local caches and agent state
+.hf-cache/
+.hf-cache/
+.superpowers/
+.superpowers/

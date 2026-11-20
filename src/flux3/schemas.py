@@ -172,7 +172,7 @@ def parse_video_request(
     model_id: str,
 ) -> VideoRequest:
     if (
-        family not in {"h3v", "comfy"}
+        family not in {"h3v-sdcpp", "h3v-comfy"}
         or limits.min_frames is None
         or limits.max_frames is None
         or limits.default_frames is None
@@ -212,7 +212,7 @@ def parse_video_request(
     mode = data.get("mode") or "generate"
     if not isinstance(mode, str) or mode not in {"generate", "reference"}:
         raise InvalidRequestError("mode must be generate or reference", param="mode")
-    if mode == "reference" and family != "comfy":
+    if mode == "reference" and family != "h3v-comfy":
         raise InvalidRequestError("reference is not supported on this stack", param="mode")
 
     steps = limits.default_steps

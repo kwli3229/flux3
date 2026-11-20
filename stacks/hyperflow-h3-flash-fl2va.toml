@@ -1,5 +1,5 @@
 id = "hyperflow-h3-flash-fl2va"
-family = "h3v"
+family = "h3v-sdcpp"
 
 [weights]
 pup_repo = "AtomicChat/FLUX-3-Image-Klein-pup-Uncensored-GGUF"

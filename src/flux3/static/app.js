@@ -460,11 +460,11 @@ function setTheme(value) {
 }
 
 function isVideoStack() {
-  return stackForm.family === "h3v" || stackForm.family === "comfy";
+  return stackForm.family === "h3v-sdcpp" || stackForm.family === "h3v-comfy";
 }
 
 function isComfyVideo() {
-  return stackForm.family === "comfy";
+  return stackForm.family === "h3v-comfy";
 }
 
 function isReferenceMode() {
@@ -1288,7 +1288,7 @@ function applyForm(form) {
   renderSizePresets(form.preset_size);
   setSizeChoice("");
   const cap = form.max_edit_images;
-  if (form.family === "comfy") {
+  if (form.family === "h3v-comfy") {
     dropHint.textContent = "Drop first, then last frame (optional)";
   } else {
     dropHint.textContent = cap === 1 ? "Drop 1 image or click" : "Drop 1–" + cap + " images or click";
@@ -1317,13 +1317,8 @@ function applyForm(form) {
     framesWrap.hidden = false;
   }
   if (isVideoStack()) setTab("generate");
-  if (form.caption_format === null) {
-    settingsRail.hidden = true;
-    closeSettingsPopover();
-    if (captionerOpen()) captionerDialog.close();
-  } else {
-    settingsRail.hidden = false;
-  }
+  settingsRail.hidden = false;
+  if (captionerOpen()) captionerDialog.close();
 }
 
 async function fetchCaptionFormats() {
@@ -1620,6 +1615,7 @@ function renderLists(jobs) {
   queueEl.innerHTML = "";
   for (const job of active) {
     const li = document.createElement("li");
+    if (job.status === "running") li.classList.add("running");
     const line = shortId(job.id) + " " + job.kind + " · " + jobLine(job);
     li.appendChild(document.createTextNode(line + " "));
     if (job.status === "queued") {

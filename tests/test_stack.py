@@ -203,7 +203,7 @@ def test_load_shipped_qwen_image_21_turbo_uncensored():
 def test_load_shipped_h3v_hyperflow():
     stack = load_stack("hyperflow-h3-flash-fl2va")
     assert stack.id == "hyperflow-h3-flash-fl2va"
-    assert stack.family == "h3v"
+    assert stack.family == "h3v-sdcpp"
     assert stack.weights.dit_file.endswith("minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf")
     assert stack.weights.audio_vae_file == "vae/minimax_h3_audio_vae_fp32.safetensors"
     assert stack.sd.sigmas == "hyperflow-h3-flash-4"
@@ -227,14 +227,14 @@ def test_load_shipped_h3v_hyperflow():
     assert form["strength"] is None
     assert form["default_size"] == "640x352"
     assert form["preset_size"] == ["640x352", "864x480", "1280x736"]
-    assert form["family"] == "h3v"
+    assert form["family"] == "h3v-sdcpp"
     assert form["default_frames"] == 192
 
 
 def test_load_shipped_10eros_comfy():
     stack = load_stack("10eros-max-turbo-beta7")
     assert stack.id == "10eros-max-turbo-beta7"
-    assert stack.family == "comfy"
+    assert stack.family == "h3v-comfy"
     assert stack.comfy_workflow == "stacks/10eros-max-turbo-beta7.json"
     assert stack.workflow_path() is not None and stack.workflow_path().is_file()
     assert stack.weights.dit_repo == "LokkenJP/TenEros_Max_optimized_learned"
@@ -251,7 +251,7 @@ def test_load_shipped_10eros_comfy():
     assert form["negative_prompt"] is None
     assert form["strength"] is None
     assert form["caption_format"] is None
-    assert form["family"] == "comfy"
+    assert form["family"] == "h3v-comfy"
     assert form["default_frames"] == 56
     assert form["min_frames"] == 5
     assert form["max_frames"] == 362

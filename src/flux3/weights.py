@@ -54,7 +54,7 @@ def _symlink_model(src: str, slot: str) -> None:
 
 def download_weights(stack: Stack) -> WeightPaths:
     w = stack.weights
-    if stack.family == "comfy":
+    if stack.family == "h3v-comfy":
         assert w.dit_repo and w.dit_file and w.vae_repo and w.vae_file
         assert w.audio_vae_repo and w.audio_vae_file and w.te_repo and w.te_file
         dit = _hub(w.dit_repo, w.dit_file)
@@ -117,7 +117,7 @@ def download_weights(stack: Stack) -> WeightPaths:
             vae=_hub(w.vae_repo, w.vae_file),
             te_vision=te_vision,
         )
-    if stack.family == "h3v":
+    if stack.family == "h3v-sdcpp":
         assert w.te_repo is not None and w.te_file is not None
         assert w.dit_repo is not None and w.dit_file is not None
         assert w.vae_repo is not None and w.vae_file is not None

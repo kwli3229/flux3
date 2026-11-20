@@ -161,7 +161,7 @@ class GGUFEngine:
             weights = download_weights(stack)
             children = start_children(stack, weights)
             self._children = children
-            if stack.family == "comfy":
+            if stack.family == "h3v-comfy":
                 self._comfy = ComfyClient(children.comfy_url, stack=stack)
                 self._pup = None
                 self._sd = None
@@ -261,7 +261,7 @@ class GGUFEngine:
         format: str | None = None,
     ) -> str:
         with self._lock:
-            if self._stack is not None and self._stack.family == "comfy":
+            if self._stack is not None and self._stack.family == "h3v-comfy":
                 raise InvalidRequestError(
                     "caption is not supported on this stack",
                     param="family",
@@ -320,7 +320,7 @@ class GGUFEngine:
                 raise ServerError("model is still loading", status_code=503)
             try:
                 family = self._stack.family if self._stack is not None else "klein"
-                if family == "comfy":
+                if family == "h3v-comfy":
                     comfy = self._comfy
                     if comfy is None:
                         raise ServerError("model is still loading", status_code=503)
@@ -342,7 +342,7 @@ class GGUFEngine:
                         ref_images=ref_images,
                     )
                     out_w, out_h = width, height
-                elif family == "h3v":
+                elif family == "h3v-sdcpp":
                     sd = self._sd
                     if sd is None:
                         raise ServerError("model is still loading", status_code=503)
@@ -410,7 +410,7 @@ class GGUFEngine:
                 raise ServerError("model is still loading", status_code=503)
             try:
                 family = self._stack.family if self._stack is not None else "klein"
-                if family in {"h3v", "comfy"}:
+                if family in {"h3v-sdcpp", "h3v-comfy"}:
                     raise InvalidRequestError(
                         "image generate is not supported on this stack",
                         param="family",

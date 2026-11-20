@@ -120,7 +120,7 @@ def start_children(
     ready_timeout_s: float = 600.0,
     poll_s: float = 1.0,
 ) -> ChildServers:
-    if stack.family == "comfy":
+    if stack.family == "h3v-comfy":
         return _start_comfy(stack, ready_timeout_s=ready_timeout_s, poll_s=poll_s)
     llama_bin = _binary("llama-server", "FLUX3_LLAMA_SERVER")
     sd_bin = _binary("sd-server", "FLUX3_SD_SERVER")
@@ -159,7 +159,7 @@ def start_children(
         ])
         if stack.family == "qwen" and weights.te_vision:
             sd_cmd.extend(["--llm_vision", weights.te_vision])
-        if stack.family == "h3v":
+        if stack.family == "h3v-sdcpp":
             hires_path = hires_upscaler_dir()
             hires_path.mkdir(parents=True, exist_ok=True)
             sd_cmd.extend([

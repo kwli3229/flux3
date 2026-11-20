@@ -56,7 +56,7 @@ def test_models_lists_every_stack_with_loaded_flag():
         assert row["object"] == "model"
         assert row["owned_by"] == "flux3"
         assert row["loaded"] is (row["id"] == engine.stack_id)
-        assert row["family"] in {"klein", "sdxl", "h3", "h3v", "comfy", "qwen"}
+        assert row["family"] in {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen"}
         form = row["form"]
         assert set(form) == {
             "min_steps",

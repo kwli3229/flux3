@@ -88,8 +88,8 @@ for t2i, not required for refs.
 |------------------------------+---------------+-------------------------------------------|
 | Text still                   | klein, sdxl, h3 | JSON =/v1/images/generations=           |
 | Stills as refs (H3 official) | h3, klein, sdxl | multipart =/v1/images/edits=            |
-| T2V / I2V                    | comfy, h3v    | =/v1/videos/generations= generate         |
-| Identity/place stills        | comfy         | multipart =mode=reference= (ref2v)        |
+| T2V / I2V                    | h3v-h3v-h3v-h3v-comfy, h3v-sdcpp-sdcpp-sdcpp-sdcpp    | =/v1/videos/generations= generate         |
+| Identity/place stills        | h3v-comfy     | multipart =mode=reference= (ref2v)        |
 
 **Stack**
 

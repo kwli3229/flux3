@@ -9,7 +9,7 @@ from flux3.errors import InvalidRequestError
 from flux3.sizes import SizeError, parse_size
 from flux3.video import parse_video_size
 
-_FAMILIES = {"klein", "sdxl", "h3", "h3v", "comfy", "qwen"}
+_FAMILIES = {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen"}
 _KLEIN_MIX_WEIGHTS = ("checkpoint_repo", "checkpoint_file")
 _SDXL_MIX_WEIGHTS = ("te_repo", "te_file", "dit_repo", "dit_file", "vae_repo", "vae_file")
 _H3_MIX_WEIGHTS = _KLEIN_MIX_WEIGHTS
@@ -155,7 +155,7 @@ class Stack:
 
 
 def stack_form(stack: Stack) -> dict:
-    comfy = stack.family == "comfy"
+    comfy = stack.family == "h3v-comfy"
     return {
         "min_steps": stack.limits.min_steps,
         "max_steps": stack.limits.max_steps,
@@ -235,7 +235,7 @@ def _parse_limits(
     default_frames: int | None,
 ) -> StackLimits:
     default_size = _need(limits, "default_size", str, param="limits.default_size").strip()
-    video = family in {"h3v", "comfy"}
+    video = family in {"h3v-sdcpp", "h3v-comfy"}
     try:
         width, height = parse_video_size(default_size) if video else parse_size(default_size)
     except (SizeError, InvalidRequestError) as exc:
@@ -265,7 +265,7 @@ def _parse_preset_size(limits: dict, *, default_size: str, family: str) -> tuple
         )
     out: list[str] = []
     seen: set[str] = set()
-    video = family in {"h3v", "comfy"}
+    video = family in {"h3v-sdcpp", "h3v-comfy"}
     for item in raw:
         if not isinstance(item, str) or not item.strip():
             raise InvalidRequestError(
@@ -389,12 +389,12 @@ def _stack_from_data(data: dict) -> Stack:
     family = _need(data, "family", str, param="family")
     if family not in _FAMILIES:
         raise InvalidRequestError(
-            "family must be klein, sdxl, h3, h3v, comfy, or qwen",
+            "family must be klein, sdxl, h3, h3v-sdcpp, h3v-comfy, or qwen",
             param="family",
         )
     weights = _table(data, "weights")
     limits = _table(data, "limits")
-    if family == "comfy":
+    if family == "h3v-comfy":
         return _comfy_stack(data, weights, limits)
     llama = _table(data, "llama")
     sd = _table(data, "sd")
@@ -411,7 +411,7 @@ def _stack_from_data(data: dict) -> Stack:
     min_frames = None
     max_frames = None
     default_frames = None
-    if family in {"klein", "h3", "h3v", "qwen"}:
+    if family in {"klein", "h3", "h3v-sdcpp", "qwen"}:
         _forbid_keys(weights, _KLEIN_MIX_WEIGHTS, family=family, prefix="weights.")
         if family == "klein" and "always_loras" in data:
             raise InvalidRequestError(
@@ -433,7 +433,7 @@ def _stack_from_data(data: dict) -> Stack:
             vae_repo=_need(weights, "vae_repo", str, param="weights.vae_repo"),
             vae_file=_need(weights, "vae_file", str, param="weights.vae_file"),
         )
-        if family != "h3v":
+        if family != "h3v-sdcpp":
             _forbid_keys(weights, _H3_AUDIO_KEYS, family=family, prefix="weights.")
             _forbid_keys(weights, _H3_HIRES_KEYS, family=family, prefix="weights.")
         else:
@@ -457,8 +457,8 @@ def _stack_from_data(data: dict) -> Stack:
             min_frames = _need(limits, "min_frames", int, param="limits.min_frames")
             max_frames = _need(limits, "max_frames", int, param="limits.max_frames")
             default_frames = _need(limits, "default_frames", int, param="limits.default_frames")
-        always_loras = _parse_always_loras(data) if family in {"h3", "h3v"} else ()
-        embeddings = _parse_embeddings(data) if family in {"h3", "h3v"} else ()
+        always_loras = _parse_always_loras(data) if family in {"h3", "h3v-sdcpp"} else ()
+        embeddings = _parse_embeddings(data) if family in {"h3", "h3v-sdcpp"} else ()
         clip_skip = _optional(sd, "clip_skip", int, param="sd.clip_skip")
         if "negative_prompt" in sd:
             value = sd["negative_prompt"]
@@ -639,13 +639,13 @@ def _comfy_stack(data: dict, weights: dict, limits: dict) -> Stack:
     )
     return Stack(
         id=_need(data, "id", str, param="id"),
-        family="comfy",
+        family="h3v-comfy",
         weights=stack_weights,
         llama=StackLlama(ngl=0, ctx=0),
         sd=StackSd(cfg_scale=1.0, sampling_method="euler"),
         limits=_parse_limits(
             limits,
-            family="comfy",
+            family="h3v-comfy",
             min_frames=_need(limits, "min_frames", int, param="limits.min_frames"),
             max_frames=_need(limits, "max_frames", int, param="limits.max_frames"),
             default_frames=_need(limits, "default_frames", int, param="limits.default_frames"),

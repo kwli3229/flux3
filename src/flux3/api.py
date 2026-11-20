@@ -203,7 +203,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         _require_ready(engine)
         limits = engine.stack.limits
         family = engine.stack.family
-        if family in {"h3v", "comfy"}:
+        if family in {"h3v-sdcpp", "h3v-comfy"}:
             raise InvalidRequestError(
                 "image generate is not supported on this stack",
                 param="family",
@@ -236,7 +236,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         _require_ready(engine)
         limits = engine.stack.limits
         family = engine.stack.family
-        if family in {"h3v", "comfy"}:
+        if family in {"h3v-sdcpp", "h3v-comfy"}:
             raise InvalidRequestError(
                 "image edit is not supported on this stack",
                 param="family",
@@ -350,7 +350,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                     "last_frame requires first_frame",
                     param="last_frame",
                 )
-            if family != "comfy" and (first_frame is not None or last_frame is not None):
+            if family != "h3v-comfy" and (first_frame is not None or last_frame is not None):
                 param = "first_frame" if first_frame is not None else "last_frame"
                 raise InvalidRequestError(f"{param} is not supported", param=param)
             for item in form.getlist("ref_image"):
@@ -407,7 +407,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
     @app.post("/v1/images/captions")
     async def captions(request: Request) -> JSONResponse:
         _require_ready(engine)
-        if engine.stack.family == "comfy":
+        if engine.stack.family == "h3v-comfy":
             raise InvalidRequestError(
                 "caption is not supported on this stack",
                 param="family",
@@ -450,7 +450,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             fmt = raw_format.strip()
         default = "default"
         stack = getattr(engine, "stack", None)
-        if stack is not None and stack.family != "comfy":
+        if stack is not None and stack.family != "h3v-comfy":
             default = stack.pup.caption_format
         load_caption_format(fmt, default=default)  # 400 if unknown
         text = await asyncio.to_thread(engine.caption, prompt, images, format=fmt)

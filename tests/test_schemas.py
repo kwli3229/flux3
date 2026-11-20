@@ -238,7 +238,7 @@ def test_video_request_defaults():
     req = parse_video_request(
         {"prompt": "fox"},
         limits=_H3V.limits,
-        family="h3v",
+        family="h3v-sdcpp",
         model_id=_H3V.id,
     )
     assert req.prompt == "fox"
@@ -253,7 +253,7 @@ def test_video_request_comfy_defaults():
     req = parse_video_request(
         {"prompt": "fox"},
         limits=_COMFY.limits,
-        family="comfy",
+        family="h3v-comfy",
         model_id=_COMFY.id,
     )
     assert req.width == 1920
@@ -267,7 +267,7 @@ def test_video_request_steps_not_4():
         parse_video_request(
             {"prompt": "fox", "steps": 6},
             limits=_H3V.limits,
-            family="h3v",
+            family="h3v-sdcpp",
             model_id=_H3V.id,
         )
     assert exc.value.param == "steps"
@@ -278,7 +278,7 @@ def test_video_request_rejects_init_image():
         parse_video_request(
             {"prompt": "fox", "init_image": "x"},
             limits=_H3V.limits,
-            family="h3v",
+            family="h3v-sdcpp",
             model_id=_H3V.id,
         )
     assert exc.value.param == "init_image"

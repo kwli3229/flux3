@@ -404,7 +404,7 @@ def test_h3v_start_uses_audio_vae_sigmas_and_tiling():
 
 def test_comfy_start_spawns_main_py_only(tmp_path, monkeypatch):
     stack = load_stack("10eros-max-turbo-beta7")
-    comfy_root = tmp_path / "comfy"
+    comfy_root = tmp_path / "h3v-comfy"
     comfy_root.mkdir()
     (comfy_root / "main.py").write_text("# comfy\n")
     monkeypatch.setenv("FLUX3_COMFY_ROOT", str(comfy_root))

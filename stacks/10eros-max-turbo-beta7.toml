@@ -1,5 +1,5 @@
 id = "10eros-max-turbo-beta7"
-family = "comfy"
+family = "h3v-comfy"
 
 [comfy]
 workflow = "stacks/10eros-max-turbo-beta7.json"
@@ -30,7 +30,7 @@ min_steps = 6
 max_steps = 8
 default_steps = 8
 default_size = "1920x1088"
-preset_size = ["1920x1088", "1280x736", "1024x576"]
+preset_size = ["1920x1088", "1088x1920", "1280x736", "1024x576"]
 max_edit_images = 2
 min_frames = 5
 max_frames = 362
