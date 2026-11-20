@@ -92,7 +92,7 @@ def test_models_form_follows_each_stack():
         "max_steps": 16,
         "default_steps": 16,
         "default_size": "1024x1024",
-        "preset_size": ["1024x1024", "2048x2048", "1920x1088", "2048x1024"],
+        "preset_size": ["1024x1024", "2048x1024", "1024x2048", "1920x1088", "1088x1920"],
         "max_edit_images": 10,
         "negative_prompt": None,
         "strength": None,

@@ -44,7 +44,7 @@ def test_load_shipped_klein():
     assert stack.limits.max_steps == 16
     assert stack.limits.default_steps == 16
     assert stack.limits.default_size == "1024x1024"
-    assert stack.limits.preset_size == ("1024x1024", "2048x2048", "1920x1088", "2048x1024")
+    assert stack.limits.preset_size == ("1024x1024", "2048x1024", "1024x2048", "1920x1088", "1088x1920")
     assert stack.limits.max_edit_images == 10
     assert stack.pup.max_tokens == 3584
     assert stack.pup.presence_penalty == 1.5
@@ -93,7 +93,7 @@ def test_stack_form_klein_nulls_unsupported_fields():
         "max_steps": 16,
         "default_steps": 16,
         "default_size": "1024x1024",
-        "preset_size": ["1024x1024", "2048x2048", "1920x1088", "2048x1024"],
+        "preset_size": ["1024x1024", "2048x1024", "1024x2048", "1920x1088", "1088x1920"],
         "max_edit_images": 10,
         "negative_prompt": None,
         "strength": None,
@@ -396,7 +396,7 @@ def test_klein_vae_tile_overlap_out_of_range(tmp_path, monkeypatch):
 def test_preset_size_must_be_width_x_height(tmp_path, monkeypatch):
     src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
     text = src.read_text().replace(
-        'preset_size = ["1024x1024", "2048x2048", "1920x1088", "2048x1024"]',
+        'preset_size = ["2048x1024", "1024x2048", "1920x1088", "1088x1920"]',
         'preset_size = ["half"]',
         1,
     )
