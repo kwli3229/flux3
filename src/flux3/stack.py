@@ -4,9 +4,12 @@ import tomllib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from flux3.captions import load_caption_format
 from flux3.errors import InvalidRequestError
+from flux3.sizes import SizeError, parse_size
+from flux3.video import parse_video_size
 
-_FAMILIES = {"klein", "sdxl", "h3", "h3v", "comfy"}
+_FAMILIES = {"klein", "sdxl", "h3", "h3v", "comfy", "qwen"}
 _KLEIN_MIX_WEIGHTS = ("checkpoint_repo", "checkpoint_file")
 _SDXL_MIX_WEIGHTS = ("te_repo", "te_file", "dit_repo", "dit_file", "vae_repo", "vae_file")
 _H3_MIX_WEIGHTS = _KLEIN_MIX_WEIGHTS
@@ -44,6 +47,7 @@ class StackWeights:
     prompts_file: str
     te_repo: str | None = None
     te_file: str | None = None
+    te_vision_file: str | None = None
     dit_repo: str | None = None
     dit_file: str | None = None
     vae_repo: str | None = None
@@ -84,6 +88,15 @@ class StackSd:
     hires_upscaler: str = ""
     hires_width: int | None = None
     hires_height: int | None = None
+    model_args: str | None = None
+    scheduler: str | None = None
+    vae_tiling: bool = False
+    vae_tile_size: str | None = None
+    vae_tile_overlap: float | None = None
+    force_sdxl_vae_conv_scale: bool = False
+    backend: str | None = None
+    diffusion_fa: bool = False
+    default_strength: float | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +106,7 @@ class StackLimits:
     default_steps: int
     default_size: str
     max_edit_images: int
+    preset_size: tuple[str, ...] = ()
     min_frames: int | None = None
     max_frames: int | None = None
     default_frames: int | None = None
@@ -103,6 +117,7 @@ class StackPup:
     max_tokens: int
     presence_penalty: float
     i2i_scaffold: str
+    caption_format: str = "default"
 
 
 @dataclass(frozen=True)
@@ -140,16 +155,16 @@ class Stack:
 
 
 def stack_form(stack: Stack) -> dict:
-    supported = stack.family == "sdxl"
     comfy = stack.family == "comfy"
     return {
         "min_steps": stack.limits.min_steps,
         "max_steps": stack.limits.max_steps,
         "default_steps": stack.limits.default_steps,
         "default_size": stack.limits.default_size,
+        "preset_size": list(stack.limits.preset_size),
         "max_edit_images": stack.limits.max_edit_images,
-        "negative_prompt": stack.sd.negative_prompt if supported else None,
-        "strength": 0.3 if supported else None,
+        "negative_prompt": stack.sd.negative_prompt if stack.family == "sdxl" else None,
+        "strength": stack.sd.default_strength,
         "family": stack.family,
         "min_frames": stack.limits.min_frames,
         "max_frames": stack.limits.max_frames,
@@ -160,6 +175,7 @@ def stack_form(stack: Stack) -> dict:
         "tile_fade": stack.comfy.tile_fade if comfy else None,
         "masked_area_noise": stack.comfy.masked_area_noise if comfy else None,
         "ref_image_size": stack.comfy.ref_image_size if comfy else None,
+        "caption_format": None if comfy else stack.pup.caption_format,
     }
 
 
@@ -208,6 +224,91 @@ def _optional_bool(table: dict, key: str, *, param: str) -> bool:
     if isinstance(value, bool):
         return value
     raise InvalidRequestError(f"{param} must be a boolean", param=param)
+
+
+def _parse_limits(
+    limits: dict,
+    *,
+    family: str,
+    min_frames: int | None,
+    max_frames: int | None,
+    default_frames: int | None,
+) -> StackLimits:
+    default_size = _need(limits, "default_size", str, param="limits.default_size").strip()
+    video = family in {"h3v", "comfy"}
+    try:
+        width, height = parse_video_size(default_size) if video else parse_size(default_size)
+    except (SizeError, InvalidRequestError) as exc:
+        raise InvalidRequestError(str(exc), param="limits.default_size") from exc
+    default_size = f"{width}x{height}"
+    return StackLimits(
+        min_steps=_need(limits, "min_steps", int, param="limits.min_steps"),
+        max_steps=_need(limits, "max_steps", int, param="limits.max_steps"),
+        default_steps=_need(limits, "default_steps", int, param="limits.default_steps"),
+        default_size=default_size,
+        max_edit_images=_need(limits, "max_edit_images", int, param="limits.max_edit_images"),
+        preset_size=_parse_preset_size(limits, default_size=default_size, family=family),
+        min_frames=min_frames,
+        max_frames=max_frames,
+        default_frames=default_frames,
+    )
+
+
+def _parse_preset_size(limits: dict, *, default_size: str, family: str) -> tuple[str, ...]:
+    raw = limits.get("preset_size")
+    if raw is None:
+        return (default_size,)
+    if not isinstance(raw, list) or not raw:
+        raise InvalidRequestError(
+            "limits.preset_size must be a non-empty list of WIDTHxHEIGHT",
+            param="limits.preset_size",
+        )
+    out: list[str] = []
+    seen: set[str] = set()
+    video = family in {"h3v", "comfy"}
+    for item in raw:
+        if not isinstance(item, str) or not item.strip():
+            raise InvalidRequestError(
+                "limits.preset_size must be a non-empty list of WIDTHxHEIGHT",
+                param="limits.preset_size",
+            )
+        value = item.strip()
+        try:
+            width, height = parse_video_size(value) if video else parse_size(value)
+        except (SizeError, InvalidRequestError) as exc:
+            raise InvalidRequestError(str(exc), param="limits.preset_size") from exc
+        canon = f"{width}x{height}"
+        if canon in seen:
+            continue
+        seen.add(canon)
+        out.append(canon)
+    if default_size not in seen:
+        out.insert(0, default_size)
+    return tuple(out)
+
+
+def _parse_caption_format(pup: dict) -> str:
+    raw = _optional(pup, "caption_format", str, param="pup.caption_format")
+    name = "default" if raw is None or not raw.strip() else raw.strip()
+    try:
+        load_caption_format(name)
+    except InvalidRequestError as exc:
+        raise InvalidRequestError(exc.message, param="pup.caption_format") from exc
+    return name
+
+
+def _parse_vae_tile_size(value: str, *, param: str) -> str:
+    raw = value.strip().lower()
+    parts = raw.split("x") if "x" in raw else [raw, raw]
+    if len(parts) != 2 or not all(p.isdigit() for p in parts):
+        raise InvalidRequestError(
+            f"{param} must be pixels as S or WxH",
+            param=param,
+        )
+    width, height = (int(parts[0]), int(parts[1]))
+    if width < 1 or height < 1:
+        raise InvalidRequestError(f"{param} must be at least 1x1", param=param)
+    return f"{width}x{height}"
 
 
 def _optional(table: dict, key: str, typ, *, param: str):
@@ -288,7 +389,7 @@ def _stack_from_data(data: dict) -> Stack:
     family = _need(data, "family", str, param="family")
     if family not in _FAMILIES:
         raise InvalidRequestError(
-            "family must be klein, sdxl, h3, h3v, or comfy",
+            "family must be klein, sdxl, h3, h3v, comfy, or qwen",
             param="family",
         )
     weights = _table(data, "weights")
@@ -310,7 +411,7 @@ def _stack_from_data(data: dict) -> Stack:
     min_frames = None
     max_frames = None
     default_frames = None
-    if family in {"klein", "h3", "h3v"}:
+    if family in {"klein", "h3", "h3v", "qwen"}:
         _forbid_keys(weights, _KLEIN_MIX_WEIGHTS, family=family, prefix="weights.")
         if family == "klein" and "always_loras" in data:
             raise InvalidRequestError(
@@ -326,6 +427,7 @@ def _stack_from_data(data: dict) -> Stack:
             **shared,
             te_repo=_need(weights, "te_repo", str, param="weights.te_repo"),
             te_file=_need(weights, "te_file", str, param="weights.te_file"),
+            te_vision_file=_optional(weights, "te_vision_file", str, param="weights.te_vision_file"),
             dit_repo=_need(weights, "dit_repo", str, param="weights.dit_repo"),
             dit_file=_need(weights, "dit_file", str, param="weights.dit_file"),
             vae_repo=_need(weights, "vae_repo", str, param="weights.vae_repo"),
@@ -358,8 +460,12 @@ def _stack_from_data(data: dict) -> Stack:
         always_loras = _parse_always_loras(data) if family in {"h3", "h3v"} else ()
         embeddings = _parse_embeddings(data) if family in {"h3", "h3v"} else ()
         clip_skip = _optional(sd, "clip_skip", int, param="sd.clip_skip")
-        negative_prompt = _optional(sd, "negative_prompt", str, param="sd.negative_prompt")
-        if negative_prompt is None:
+        if "negative_prompt" in sd:
+            value = sd["negative_prompt"]
+            if not isinstance(value, str):
+                raise InvalidRequestError("sd.negative_prompt must be a string", param="sd.negative_prompt")
+            negative_prompt = value
+        else:
             negative_prompt = ""
         prompt_prefix = _optional(sd, "prompt_prefix", str, param="sd.prompt_prefix")
         if prompt_prefix is None:
@@ -378,6 +484,32 @@ def _stack_from_data(data: dict) -> Stack:
         prompt_prefix = _optional(sd, "prompt_prefix", str, param="sd.prompt_prefix")
         if prompt_prefix is None:
             prompt_prefix = ""
+    vae_tiling = _optional_bool(sd, "vae_tiling", param="sd.vae_tiling")
+    vae_tile_size_raw = _optional(sd, "vae_tile_size", str, param="sd.vae_tile_size")
+    vae_tile_size = (
+        _parse_vae_tile_size(vae_tile_size_raw, param="sd.vae_tile_size")
+        if vae_tile_size_raw
+        else None
+    )
+    overlap_raw = _optional(sd, "vae_tile_overlap", (int, float), param="sd.vae_tile_overlap")
+    vae_tile_overlap = float(overlap_raw) if overlap_raw is not None else None
+    if vae_tile_overlap is not None and not 0 <= vae_tile_overlap <= 0.5:
+        raise InvalidRequestError(
+            "sd.vae_tile_overlap must be between 0 and 0.5",
+            param="sd.vae_tile_overlap",
+        )
+    if not vae_tiling and (vae_tile_size is not None or vae_tile_overlap is not None):
+        raise InvalidRequestError(
+            "sd.vae_tile_size and sd.vae_tile_overlap require vae_tiling = true",
+            param="sd.vae_tiling",
+        )
+    strength_raw = _optional(sd, "default_strength", (int, float), param="sd.default_strength")
+    default_strength = float(strength_raw) if strength_raw is not None else None
+    if default_strength is not None and not 0 <= default_strength <= 1:
+        raise InvalidRequestError(
+            "sd.default_strength must be between 0 and 1",
+            param="sd.default_strength",
+        )
     return Stack(
         id=_need(data, "id", str, param="id"),
         family=family,
@@ -398,23 +530,26 @@ def _stack_from_data(data: dict) -> Stack:
             hires_upscaler=hires_upscaler,
             hires_width=hires_width,
             hires_height=hires_height,
+            model_args=_optional(sd, "model_args", str, param="sd.model_args"),
+            scheduler=_optional(sd, "scheduler", str, param="sd.scheduler"),
+            vae_tiling=vae_tiling,
+            vae_tile_size=vae_tile_size,
+            vae_tile_overlap=vae_tile_overlap,
+            force_sdxl_vae_conv_scale=_optional_bool(
+                sd, "force_sdxl_vae_conv_scale", param="sd.force_sdxl_vae_conv_scale"
+            ),
+            backend=_optional(sd, "backend", str, param="sd.backend"),
+            diffusion_fa=_optional_bool(sd, "diffusion_fa", param="sd.diffusion_fa"),
+            default_strength=default_strength,
         ),
-        limits=StackLimits(
-            min_steps=_need(limits, "min_steps", int, param="limits.min_steps"),
-            max_steps=_need(limits, "max_steps", int, param="limits.max_steps"),
-            default_steps=_need(limits, "default_steps", int, param="limits.default_steps"),
-            default_size=_need(limits, "default_size", str, param="limits.default_size"),
-            max_edit_images=_need(limits, "max_edit_images", int, param="limits.max_edit_images"),
-            min_frames=min_frames,
-            max_frames=max_frames,
-            default_frames=default_frames,
-        ),
+        limits=_parse_limits(limits, family=family, min_frames=min_frames, max_frames=max_frames, default_frames=default_frames),
         pup=StackPup(
             max_tokens=_need(pup, "max_tokens", int, param="pup.max_tokens"),
             presence_penalty=float(
                 _need(pup, "presence_penalty", (int, float), param="pup.presence_penalty")
             ),
             i2i_scaffold=_need(pup, "i2i_scaffold", str, param="pup.i2i_scaffold"),
+            caption_format=_parse_caption_format(pup),
         ),
         always_loras=always_loras,
         embeddings=embeddings,
@@ -508,17 +643,14 @@ def _comfy_stack(data: dict, weights: dict, limits: dict) -> Stack:
         weights=stack_weights,
         llama=StackLlama(ngl=0, ctx=0),
         sd=StackSd(cfg_scale=1.0, sampling_method="euler"),
-        limits=StackLimits(
-            min_steps=_need(limits, "min_steps", int, param="limits.min_steps"),
-            max_steps=_need(limits, "max_steps", int, param="limits.max_steps"),
-            default_steps=_need(limits, "default_steps", int, param="limits.default_steps"),
-            default_size=_need(limits, "default_size", str, param="limits.default_size"),
-            max_edit_images=_need(limits, "max_edit_images", int, param="limits.max_edit_images"),
+        limits=_parse_limits(
+            limits,
+            family="comfy",
             min_frames=_need(limits, "min_frames", int, param="limits.min_frames"),
             max_frames=_need(limits, "max_frames", int, param="limits.max_frames"),
             default_frames=_need(limits, "default_frames", int, param="limits.default_frames"),
         ),
-        pup=StackPup(max_tokens=0, presence_penalty=0.0, i2i_scaffold=""),
+        pup=StackPup(max_tokens=0, presence_penalty=0.0, i2i_scaffold="", caption_format="default"),
         comfy=_parse_comfy(comfy, workflow),
     )
 

@@ -31,12 +31,18 @@ sigmas = "hyperflow-h3-flash-4"
 hires_upscaler = "h3-latent-upscaler-3d"
 hires_width = 1312
 hires_height = 736
+backend = "all=cuda"
+diffusion_fa = true
+vae_tiling = true
+vae_tile_size = "256x256"
+vae_tile_overlap = 0.5
 
 [limits]
 min_steps = 4
 max_steps = 4
 default_steps = 4
 default_size = "640x352"
+preset_size = ["640x352", "864x480", "1280x736"]
 max_edit_images = 0
 min_frames = 5
 max_frames = 362

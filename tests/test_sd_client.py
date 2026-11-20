@@ -66,37 +66,35 @@ def test_generate_posts_img_gen_and_polls():
     assert "lora" not in body or body["lora"] in (None, [])
 
 
-def test_h3_pdmd_sends_always_lora():
+def test_qwen_sends_euler_turbo_sigmas():
     posts = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             posts.append(json.loads(request.content))
-            return httpx.Response(200, json={"id": "job1", "status": "queued"})
+            return httpx.Response(200, json={"id": "jobq", "status": "queued"})
         return httpx.Response(
             200,
-            json={"id": "job1", "status": "completed", "result": {"images": [{"b64_json": PNG_B64}]}},
+            json={"id": "jobq", "status": "completed", "result": {"images": [{"b64_json": PNG_B64}]}},
         )
 
     client = SdClient(
         "http://127.0.0.1:9",
-        stack=load_stack("minimax-h3-image-pdmd-2"),
+        stack=load_stack("qwen-image-21-turbo-uncensored"),
         http=httpx.Client(transport=httpx.MockTransport(handler)),
         poll_s=0.01,
     )
     client.generate(
-        prompt="a fox",
+        prompt="a mug",
         width=1024,
         height=1024,
-        seed=4,
-        steps=2,
+        seed=1,
+        steps=8,
         images=None,
     )
     body = posts[0]
     assert body["sample_params"]["sample_method"] == "euler"
-    assert body["sample_params"]["sample_steps"] == 2
-    assert body["lora"][0]["path"] == "minimax_h3_pdmd_2nfe_comfyui.safetensors"
-    assert body["lora"][0]["multiplier"] == 1.0
+    assert body["sample_params"]["sample_steps"] == 8
     assert "negative_prompt" not in body or body["negative_prompt"] in (None, "")
 
 
@@ -264,6 +262,40 @@ def test_sdxl_edit_sends_init_image_and_strength():
     assert body["init_image"]
     assert body["strength"] == 0.4
     assert body["negative_prompt"] == "blurry"
+
+
+def test_sdxl_edit_uses_stack_default_strength():
+    posts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            posts.append(json.loads(request.content))
+            return httpx.Response(200, json={"id": "job2", "status": "queued"})
+        return httpx.Response(
+            200,
+            json={"id": "job2", "status": "completed", "result": {"images": [{"b64_json": PNG_B64}]}},
+        )
+
+    stack = load_stack("cyberrealistic-xl-v10-dmd2")
+    client = SdClient(
+        "http://127.0.0.1:9",
+        stack=stack,
+        http=httpx.Client(transport=httpx.MockTransport(handler)),
+        poll_s=0.01,
+    )
+    img = Image.new("RGB", (64, 48), (9, 8, 7))
+    client.generate(
+        prompt="edit",
+        width=None,
+        height=None,
+        seed=None,
+        steps=8,
+        images=[img],
+        loras=(),
+        negative_prompt=None,
+        strength=None,
+    )
+    assert posts[0]["strength"] == 0.3
 
 
 def test_mask_sends_init_image_for_klein_and_keeps_ref_images():

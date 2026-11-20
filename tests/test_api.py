@@ -56,13 +56,14 @@ def test_models_lists_every_stack_with_loaded_flag():
         assert row["object"] == "model"
         assert row["owned_by"] == "flux3"
         assert row["loaded"] is (row["id"] == engine.stack_id)
-        assert row["family"] in {"klein", "sdxl", "h3", "h3v", "comfy"}
+        assert row["family"] in {"klein", "sdxl", "h3", "h3v", "comfy", "qwen"}
         form = row["form"]
         assert set(form) == {
             "min_steps",
             "max_steps",
             "default_steps",
             "default_size",
+            "preset_size",
             "max_edit_images",
             "negative_prompt",
             "strength",
@@ -76,6 +77,7 @@ def test_models_lists_every_stack_with_loaded_flag():
             "tile_fade",
             "masked_area_noise",
             "ref_image_size",
+            "caption_format",
         }
     klein = next(row for row in body["data"] if row["id"] == "flux-3-klein")
     assert klein["family"] == "klein"
@@ -90,6 +92,7 @@ def test_models_form_follows_each_stack():
         "max_steps": 16,
         "default_steps": 16,
         "default_size": "1024x1024",
+        "preset_size": ["1024x1024", "2048x2048", "1920x1088", "2048x1024"],
         "max_edit_images": 10,
         "negative_prompt": None,
         "strength": None,
@@ -103,6 +106,7 @@ def test_models_form_follows_each_stack():
         "tile_fade": None,
         "masked_area_noise": None,
         "ref_image_size": None,
+        "caption_format": "default",
     }
     assert xl["form"]["min_steps"] == 8
     assert xl["form"]["max_steps"] == 12
@@ -287,13 +291,35 @@ def test_root_serves_html_ui():
     assert 'id="caption-card"' not in body
     assert 'id="col-caption"' in body
     assert 'id="caption-list"' in body
+    assert 'id="settings-rail"' in body
+    assert 'id="settings-btn"' in body
+    assert 'id="captioner-btn"' in body
+    assert 'id="captioner-dialog"' in body
+    captioner = body[body.find('id="captioner-dialog"') : body.find('id="video-dialog"')]
+    assert 'id="captioner-close"' in captioner
+    assert 'id="captioner-modifier"' in captioner
+    assert captioner.find('id="captioner-thumbs"') < captioner.find('id="captioner-modifier"') < captioner.find('id="captioner-drop"')
+    assert ">Drop photos<" in captioner
+    assert 'id="captioner-form"' not in captioner
+    assert 'method="dialog"' not in captioner
+    assert 'id="captioner-formats"' in captioner
+    assert 'id="settings-popover"' in body
+    assert 'id="settings-dialog"' not in body
+    assert 'id="caption-format-presets"' not in body
+    assert 'id="theme-presets"' in body
+    assert 'data-theme="night"' in body
+    assert 'data-theme="unit-01"' in body
     assert 'title="Caption"' in body
+    assert 'title="Captioner"' in body
+    assert 'title="Settings"' in body
     assert 'id="col-refs"' in body
     assert 'id="ref-view"' in body
     assert 'id="ref-img"' in body
     assert 'id="ref-caption"' in body
     assert 'title="Refs"' in body
     assert 'id="rail"' in body
+    assert 'id="studio-rails"' in body
+    assert 'id="settings-rail"' in body
     assert 'id="studio-cols"' in body
     assert 'id="col-live"' in body
     assert 'id="col-edit"' in body
@@ -305,9 +331,19 @@ def test_root_serves_html_ui():
     assert 'title="Queue"' in body
     assert 'title="Recent"' in body
     assert ">Jobs<" in body
-    rail = body[body.find('id="rail"') : body.find('id="studio-cols"')]
+    rails = body[body.find('id="studio-rails"') : body.find('id="studio-cols"')]
+    assert rails.find('id="rail"') < rails.find('id="settings-rail"')
+    rail = rails[rails.find('id="rail"') : rails.find('id="settings-rail"')]
     assert rail.find('title="Caption"') < rail.find('title="Refs"') < rail.find('title="Edit"') < rail.find('title="Jobs"') < rail.find('title="Recent"') < rail.find('title="Queue"')
     assert rail.count('aria-pressed="true"') == 5
+    settings = rails[rails.find('id="settings-rail"') :]
+    assert settings.find('id="captioner-btn"') < settings.find('id="settings-btn"')
+    assert 'id="settings-btn"' in settings
+    assert 'id="settings-popover"' in settings
+    assert "data-caption-format" not in settings
+    assert settings.find('data-theme="night"') < settings.find('data-theme="unit-01"')
+    assert ">night<" in settings
+    assert ">unit-01<" in settings
     cols = body[body.find('id="studio-cols"') : body.find("</main>")]
     assert cols.find('id="col-caption"') < cols.find('id="col-refs"') < cols.find('id="col-edit"') < cols.find('id="col-live"') < cols.find('id="col-recent"') < cols.find('id="col-queue"')
     edit_idx = body.find('id="tab-edit"')
@@ -323,20 +359,12 @@ def test_root_serves_html_ui():
     custom_snip = body[body.find('id="size-custom"') : body.find('id="size-custom"') + 80]
     assert "hidden" not in custom_snip
     assert 'data-size=""' in body
-    assert 'data-size="1024x1024"' in body
-    assert 'data-size="2048x2048"' in body
-    assert 'data-size="1920x1088"' in body
-    assert 'data-size="2048x1024"' in body
+    assert 'id="size-preset-row"' in body
     assert 'data-size="custom"' in body
     size_block = body[body.find('id="size-presets"') : body.find('id="steps"')]
-    rows = size_block.split('class="size-row"')
-    assert len(rows) == 4
-    assert 'data-size=""' in rows[1]
-    assert 'data-size="1024x1024"' in rows[2]
-    assert 'data-size="custom"' in rows[3]
-    assert 'id="size-custom"' in rows[3]
-    assert 'data-size="1024x1024"' not in rows[1]
-    assert 'data-size=""' not in rows[2]
+    assert size_block.find('data-size=""') < size_block.find('id="size-preset-row"') < size_block.find('data-size="custom"')
+    assert 'id="size-custom"' in size_block
+    assert 'data-size="1024x1024"' not in size_block
     assert 'id="seed-presets"' in body
     seed_block = body[body.find('id="seed-presets"') : body.find('id="lora"')]
     assert 'data-seed=""' in seed_block
@@ -388,7 +416,20 @@ def test_studio_css_background():
     show_css = css.split(".thumbs .show")[1].split("}")[0]
     assert "position: static" in show_css
     assert "width: 100%" in show_css
-    assert "grid-template-columns: 36px 1fr" in css
+    assert "grid-template-columns: auto 1fr" in css
+    assert ".studio-rails" in css
+    assert "flex-direction: column" in css.split(".studio-rails")[1].split("}")[0]
+    assert ".settings-rail" in css
+    assert ".settings-popover" in css
+    assert "#captioner-dialog" in css
+    assert ".captioner-cols" not in css
+    assert "#captioner-thumbs" in css
+    assert ".captioner-bar" in css
+    assert "#settings-dialog" not in css
+    assert 'data-theme="night"' in css or "html[data-theme=\"night\"]" in css
+    assert "html[data-theme=\"unit-01\"]" in css
+    assert "#a4db59" in css
+    assert "#592563" in css
     assert ".studio-cols" in css
     assert "1fr" in css.split(".studio-cols")[1].split("}")[0]
     assert "@media (max-width: 799px)" not in css
@@ -400,7 +441,11 @@ def test_studio_css_background():
     assert ".gallery .slot" in css
     assert ".gallery textarea" in css
     gallery_ta = css.split(".gallery textarea")[1].split("}")[0]
-    assert "0.75rem" in gallery_ta
+    assert "font-size: inherit" in gallery_ta
+    assert "#col-caption" in css
+    assert "#col-recent" in css
+    cols = css.split("#col-caption,")[1].split("}")[0]
+    assert "font-size: 0.75rem" in cols
     assert "56px 1fr auto" in css
     assert "text-overflow: ellipsis" in css
     assert "white-space: nowrap" in css
@@ -788,6 +833,17 @@ def test_caption_500_when_engine_booms():
     assert response.json()["error"]["type"] == "server_error"
 
 
+def test_caption_formats_lists_non_default_recipes():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.get("/v1/captions/formats")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["object"] == "list"
+    assert "default" not in body["data"]
+    assert "yaml" in body["data"]
+    assert "character" in body["data"]
+
+
 def test_caption_format_yaml_is_passed_through():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
@@ -809,6 +865,23 @@ def test_caption_omitted_format_is_default():
     )
     assert response.status_code == 200
     assert engine.caption_calls[0]["format"] == "default"
+
+
+def test_caption_omitted_format_follows_stack_caption_format():
+    from dataclasses import replace
+
+    engine = FakeEngine()
+    engine.stack = replace(
+        engine.stack,
+        pup=replace(engine.stack.pup, caption_format="yaml"),
+    )
+    client = TestClient(create_app(engine))
+    response = client.post(
+        "/v1/images/captions",
+        files=[("image", ("a.png", _png_bytes(), "image/png"))],
+    )
+    assert response.status_code == 200
+    assert engine.caption_calls[0]["format"] == "yaml"
 
 
 def test_caption_unknown_format_is_400():
@@ -995,6 +1068,9 @@ def test_ui_js_polls_jobs():
     assert "sizeChoice" in js
     assert 'sizeChoice === "custom"' in js
     assert "size-btn" in js
+    assert "renderSizePresets" in js
+    assert "size-preset-row" in js
+    assert "preset_size" in js
     assert "autosizeFromFile" in js
     assert "roundDim" in js
     assert 'setSizeChoice("custom")' in js
@@ -1020,6 +1096,30 @@ def test_studio_caption_helper_js():
     assert "/v1/images/captions" in js
     assert 'textContent = "show"' in js or "textContent = 'show'" in js
     assert "captionCache" in js
+    assert 'data.append("format", format)' in js
+    assert 'data.append("prompt", modifier)' in js
+    assert "/v1/captions/formats" in js
+    assert "setCaptionerFormat" in js
+    assert "renderCaptionerFormats" in js
+    assert "captioner-modifier" in js
+    assert 'data.append("format", "default")' in js
+    assert "setCaptionFormat" not in js
+    assert "settings-rail" in js
+    assert "settings-popover" in js
+    assert "openSettingsPopover" in js
+    assert "closeSettingsPopover" in js
+    assert "openCaptioner" in js
+    assert "addCaptionerFiles" in js
+    assert "captionerCaption" in js
+    assert "captioner-dialog" in js
+    assert "settings-dialog" not in js
+    assert "captioner-formats" in js
+    assert "formatYamlCaption" in js
+    assert "captionEntries" in js
+    assert "setTheme" in js
+    assert "theme-presets" in js
+    assert "unit-01" in js
+    assert "flux3.studio.theme.v1" in js
     assert "WeakMap" in js
     assert "selectionStart" in js
     assert "selectionEnd" in js

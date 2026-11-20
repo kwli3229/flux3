@@ -10,7 +10,7 @@ CLI and OpenAI-compatible HTTP API for **FLUX 3 Image Klein** via llama.cpp (pro
 - [Tailscale](https://tailscale.com/) up
 - `scripts/build-engines.sh` once (writes `bin/llama-server` and `bin/sd-server`)
 
-AtomicChat GGUFs are ungated. `HF_TOKEN` is only needed if you rely on a local gated Klein `ae.safetensors` and it is missing (fallback downloads AtomicChat `vae/ae.safetensors`).
+AtomicChat GGUFs are ungated. `HF_TOKEN` is only needed if you rely on a local gated Klein `ae.safetensors` and it is missing (fallback downloads AtomicChat `vae/ae.safetensors`). Klein generate/edit is euler, CFG 1, 4–16 steps (default 16). Optional `scheduler` and `sigmas` are omitted so sd.cpp uses the Flux/Klein discrete schedule. Per-stack `[sd]` also covers `vae_tiling` / `vae_tile_size` / `vae_tile_overlap`, `force_sdxl_vae_conv_scale`, `backend`, `diffusion_fa`, and `default_strength` (img2img; SDXL 0.3). `[pup] caption_format` is the omitted-request caption recipe (`default` or `yaml`). `[limits] preset_size` is the studio size-button list (`WIDTHxHEIGHT`); omitted falls back to `default_size`. Klein ships VAE tiles `512x512` / `0.5`. Both SDXL stacks, Qwen, and HyperFlow ship `256x256` / `0.5`. H3 Image ships tiling off. 10eros stage-2 tiles stay under `[comfy]`.
 
 ## Install
 
@@ -59,7 +59,7 @@ eval "$(./start.sh completion zsh)"
 | `FLUX3_LORA_DIR` | `models/loras/` | Local Klein/Comfy-named LoRA adapters (`*.safetensors` / `*.ckpt`); also the downloaded DMD2 file |
 | `FLUX3_EMBD_DIR` | `models/embeddings/` | Textual inversion files (`*.safetensors`); sd-server `--embd-dir` |
 | `FLUX3_HIRES_DIR` | `models/latent_upscale_models/` | H3 learned latent upscaler; sd-server `--hires-upscalers-dir` |
-| `FLUX3_STACK` | `flux-3-klein` | Stack id (`stacks/<id>.toml`); stacks have `family` (`klein`, `sdxl`, `h3`, `h3v`, or `comfy`); `flux3 serve --stack` overrides |
+| `FLUX3_STACK` | `flux-3-klein` | Stack id (`stacks/<id>.toml`); stacks have `family` (`klein`, `sdxl`, `h3`, `h3v`, `comfy`, or `qwen`); `flux3 serve --stack` overrides |
 | `FLUX3_COMFY_ROOT` | `vendor/comfyui` | Headless ComfyUI clone (`scripts/setup-comfy.sh`) |
 
 Drop adapters in `models/loras/` (or `FLUX3_LORA_DIR`). Restart serve once after this feature so sd-server has `--lora-model-dir`; new files after that load without another restart.
@@ -68,9 +68,9 @@ CyberRealistic XL v10.0 FP16 + DMD2 LoRA (`tianweiy/DMD2`, CC-BY-NC-4.0) is the 
 
 `janku-v5-illustrious` is janxd Janku v5.0 (Illustrious / NoobAI / RouWei, FAIPL-1.0-SD, NSFW). The [John6666 Diffusers repo](https://huggingface.co/John6666/janku-v5-nsfw-trained-noobai-rou-wei-illustrious-xl-v50-sdxl) is split; sd-server needs one `--model` file, so the stack downloads `Bairyk/JANKUV5NSFWTrainedNoobai_v50.safetensors` (Civitai v5.0 SHA256 `217daae8…`). Euler a, CFG 3, clip skip 2, 20–40 steps (default 30). No DMD2. Default negative is `lazyneg`; generate/edit prepend `lazypos` unless the prompt already has it (janxd [Lazy Embeddings](https://civitai.com/models/1302719), copied into `models/embeddings/`).
 
-MiniMax-H3-Image (`minimax-h3-image-ad-q4`, family `h3`) uses AtomicChat `AD-Q4_K` DiT, Unsloth Qwen3-VL-32B Q4 TE, and Comfy-Org FP16 image VAE. Needs `sd-server` built from sd.cpp `32d516c` (MiniMax-H3-Image). Generate/edit skip pup; steps are locked to 6; `--offload-to-cpu --max-vram 12`. On 24 GB the 18 GB TE offloads; expect ~1–2 minutes at 1024×1024. MiniMax-H3-Image Community License excludes EU, UK, Korea, and the USA.
+`qwen-image-21-turbo-uncensored` (family `qwen`) is AtomicChat [Qwen-Image-2.1-Turbo](https://huggingface.co/AtomicChat/Qwen-Image-2.1-Turbo-GGUF) `Q8_0` DiT plus [uncensored Qwen3-VL-8B](https://huggingface.co/AtomicChat/Qwen-Image-2.1-Turbo-Uncensored-GGUF) `Q8_0` TE on **sd-server**. VAE is Comfy-Org `qwen_image_2.1_vae_bf16`. Generate/edit skip pup. Locked **8 steps**, CFG 1, `euler`, `--sigmas qwen-image-2.1-turbo`. Prefix cache on. `--offload-to-cpu --max-vram 16`. `[sd] vae_tiling` 256×256 / 0.5. Size ×32. Denoiser is Qwen Research License; encoder Apache-2.0. Needs sd.cpp with Qwen Image 2.1 (`32d516c`).
 
-`minimax-h3-image-pdmd-2` is the same weights plus the [pDMD 2-NFE LoRA](https://huggingface.co/akhaliq/minimax-h3-image-pdmd-2step) (`minimax_h3_pdmd_2nfe_comfyui.safetensors`, strength 1.0, Apache-2.0). Steps 2–4 (default 2). No `--sigmas minimax-h3-image` so euler is not locked to the 6-step PDD grid. Switch in the header to A/B against the 6-step stack.
+MiniMax-H3-Image (`minimax-h3-image-ad-q4`, family `h3`) uses AtomicChat `AD-Q4_K` DiT, Unsloth Qwen3-VL-32B Q4 TE, and Comfy-Org FP16 image VAE. Needs `sd-server` built from sd.cpp `32d516c` (MiniMax-H3-Image). Generate/edit skip pup; steps are locked to 6; `--offload-to-cpu --max-vram 12`. On 24 GB the 18 GB TE offloads; expect ~1–2 minutes at 1024×1024. MiniMax-H3-Image Community License excludes EU, UK, Korea, and the USA.
 
 HyperFlow H3 Flash (`hyperflow-h3-flash-fl2va`, family `h3v`) is 4-step T2VA with two-pass **learned 3D latent upscaler** (LBH-123-AI, fp16, all CUDA) 640×352 → 1312×736 (~2× of half-736, ×32), default 192 frames (8.0 s at 24 fps). Image generate/edit return 400 while this stack is loaded. Captions still use llama-server pup. MiniMax-H3 Community License excludes EU, UK, Korea, and the USA. First load downloads the Flash FL2VA GGUF, Comfy-Org video/audio VAEs, and the latent upscaler.
 
@@ -85,7 +85,6 @@ flux3 stack flux-3-klein
 flux3 stack cyberrealistic-xl-v10-dmd2
 flux3 stack janku-v5-illustrious
 flux3 stack minimax-h3-image-ad-q4
-flux3 stack minimax-h3-image-pdmd-2
 flux3 stack hyperflow-h3-flash-fl2va
 flux3 stack 10eros-max-turbo-beta7
 flux3 generate "a red bicycle against a white wall" -o bike.png
@@ -97,7 +96,7 @@ flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 
 ## API
 
-POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`. `GET /v1/models` lists stacks with `family` (`klein`, `sdxl`, `h3`, or `h3v`), `loaded`, and `form`.
+POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`. `GET /v1/models` lists stacks with `family` (`klein`, `sdxl`, `h3`, `h3v`, `comfy`, or `qwen`), `loaded`, and `form`.
 
 ```bash
 TS=$(tailscale ip -4 | head -1)
@@ -185,7 +184,7 @@ curl -s http://$TS:3333/v1/images/captions \
   -F 'format=yaml' | jq -r .text
 ```
 
-Prompt is optional. Up to 10 images (`image` or `image[]`). Waits on the same GPU lock as generate/edit. Omitted `format` is `default` (Klein i2i prose). Recipes live in `captions/*.md`.
+Prompt is optional. Up to 10 images (`image` or `image[]`). Waits on the same GPU lock as generate/edit. Omitted `format` uses the loaded stack `[pup] caption_format` (`default` on shipped stacks: Klein i2i prose). `format=yaml` is the seven-key YAML recipe. `format=character` is the 16:9 adult character-archive board (简体中文 info panel). Studio settings rail has Captioner (thumbs on top; header picks one recipe from `/v1/captions/formats`, every `captions/*.md` except `default`; modifier and Drop photos on one row at the bottom; a typed modifier is sent as `prompt`; results land in the Caption column, which lists every cached format) and a gear popover with theme night | unit-01. Thumb **show** captions are `default`. Recipes live in `captions/*.md`.
 
 OpenAI SDKs can list models and hit health with `base_url` `http://<tailscale-ip>:3333/v1` and any dummy API key (ignored). Generate/edit POSTs return 202 and need a job poller; `images.generate` does not return the PNG directly. Captions is 200, no poll.
 

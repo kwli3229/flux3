@@ -416,6 +416,26 @@ def test_sdxl_edit_sends_images_and_strength():
     assert kwargs["strength"] == 0.4
 
 
+def test_caption_omitted_format_uses_stack_caption_format():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("flux-3-klein")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "subject: |\n  a cube"
+    engine._sd = MagicMock()
+    engine._stack = replace(
+        engine._stack,
+        pup=replace(engine._stack.pup, caption_format="yaml"),
+    )
+    img = _png_image()
+    engine.caption("what is this", [img])
+    kwargs = engine._pup.upsample.call_args.kwargs
+    assert "cinematography:" in kwargs["system"]
+    assert kwargs["user"].startswith("Modification: what is this")
+    assert "standalone scene" in kwargs["user"]
+
+
 def test_caption_yaml_format_overrides_system():
     engine = GGUFEngine()
     engine._ready = True
@@ -427,8 +447,12 @@ def test_caption_yaml_format_overrides_system():
     img = _png_image()
     text = engine.caption("what is this", [img], format="yaml")
     assert text.startswith("subject:")
-    system = engine._pup.upsample.call_args.kwargs["system"]
-    assert "cinematography:" in system
+    assert "subject:\n  a cube" in text
+    kwargs = engine._pup.upsample.call_args.kwargs
+    assert "cinematography:" in kwargs["system"]
+    assert kwargs["user"].startswith("Modification: what is this")
+    assert "standalone scene" in kwargs["user"]
+    assert "User request:" not in kwargs["user"]
 
 
 def test_sdxl_caption_still_calls_pup():
@@ -785,6 +809,22 @@ def test_h3v_video_skips_pup_and_calls_sd_video():
     assert result.fps == 24
     assert result.frame_count == 226
     assert result.revised_prompt == "a fox trots through snow"
+
+
+def test_qwen_generate_skips_pup():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("qwen-image-21-turbo-uncensored")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    result = engine.generate("a mug", width=1024, height=1024, seed=1, steps=8)
+    engine._pup.upsample.assert_not_called()
+    assert result.revised_prompt == "a mug"
+    kwargs = engine._sd.generate.call_args.kwargs
+    assert kwargs["prompt"] == "a mug"
+    assert kwargs["steps"] == 8
 
 
 def test_h3v_generate_is_family_400():

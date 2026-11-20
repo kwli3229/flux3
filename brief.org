@@ -65,3 +65,264 @@ Then reshoot motion (walk, sit, pour) with that plate as place ref.
 - per-request LoRA on 10eros
 - latent extend
 - treating the first generate as the finished clip
+
+* Endpoints
+
+Base: =http://100.64.235.68:3333= (Tailscale). One live GPU stack.
+Jobs are RAM; they die on recycle. Downloads stamp
+=prompt= / =stack= / =seed= / =kind=edit|generate= on jpeg, png, mp4.
+
+**Official MiniMax-H3-Image is the same split:** generations = text only;
+edits = multipart stills as =<Picture 1>=, =<Picture 2>=, … (up to 16;
+Flux3 caps at stack =max_edit_images=). Prompt expander is optional and
+for t2i, not required for refs.
+
+**Video =size= is the final canvas.** Stage 1 is half, both ×32
+(=1920x1080= → =1920x1088=). Frames align =17k+5= (240 → 243).
+
+**Do not mix** Generate first/last with ref2v =ref_image= on one POST.
+
+**Scout / reshoot vs design**
+
+| Goal                         | Family        | Call                                      |
+|------------------------------+---------------+-------------------------------------------|
+| Text still                   | klein, sdxl, h3 | JSON =/v1/images/generations=           |
+| Stills as refs (H3 official) | h3, klein, sdxl | multipart =/v1/images/edits=            |
+| T2V / I2V                    | comfy, h3v    | =/v1/videos/generations= generate         |
+| Identity/place stills        | comfy         | multipart =mode=reference= (ref2v)        |
+
+**Stack**
+
+#+begin_src sh
+curl -sS http://100.64.235.68:3333/health
+curl -sS http://100.64.235.68:3333/v1/models
+curl -sS -X POST http://100.64.235.68:3333/v1/stacks/load \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"10eros-max-turbo-beta7"}'
+#+end_src
+
+**Image generate** (JSON, no files)
+
+#+begin_src sh
+curl -sS -D - -o /tmp/job.json -X POST \
+  http://100.64.235.68:3333/v1/images/generations \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"a sitting room at night","size":"1920x1088","seed":7}'
+#+end_src
+
+**Image edit** (multipart; drop order = Picture n)
+
+#+begin_src sh
+curl -sS -D - -o /tmp/job.json -X POST \
+  http://100.64.235.68:3333/v1/images/edits \
+  -F 'prompt=The woman from the first image sits in the room from the second image' \
+  -F 'size=1920x1088' \
+  -F 'image=@character.jpg' \
+  -F 'image=@place.jpg'
+# optional: -F mask=@mask.png -F inpainting_mask_invert=true
+# sdxl only: -F strength=0.3 -F negative_prompt=...
+#+end_src
+
+**Video T2V** (JSON)
+
+#+begin_src sh
+curl -sS -D - -o /tmp/job.json -X POST \
+  http://100.64.235.68:3333/v1/videos/generations \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"...","size":"1920x1080","video_frames":72,"seed":7}'
+#+end_src
+
+**Video I2V** (Generate; first / optional last)
+
+#+begin_src sh
+curl -sS -D - -o /tmp/job.json -X POST \
+  http://100.64.235.68:3333/v1/videos/generations \
+  -F 'prompt=Starts on the reference photo. ...' \
+  -F 'size=1920x1088' \
+  -F 'video_frames=72' \
+  -F 'first_frame=@still.jpg' \
+  -F 'last_frame=@end.jpg'
+#+end_src
+
+**Video ref2v** (stills only; 1–9; no first/last)
+
+#+begin_src sh
+curl -sS -D - -o /tmp/job.json -X POST \
+  http://100.64.235.68:3333/v1/videos/generations \
+  -F 'mode=reference' \
+  -F 'prompt=<Picture 1> <Picture 2>
+The woman from <Picture 1> walks through the place in <Picture 2>.' \
+  -F 'size=1920x1088' \
+  -F 'video_frames=72' \
+  -F 'ref_image=@character.jpg' \
+  -F 'ref_image=@place.jpg'
+#+end_src
+
+**Caption** (llama pup; not on comfy)
+
+#+begin_src sh
+curl -sS -X POST http://100.64.235.68:3333/v1/images/captions \
+  -F 'image=@still.jpg' -F 'prompt=describe'
+#+end_src
+
+**Jobs**
+
+202 = =Location: /v1/jobs/{id}=. Poll until =succeeded= / =failed= /
+=cancelled=. Video job JSON is slim (no mp4 bytes).
+
+#+begin_src sh
+JOB=job_...
+curl -sS http://100.64.235.68:3333/v1/jobs
+curl -sS http://100.64.235.68:3333/v1/jobs/$JOB
+curl -sS -o poster.jpg http://100.64.235.68:3333/v1/jobs/$JOB/jpeg
+curl -sS -o out.png    http://100.64.235.68:3333/v1/jobs/$JOB/png
+curl -sS -o out.mp4    http://100.64.235.68:3333/v1/jobs/$JOB/video
+curl -sS -X DELETE     http://100.64.235.68:3333/v1/jobs/$JOB
+#+end_src
+
+Keepers: copy jpeg/mp4 to =inbox/= (symlink to =~/Org/resolve=) if the
+loop spans a recycle. Chroma flicker: =scripts/chroma_stabilize.py=.
+Tiles / =ref_image_size= live in stack toml, not on the POST.
+
+* IT research
+
+Do *not* integrate these. They sit next to the scout → harvest →
+design → reshoot loop, they do not replace it. One live GPU stack
+still applies.
+
+**Where they would sit, if ever**
+
+| Tool | After which step | Job |
+|------+------------------+-----|
+| FastFrames | Scout sketch | Play camera / wait-free 480p |
+| FaceRefine | Reshoot (wide 10eros) | Redo the small face, stitch back |
+| MaskVid | Design on a *clip* | Crop subject, inpaint, paste without jitter |
+| VOSR2 | Harvest still | Image super-res before Klein/H3 edit |
+| RMBG-3.0 | Harvest / design still | Alpha matte, isolate subject |
+| SmolVLM2-256M | Harvest clip / still | Tiny VLM caption, not pup |
+| ReDiverse | Distilled T2V / T2I | Restore seed diversity (H3 Turbo, DMD2) |
+
+**FastFrames** — interactive video, not a take.
+https://huggingface.co/apple/FastFrames-S
+https://huggingface.co/apple/FastFrames-L
+https://github.com/apple-aiml-research/ml-fastframes
+https://arxiv.org/abs/2611.23226 (2026-11-17)
+
+Autoregressive two-step Wan distill. Pixel decoder + KV refiner
+replace slow VAE decode and KV updates. S: 1.3B, ~36 ms/frame on
+*one B200*, 480p. L: 14B, ~45 ms/frame on *8× B200*. Demo T2V is
+832×480, 81 frames @ 16 fps. LingBot path is camera-conditioned.
+
+UX is the opposite of Flux3: next *frame* while you steer, not a
+queued 3–15 s clip. Quality and hardware do not match 1080p 10eros
+on 24 GB. Apple Sample Code + LingBot CC BY-NC-SA. Second process,
+CUDA 12.8, their =uv= repo. Measure S on this box before any stack.
+
+**MaskVidExperiments** — video crop/inpaint without chase-jitter.
+https://github.com/drozbay/MaskVidExperiments (GPL-3.0, Comfy)
+
+Naive per-frame crops jitter; the video model reads that as camera
+move. Subject Crop plans one stable box over the *whole clip*
+(combined / tracked / zoomed). Uncrop pastes with a feather.
+Mask To Latent Space max-reduces masks onto H3's 17k+5 / 2×2 token
+grid (stock Comfy trilinear blur lets the old subject bleed).
+Audio mask for joint AV latents. Needs Comfy ≥ 0.15. Closest to
+"edit a moving subject then paste back" — still a Comfy graph, not
+a Flux3 route.
+
+**ComfyUI-H3-FaceRefine** — H3 wide shots, small heads.
+https://github.com/Carasibana/ComfyUI-H3-FaceRefine (MIT)
+
+H3 paints distant faces badly at any output size. Track → crop so
+the face *fills* a canvas (default 768, H3 short edge) → sample H3
+again → stitch only the face box, colour-match, feather. Impact
+Pack FaceDetailer for video. Denoise is *not* SDXL: flow-matching
+shift 12 makes 0.25 → sigma 0.80 (rewrites the head). Templates
+use ~0.40 base with per-frame multipliers. Extra: YOLO face,
+optional SAM, PySceneDetect cuts, InsightFace identity, Native
+Audio Lock for lipsync. Cost is canvas² × frames on the 17k+5
+grid. Fits *after* a 10eros wide take, not instead of ref2v.
+
+**ComfyUI-VOSR2** — still super-resolution, not video.
+https://github.com/ylchen333/ComfyUI-VOSR2
+https://cswry.github.io/vosr2/
+
+Wraps CSWRY/VOSR (~7 GB). Image upscale, wavelet colour alignment,
+tiles past 512 px. Trained to ~16×; quality past ~4× is not
+promised. Qwen VAE stays fp32. Use on a *harvested jpeg* before
+Klein/H3 design edit. Do not run it as a 10eros temporal upscaler
+(we already have MMH3 3D latent tiles).
+
+**RMBG-3.0** — still cut-out / alpha matte, not video.
+https://huggingface.co/briaai/RMBG-3.0
+https://arxiv.org/abs/2511.06876
+
+Bria Fibo 2.0 (8B flow-matching DiT, Qwen3-VL-4B) fine-tuned then
+distilled to *4 steps, no CFG*. Treats matting as an *image edit*
+with a *fixed* instruction: grayscale alpha (white = keep). Soft
+8-bit matte, not a binary mask. Claims #1 vs Photoroom / remove.bg
+/ RMBG-2.0 on 234 hard stills (hair, mesh, motion blur, products).
+~6 s / ~1 MP on an L40S; peak **~28.5 GiB** (they ask 32 GB+).
+RMBG-2.0 is the small/fast BiRefNet (~0.2B) if this box cannot
+hold 3.0.
+
+CC BY-NC 4.0 on the weights; commercial use is a Bria contract or
+their API. Comfy path is Bria's API nodes, not a local Flux3
+family. Needs Fibo 2.0 Edit Turbo pipeline pieces as well as this
+transformer.
+
+Fits *harvest / design*: isolate character or tea set from a Klein
+plate, then H3 edit or 10eros =<Picture 1>=. Not a 10eros temporal
+mask (use MaskVid for that). Weak on true glass/veil transparency
+and busy low-contrast scenes.
+
+**SmolVLM2-256M-Video-Instruct** — tiny captioner, not a generator.
+https://huggingface.co/HuggingFaceTB/SmolVLM2-256M-Video-Instruct
+https://arxiv.org/abs/2504.05299
+https://huggingface.co/blog/smolvlm2
+
+HuggingFaceTB, Apache 2.0. Idefics3-style: SigLIP + SmolLM2, 256M,
+video/image/multi-image → text. Claims *1.38 GB* GPU RAM for video
+(ONNX quants too). Video-MME 33.7 / MLVU 40.6 / MVBench 32.7 — the
+small end of SmolVLM2 (2.2B is 52.1 Video-MME). Demo: highlight
+generator Space.
+
+Does *not* generate pixels. Does *not* replace Klein pup (4B
+uncensored upsample) or H3's 32B Qwen3-VL TE. Use on a *harvested
+mp4/jpeg*: "what moved", "is the teapot still in frame", cheap
+VQA while 10eros is busy. Fine-tune if the dialect is wrong.
+Keep off the generate/edit path.
+
+**ReDiverse** — distilled students collapse across seeds.
+https://github.com/H-furkan/rediverse
+https://arxiv.org/abs/2611.18550
+https://huggingface.co/ReDiverse
+https://rediverse-distillation.github.io/rediverse-distillation/
+
+Few-step distill (DMD2, TDM, lightx2v, H3 Turbo) keeps teacher
+*variance* but squeezes it into fewer directions at one block of
+*step 1*. ReDiverse-FT: rank-32 LoRA, first step only, regresses
+that block onto the teacher (~612 MB for MiniMax-H3). ReDiverse-TF:
+no train; PCA over ~25 teacher runs, then steer. Combined
+"ReDiverse" on MiniMax-H3: DINO diversity 36.5 → 50.9 vs teacher
+52.5 (VBench). Same noise as the student, different camera /
+setting / subject.
+
+H3 collapsed block is =transformer_blocks.45=. Student they study
+is lightx2v *Minimax-h3-Turbo*, not our 10eros 8-step Comfy graph
+and not HyperFlow 4-step sd.cpp. TF direction cache is ~1 GPU-hour
+per prompt on H3. Paper used 80 GB H100s. Adapter: MiniMax H3
+Community License (territory excludes EU/UK/KR/USA — check before
+download). Code Apache-2.0.
+
+Would sit on a *named distilled stack* if we ever want seed-varied
+scouts without extra steps. Does not replace ref2v, first/last, or
+Klein edit. Do not drop the LoRA on 10eros HQ until the block map
+is measured on *that* UNET.
+
+**Against chroma_stabilize.py**
+
+FaceRefine colour-match and VOSR wavelet are *generative-pass*
+alignments. =scripts/chroma_stabilize.py= is off-site median lock
+on an already-finished mp4. Keep them separate. RMBG is a still
+matte, not a flicker filter.

@@ -150,8 +150,6 @@ def start_children(
     if stack.family == "sdxl":
         sd_cmd.extend([
             "--model", weights.checkpoint,
-            "--force-sdxl-vae-conv-scale",
-            "--vae-tiling",
         ])
     else:
         sd_cmd.extend([
@@ -159,15 +157,14 @@ def start_children(
             "--llm", weights.te,
             "--vae", weights.vae,
         ])
+        if stack.family == "qwen" and weights.te_vision:
+            sd_cmd.extend(["--llm_vision", weights.te_vision])
         if stack.family == "h3v":
             hires_path = hires_upscaler_dir()
             hires_path.mkdir(parents=True, exist_ok=True)
             sd_cmd.extend([
                 "--audio-vae", weights.audio_vae,
-                "--vae-tiling",
                 "--hires-upscalers-dir", str(hires_path),
-                "--backend", "all=cuda",
-                "--diffusion-fa",
             ])
     sd_cmd.extend([
         "--cfg-scale", str(stack.sd.cfg_scale),
@@ -181,6 +178,22 @@ def start_children(
         sd_cmd.extend(["--max-vram", str(stack.sd.max_vram)])
     if stack.sd.sigmas:
         sd_cmd.extend(["--sigmas", stack.sd.sigmas])
+    if stack.sd.model_args:
+        sd_cmd.extend(["--model-args", stack.sd.model_args])
+    if stack.sd.scheduler:
+        sd_cmd.extend(["--scheduler", stack.sd.scheduler])
+    if stack.sd.vae_tiling:
+        sd_cmd.append("--vae-tiling")
+    if stack.sd.vae_tile_size:
+        sd_cmd.extend(["--vae-tile-size", stack.sd.vae_tile_size])
+    if stack.sd.vae_tile_overlap is not None:
+        sd_cmd.extend(["--vae-tile-overlap", str(stack.sd.vae_tile_overlap)])
+    if stack.sd.force_sdxl_vae_conv_scale:
+        sd_cmd.append("--force-sdxl-vae-conv-scale")
+    if stack.sd.backend:
+        sd_cmd.extend(["--backend", stack.sd.backend])
+    if stack.sd.diffusion_fa:
+        sd_cmd.append("--diffusion-fa")
     llama = subprocess.Popen(llama_cmd)
     try:
         sd = subprocess.Popen(sd_cmd)

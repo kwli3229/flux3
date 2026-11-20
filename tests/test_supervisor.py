@@ -76,8 +76,12 @@ def test_start_spawns_llama_and_sd_with_localhost_and_weights():
     assert "--llm" in sd_argv and "/w/te.gguf" in sd_argv
     assert "--vae" in sd_argv and "/w/ae.safetensors" in sd_argv
     assert "--lora-model-dir" in sd_argv
+    assert "--vae-tiling" in sd_argv
+    assert sd_argv[sd_argv.index("--vae-tile-size") + 1] == "512x512"
+    assert sd_argv[sd_argv.index("--vae-tile-overlap") + 1] == "0.5"
     assert "--force-sdxl-vae-conv-scale" not in sd_argv
-    assert "--vae-tiling" not in sd_argv
+    assert "--backend" not in sd_argv
+    assert "--diffusion-fa" not in sd_argv
     assert "--audio-vae" not in sd_argv
     idx = sd_argv.index("--lora-model-dir")
     assert Path(sd_argv[idx + 1]).name == "loras" or Path(sd_argv[idx + 1]).exists()
@@ -281,8 +285,63 @@ def test_h3_start_uses_trio_offload_and_sigmas():
     assert "--offload-to-cpu" in sd_argv
     assert "--max-vram" in sd_argv and sd_argv[sd_argv.index("--max-vram") + 1] == "12"
     assert "--sigmas" in sd_argv and sd_argv[sd_argv.index("--sigmas") + 1] == "minimax-h3-image"
+    assert "--vae-tiling" not in sd_argv
     assert "--force-sdxl-vae-conv-scale" not in sd_argv
     assert "--audio-vae" not in sd_argv
+    children.stop()
+
+
+def test_qwen_start_uses_llm_vision_and_model_args():
+    stack = load_stack("qwen-image-21-turbo-uncensored")
+    pops = []
+
+    def fake_popen(argv, **kwargs):
+        pops.append(argv)
+        proc = MagicMock()
+        proc.poll.return_value = None
+        proc.pid = 1
+        return proc
+
+    llama_ok = httpx.Response(200, json={})
+    sd_ok = httpx.Response(200, json={"state": "ready"})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return llama_ok
+        if request.url.path == "/sdcpp/v1/models/status":
+            return sd_ok
+        return httpx.Response(404)
+
+    real_client = httpx.Client
+    weights = WeightPaths(
+        pup="/w/pup.gguf",
+        mmproj="/w/mmproj.gguf",
+        prompts="/w/system_prompts.json",
+        te="/w/te.gguf",
+        dit="/w/dit.gguf",
+        vae="/w/ae.safetensors",
+        te_vision="/w/mmproj-vision.gguf",
+    )
+    with (
+        patch("flux3.supervisor.subprocess.Popen", side_effect=fake_popen),
+        patch("flux3.supervisor.free_localhost_port", side_effect=[41001, 41002]),
+        patch("flux3.supervisor._binary", side_effect=lambda name, env: f"/bin/{name}"),
+        patch(
+            "flux3.supervisor.httpx.Client",
+            side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
+        ),
+    ):
+        children = start_children(stack, weights, ready_timeout_s=1.0, poll_s=0.01)
+    llama_argv, sd_argv = pops
+    assert sd_argv[sd_argv.index("--cfg-scale") + 1] == "1.0"
+    assert sd_argv[sd_argv.index("--sampling-method") + 1] == "euler"
+    assert "--sigmas" in sd_argv and sd_argv[sd_argv.index("--sigmas") + 1] == "qwen-image-2.1-turbo"
+    assert "--llm_vision" in sd_argv and sd_argv[sd_argv.index("--llm_vision") + 1] == "/w/mmproj-vision.gguf"
+    assert "--vae-tiling" in sd_argv
+    assert sd_argv[sd_argv.index("--vae-tile-size") + 1] == "256x256"
+    assert sd_argv[sd_argv.index("--vae-tile-overlap") + 1] == "0.5"
+    assert "--model-args" in sd_argv
+    assert sd_argv[sd_argv.index("--model-args") + 1] == "qwen_image_2_1_prefix_cache=true"
     children.stop()
 
 
@@ -332,6 +391,8 @@ def test_h3v_start_uses_audio_vae_sigmas_and_tiling():
     assert "--audio-vae" in sd_argv and sd_argv[sd_argv.index("--audio-vae") + 1] == "/w/audio_vae.safetensors"
     assert "--sigmas" in sd_argv and sd_argv[sd_argv.index("--sigmas") + 1] == "hyperflow-h3-flash-4"
     assert "--vae-tiling" in sd_argv
+    assert sd_argv[sd_argv.index("--vae-tile-size") + 1] == "256x256"
+    assert sd_argv[sd_argv.index("--vae-tile-overlap") + 1] == "0.5"
     assert "--offload-to-cpu" in sd_argv
     assert "--hires-upscalers-dir" in sd_argv
     assert "--backend" in sd_argv
@@ -422,6 +483,8 @@ def test_sdxl_start_uses_model_flag_not_trio():
     assert "--sampling-method" in sd_argv and "lcm" in sd_argv
     assert "--force-sdxl-vae-conv-scale" in sd_argv
     assert "--vae-tiling" in sd_argv
+    assert sd_argv[sd_argv.index("--vae-tile-size") + 1] == "256x256"
+    assert sd_argv[sd_argv.index("--vae-tile-overlap") + 1] == "0.5"
     children.stop()
 
 

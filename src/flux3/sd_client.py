@@ -70,6 +70,8 @@ class SdClient:
                 "guidance": {"txt_cfg": stack.sd.cfg_scale},
             },
         }
+        if stack.sd.scheduler:
+            body["sample_params"]["scheduler"] = stack.sd.scheduler
         if width is not None:
             body["width"] = width
         if height is not None:
@@ -92,8 +94,15 @@ class SdClient:
             body["lora"] = lora_items
             if images:
                 body["init_image"] = _png_b64(images[0])
-                body["strength"] = 0.3 if strength is None else strength
+                if strength is not None:
+                    body["strength"] = strength
+                elif stack.sd.default_strength is not None:
+                    body["strength"] = stack.sd.default_strength
         else:
+            if stack.family == "qwen":
+                body["negative_prompt"] = (
+                    stack.sd.negative_prompt if negative_prompt is None else negative_prompt
+                )
             if stack.always_loras:
                 lora_items = [
                     {"path": Path(item.file).name, "multiplier": item.strength}

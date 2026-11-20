@@ -30,6 +30,7 @@ min_steps = 6
 max_steps = 8
 default_steps = 8
 default_size = "1920x1088"
+preset_size = ["1920x1088", "1280x736", "1024x576"]
 max_edit_images = 2
 min_frames = 5
 max_frames = 362

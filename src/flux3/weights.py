@@ -22,6 +22,7 @@ class WeightPaths:
     vae: str = ""
     audio_vae: str = ""
     checkpoint: str = ""
+    te_vision: str = ""
 
 
 def _local_klein_vae() -> str | None:
@@ -102,15 +103,19 @@ def download_weights(stack: Stack) -> WeightPaths:
             pup=pup, mmproj=mmproj, prompts=prompts,
             checkpoint=_hub(w.checkpoint_repo, w.checkpoint_file),
         )
-    if stack.family == "h3":
+    if stack.family in {"h3", "qwen"}:
         assert w.te_repo is not None and w.te_file is not None
         assert w.dit_repo is not None and w.dit_file is not None
         assert w.vae_repo is not None and w.vae_file is not None
+        te_vision = ""
+        if w.te_vision_file:
+            te_vision = _hub(w.te_repo, w.te_vision_file)
         return WeightPaths(
             pup=pup, mmproj=mmproj, prompts=prompts,
             te=_hub(w.te_repo, w.te_file),
             dit=_hub(w.dit_repo, w.dit_file),
             vae=_hub(w.vae_repo, w.vae_file),
+            te_vision=te_vision,
         )
     if stack.family == "h3v":
         assert w.te_repo is not None and w.te_file is not None

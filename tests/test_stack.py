@@ -31,13 +31,24 @@ def test_load_shipped_klein():
     assert stack.llama.ctx == 8192
     assert stack.sd.cfg_scale == 1.0
     assert stack.sd.sampling_method == "euler"
+    assert stack.sd.force_sdxl_vae_conv_scale is False
+    assert stack.sd.backend is None
+    assert stack.sd.diffusion_fa is False
+    assert stack.sd.default_strength is None
+    assert stack.sd.scheduler is None
+    assert stack.sd.sigmas is None
+    assert stack.sd.vae_tiling is True
+    assert stack.sd.vae_tile_size == "512x512"
+    assert stack.sd.vae_tile_overlap == 0.5
     assert stack.limits.min_steps == 4
     assert stack.limits.max_steps == 16
     assert stack.limits.default_steps == 16
     assert stack.limits.default_size == "1024x1024"
+    assert stack.limits.preset_size == ("1024x1024", "2048x2048", "1920x1088", "2048x1024")
     assert stack.limits.max_edit_images == 10
     assert stack.pup.max_tokens == 3584
     assert stack.pup.presence_penalty == 1.5
+    assert stack.pup.caption_format == "default"
     assert "User request: {instruction}" in stack.pup.i2i_scaffold
 
 
@@ -66,6 +77,13 @@ def test_load_shipped_sdxl():
     assert stack.always_loras[0].repo == "tianweiy/DMD2"
     assert stack.always_loras[0].file == "dmd2_sdxl_4step_lora_fp16.safetensors"
     assert stack.always_loras[0].strength == 0.7
+    assert stack.sd.vae_tiling is True
+    assert stack.sd.vae_tile_size == "256x256"
+    assert stack.sd.vae_tile_overlap == 0.5
+    assert stack.sd.force_sdxl_vae_conv_scale is True
+    assert stack.sd.default_strength == 0.3
+    assert stack.sd.backend is None
+    assert stack.sd.diffusion_fa is False
 
 
 def test_stack_form_klein_nulls_unsupported_fields():
@@ -75,6 +93,7 @@ def test_stack_form_klein_nulls_unsupported_fields():
         "max_steps": 16,
         "default_steps": 16,
         "default_size": "1024x1024",
+        "preset_size": ["1024x1024", "2048x2048", "1920x1088", "2048x1024"],
         "max_edit_images": 10,
         "negative_prompt": None,
         "strength": None,
@@ -88,6 +107,7 @@ def test_stack_form_klein_nulls_unsupported_fields():
         "tile_fade": None,
         "masked_area_noise": None,
         "ref_image_size": None,
+        "caption_format": "default",
     }
 
 
@@ -99,6 +119,7 @@ def test_stack_form_sdxl_uses_stack_limits_and_negative():
         "max_steps": 12,
         "default_steps": 8,
         "default_size": "1024x1024",
+        "preset_size": ["1024x1024", "2048x2048", "1920x1088", "2048x1024"],
         "max_edit_images": 1,
         "negative_prompt": stack.sd.negative_prompt,
         "strength": 0.3,
@@ -112,6 +133,7 @@ def test_stack_form_sdxl_uses_stack_limits_and_negative():
         "tile_fade": None,
         "masked_area_noise": None,
         "ref_image_size": None,
+        "caption_format": "default",
     }
     assert form["negative_prompt"] == "sdxl_cyberrealistic_simpleneg"
 
@@ -134,6 +156,9 @@ def test_load_shipped_h3():
     assert stack.sd.offload_to_cpu is True
     assert stack.sd.max_vram == 12
     assert stack.sd.sigmas == "minimax-h3-image"
+    assert stack.sd.vae_tiling is False
+    assert stack.sd.vae_tile_size is None
+    assert stack.sd.vae_tile_overlap is None
     assert stack.limits.min_steps == 6
     assert stack.limits.max_steps == 6
     assert stack.limits.default_steps == 6
@@ -145,24 +170,34 @@ def test_load_shipped_h3():
     assert stack.always_loras == ()
 
 
-def test_load_shipped_h3_pdmd_two_step():
-    stack = load_stack("minimax-h3-image-pdmd-2")
-    assert stack.id == "minimax-h3-image-pdmd-2"
-    assert stack.family == "h3"
+def test_load_shipped_qwen_image_21_turbo_uncensored():
+    stack = load_stack("qwen-image-21-turbo-uncensored")
+    assert stack.id == "qwen-image-21-turbo-uncensored"
+    assert stack.family == "qwen"
+    assert stack.weights.dit_repo == "AtomicChat/Qwen-Image-2.1-Turbo-GGUF"
+    assert stack.weights.dit_file == "Qwen-Image-2.1-Turbo-Q8_0.gguf"
+    assert stack.weights.te_repo == "AtomicChat/Qwen-Image-2.1-Turbo-Uncensored-GGUF"
+    assert stack.weights.te_file == "Qwen-Image-2.1-Turbo-Uncensored-Q8_0.gguf"
+    assert stack.weights.te_vision_file == "mmproj-Qwen-Image-2.1-Turbo-Uncensored-F16.gguf"
+    assert stack.weights.vae_file == "vae/qwen_image_2.1_vae_bf16.safetensors"
+    assert stack.sd.cfg_scale == 1.0
     assert stack.sd.sampling_method == "euler"
+    assert stack.sd.sigmas == "qwen-image-2.1-turbo"
+    assert stack.sd.offload_to_cpu is True
     assert stack.sd.max_vram == 16
-    assert stack.sd.sigmas is None
-    assert stack.limits.min_steps == 2
-    assert stack.limits.max_steps == 4
-    assert stack.limits.default_steps == 2
-    assert len(stack.always_loras) == 1
-    assert stack.always_loras[0].repo == "akhaliq/minimax-h3-image-pdmd-2step"
-    assert stack.always_loras[0].file == "minimax_h3_pdmd_2nfe_comfyui.safetensors"
-    assert stack.always_loras[0].strength == 1.0
+    assert stack.sd.model_args == "qwen_image_2_1_prefix_cache=true"
+    assert stack.sd.vae_tiling is True
+    assert stack.sd.vae_tile_size == "256x256"
+    assert stack.sd.vae_tile_overlap == 0.5
+    assert stack.limits.default_steps == 8
+    assert stack.limits.min_steps == 8
+    assert stack.limits.max_steps == 8
     form = stack_form(stack)
-    assert form["default_steps"] == 2
-    assert form["min_steps"] == 2
-    assert form["max_steps"] == 4
+    assert form["family"] == "qwen"
+    assert form["negative_prompt"] is None
+    assert form["strength"] is None
+    assert form["default_steps"] == 8
+    assert form["max_steps"] == 8
 
 
 def test_load_shipped_h3v_hyperflow():
@@ -182,10 +217,16 @@ def test_load_shipped_h3v_hyperflow():
     assert stack.limits.max_frames == 362
     assert stack.limits.max_edit_images == 0
     assert stack.limits.default_steps == 4
+    assert stack.sd.vae_tiling is True
+    assert stack.sd.vae_tile_size == "256x256"
+    assert stack.sd.vae_tile_overlap == 0.5
+    assert stack.sd.backend == "all=cuda"
+    assert stack.sd.diffusion_fa is True
     form = stack_form(stack)
     assert form["negative_prompt"] is None
     assert form["strength"] is None
     assert form["default_size"] == "640x352"
+    assert form["preset_size"] == ["640x352", "864x480", "1280x736"]
     assert form["family"] == "h3v"
     assert form["default_frames"] == 192
 
@@ -205,9 +246,11 @@ def test_load_shipped_10eros_comfy():
     assert stack.limits.default_steps == 8
     assert stack.limits.default_frames == 56
     assert stack.limits.default_size == "1920x1088"
+    assert stack.limits.preset_size == ("1920x1088", "1280x736", "1024x576")
     form = stack_form(stack)
     assert form["negative_prompt"] is None
     assert form["strength"] is None
+    assert form["caption_format"] is None
     assert form["family"] == "comfy"
     assert form["default_frames"] == 56
     assert form["min_frames"] == 5
@@ -294,6 +337,11 @@ def test_load_shipped_janku_v5_illustrious():
     assert stack.always_loras == ()
     assert stack.sd.negative_prompt == "lazyneg"
     assert stack.sd.prompt_prefix == "lazypos"
+    assert stack.sd.vae_tiling is True
+    assert stack.sd.vae_tile_size == "256x256"
+    assert stack.sd.vae_tile_overlap == 0.5
+    assert stack.sd.force_sdxl_vae_conv_scale is True
+    assert stack.sd.default_strength == 0.3
     assert [e.file for e in stack.embeddings] == ["lazyneg.safetensors", "lazypos.safetensors"]
     assert stack.embeddings[0].repo == "Novachrono93/Lazyneg"
     assert stack.embeddings[1].repo == "Novachrono93/Lazypos"
@@ -309,9 +357,9 @@ def test_list_stacks_includes_sdxl():
     assert "cyberrealistic-xl-v10-dmd2" in ids
     assert "janku-v5-illustrious" in ids
     assert "minimax-h3-image-ad-q4" in ids
-    assert "minimax-h3-image-pdmd-2" in ids
     assert "hyperflow-h3-flash-fl2va" in ids
     assert "10eros-max-turbo-beta7" in ids
+    assert "qwen-image-21-turbo-uncensored" in ids
 
 
 def test_unknown_family_is_parse_error(tmp_path, monkeypatch):
@@ -323,6 +371,71 @@ def test_unknown_family_is_parse_error(tmp_path, monkeypatch):
     with pytest.raises(InvalidRequestError) as exc:
         load_stack("flux-3-klein")
     assert "family" in exc.value.message
+
+
+def test_klein_vae_tile_size_without_tiling_is_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    text = src.read_text().replace("vae_tiling = true", "vae_tiling = false", 1)
+    (tmp_path / "flux-3-klein.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
+    assert "vae_tiling" in exc.value.message
+
+
+def test_klein_vae_tile_overlap_out_of_range(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    text = src.read_text().replace("vae_tile_overlap = 0.5", "vae_tile_overlap = 0.9", 1)
+    (tmp_path / "flux-3-klein.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
+    assert "vae_tile_overlap" in exc.value.message
+
+
+def test_preset_size_must_be_width_x_height(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    text = src.read_text().replace(
+        'preset_size = ["1024x1024", "2048x2048", "1920x1088", "2048x1024"]',
+        'preset_size = ["half"]',
+        1,
+    )
+    (tmp_path / "flux-3-klein.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
+    assert exc.value.param == "limits.preset_size"
+
+
+def test_unknown_pup_caption_format_is_error(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    text = src.read_text().replace('caption_format = "default"', 'caption_format = "nope"', 1)
+    (tmp_path / "flux-3-klein.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
+    assert "unknown caption format" in exc.value.message
+    assert exc.value.param == "pup.caption_format"
+
+
+def test_sdxl_default_strength_out_of_range(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "cyberrealistic-xl-v10-dmd2.toml"
+    text = src.read_text().replace("default_strength = 0.3", "default_strength = 1.5", 1)
+    (tmp_path / "cyberrealistic-xl-v10-dmd2.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("cyberrealistic-xl-v10-dmd2")
+    assert "default_strength" in exc.value.message
+
+
+def test_klein_vae_tile_size_must_be_pixels(tmp_path, monkeypatch):
+    src = Path(__file__).resolve().parents[1] / "stacks" / "flux-3-klein.toml"
+    text = src.read_text().replace('vae_tile_size = "512x512"', 'vae_tile_size = "half"', 1)
+    (tmp_path / "flux-3-klein.toml").write_text(text)
+    monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
+    with pytest.raises(InvalidRequestError) as exc:
+        load_stack("flux-3-klein")
+    assert "vae_tile_size" in exc.value.message
 
 
 def test_klein_with_checkpoint_is_mix_error(tmp_path, monkeypatch):

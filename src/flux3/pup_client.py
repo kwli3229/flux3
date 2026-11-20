@@ -47,6 +47,7 @@ class PupClient:
         images: list[Image.Image] | None = None,
         *,
         system: str | None = None,
+        user: str | None = None,
     ) -> str:
         if images:
             content: list | str = [
@@ -56,7 +57,7 @@ class PupClient:
                 ],
                 {
                     "type": "text",
-                    "text": self._i2i_scaffold.format(instruction=prompt),
+                    "text": user if user is not None else self._i2i_scaffold.format(instruction=prompt),
                 },
             ]
             sys_text = self._prompts["i2i"] if system is None else system

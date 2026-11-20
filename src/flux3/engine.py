@@ -9,7 +9,7 @@ from typing import Protocol
 
 from PIL import Image
 
-from flux3.captions import load_caption_format
+from flux3.captions import format_yaml_caption, load_caption_format
 from flux3.constants import MODEL_ID
 from flux3.errors import Flux3Error, InvalidRequestError, ServerError
 from flux3.lora import LoraSpec, append_lora_tags, resolve_loras, strip_lora_tags
@@ -81,7 +81,7 @@ class Engine(Protocol):
         prompt: str,
         images: list[Image.Image],
         *,
-        format: str = "default",
+        format: str | None = None,
     ) -> str: ...
 
     def video(
@@ -258,7 +258,7 @@ class GGUFEngine:
         prompt: str,
         images: list[Image.Image],
         *,
-        format: str = "default",
+        format: str | None = None,
     ) -> str:
         with self._lock:
             if self._stack is not None and self._stack.family == "comfy":
@@ -271,8 +271,30 @@ class GGUFEngine:
             if pup is None or children is None or not children.alive():
                 raise ServerError("model is still loading", status_code=503)
             try:
-                system = load_caption_format(format)
-                return pup.upsample(prompt, images=images, system=system)
+                default = "default"
+                if self._stack is not None:
+                    default = self._stack.pup.caption_format
+                name = format.strip() if format and str(format).strip() else default
+                system = load_caption_format(name)
+                user = None
+                if name == "yaml":
+                    change = prompt.strip()
+                    if change:
+                        user = (
+                            f"Modification: {change}\n"
+                            "Write the YAML as a standalone scene after that change. "
+                            "Name people by how they look in this result (a young woman, …). "
+                            "Never write the same, from the first, or any back-reference."
+                        )
+                    else:
+                        user = (
+                            "Caption the attached image as it appears, as if this is the only image. "
+                            "Name people by how they look. Never write the same, from the first, or any back-reference."
+                        )
+                text = pup.upsample(prompt, images=images, system=system, user=user)
+                if name == "yaml":
+                    return format_yaml_caption(text)
+                return text
             except Flux3Error:
                 raise
             except Exception as exc:
@@ -395,7 +417,7 @@ class GGUFEngine:
                     )
                 resolve_loras(loras)
                 clean = strip_lora_tags(prompt)
-                if family in {"sdxl", "h3"}:
+                if family in {"sdxl", "h3", "qwen"}:
                     prefix = (self._stack.sd.prompt_prefix if self._stack is not None else "").strip()
                     if prefix and prefix.lower() not in clean.lower():
                         caption = f"{prefix} {clean}".strip()

@@ -18,12 +18,18 @@ cfg_scale = 1.5
 sampling_method = "lcm"
 clip_skip = 2
 negative_prompt = "sdxl_cyberrealistic_simpleneg"
+default_strength = 0.3
+force_sdxl_vae_conv_scale = true
+vae_tiling = true
+vae_tile_size = "256x256"
+vae_tile_overlap = 0.5
 
 [limits]
 min_steps = 8
 max_steps = 12
 default_steps = 8
 default_size = "1024x1024"
+preset_size = ["1024x1024", "2048x2048", "1920x1088", "2048x1024"]
 max_edit_images = 1
 
 [pup]

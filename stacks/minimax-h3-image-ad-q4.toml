@@ -29,6 +29,7 @@ min_steps = 6
 max_steps = 6
 default_steps = 6
 default_size = "1024x1024"
+preset_size = ["1024x1024", "2048x2048", "1920x1088", "2048x1024"]
 max_edit_images = 10
 
 [pup]

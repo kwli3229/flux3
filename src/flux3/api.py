@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
-from flux3.captions import load_caption_format
+from flux3.captions import list_caption_formats, load_caption_format
 from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
 from flux3.engine import Engine
 from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, ServerError, error_body
@@ -147,6 +147,10 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         if not engine.is_ready():
             return JSONResponse(status_code=503, content={"status": "loading"})
         return JSONResponse({"status": "ok", "model": _stack_id(engine)})
+
+    @app.get("/v1/captions/formats")
+    async def caption_formats() -> dict:
+        return {"object": "list", "data": list_caption_formats()}
 
     @app.get("/v1/models")
     async def models() -> dict:
@@ -439,12 +443,16 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             prompt = ""
         raw_format = form.get("format")
         if raw_format is None or (isinstance(raw_format, str) and not raw_format.strip()):
-            fmt = "default"
+            fmt = None
         elif not isinstance(raw_format, str):
             raise InvalidRequestError("format must be a string", param="format")
         else:
             fmt = raw_format.strip()
-        load_caption_format(fmt)  # 400 if unknown
+        default = "default"
+        stack = getattr(engine, "stack", None)
+        if stack is not None and stack.family != "comfy":
+            default = stack.pup.caption_format
+        load_caption_format(fmt, default=default)  # 400 if unknown
         text = await asyncio.to_thread(engine.caption, prompt, images, format=fmt)
         return JSONResponse({"text": text, "model": _stack_id(engine)})
 

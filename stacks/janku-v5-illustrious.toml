@@ -19,12 +19,18 @@ sampling_method = "euler_a"
 clip_skip = 2
 negative_prompt = "lazyneg"
 prompt_prefix = "lazypos"
+default_strength = 0.3
+force_sdxl_vae_conv_scale = true
+vae_tiling = true
+vae_tile_size = "256x256"
+vae_tile_overlap = 0.5
 
 [limits]
 min_steps = 20
 max_steps = 40
 default_steps = 30
 default_size = "1024x1024"
+preset_size = ["1024x1024", "2048x2048", "1920x1088", "2048x1024"]
 max_edit_images = 1
 
 [pup]

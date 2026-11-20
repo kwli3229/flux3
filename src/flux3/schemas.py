@@ -126,7 +126,7 @@ def parse_image_request(
 
     strength = None
     if data.get("strength") is not None:
-        if not allow_strength or family in {"klein", "h3"}:
+        if not allow_strength or family in {"klein", "h3", "qwen"}:
             raise InvalidRequestError(
                 "strength is not supported",
                 param="strength",

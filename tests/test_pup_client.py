@@ -70,6 +70,30 @@ def test_i2i_attaches_images_and_scaffold():
     assert "User request: make it night" in user[-1]["text"]
 
 
+def test_upsample_user_override_skips_scaffold():
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "yaml out"}}]},
+        )
+
+    img = Image.new("RGB", (8, 8), (1, 2, 3))
+    text = _client(handler).upsample(
+        "manga to live action",
+        images=[img],
+        system="YAML SYSTEM",
+        user="Modification: manga to live action\nWrite the YAML as the resulting scene.",
+    )
+    assert text == "yaml out"
+    user = captured["body"]["messages"][1]["content"]
+    assert user[-1]["text"].startswith("Modification: manga to live action")
+    assert "the first image" not in user[-1]["text"]
+    assert "User request:" not in user[-1]["text"]
+
+
 def test_upsample_system_override_on_i2i():
     captured = {}
 

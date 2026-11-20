@@ -56,8 +56,75 @@ function clearRef() {
   refCaption.textContent = "";
 }
 
+function formatYamlCaption(text) {
+  const keys = "subject|cinematography|lighting|setting|style|text_in_image|unchanged";
+  const heading = new RegExp("^(" + keys + "):\\s*\\|?\\s*(.*)$", "i");
+  const lines = String(text).replace(/\r\n/g, "\n").trim().split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; ) {
+    const match = lines[i].trim().match(heading);
+    if (match) {
+      const rest = (match[2] || "").trim();
+      if (out.length && out[out.length - 1] !== "") out.push("");
+      out.push(match[1].toLowerCase() + ":");
+      if (rest) out.push(rest);
+      i += 1;
+      while (i < lines.length && lines[i].trim() === "") i += 1;
+      continue;
+    }
+    out.push(lines[i]);
+    i += 1;
+  }
+  return out.join("\n").trim() + "\n";
+}
+
+function captionText(file, format) {
+  const cached = captionCache.get(file);
+  if (!cached) return undefined;
+  const text = cached[format];
+  if (text === undefined) return undefined;
+  return format === "yaml" ? formatYamlCaption(text) : text;
+}
+
+function captionEntries(file) {
+  const cached = captionCache.get(file);
+  if (!cached) return [];
+  const keys = Object.keys(cached);
+  keys.sort();
+  return keys.flatMap((key) => {
+    const text = captionText(file, key);
+    return text === undefined ? [] : [{ format: key, text }];
+  });
+}
+
+function setCaptionerFormat(value) {
+  if (captionerFormatList.indexOf(value) >= 0) captionerFormat = value;
+  else captionerFormat = captionerFormatList[0] || "yaml";
+  Array.from(captionerFormats.querySelectorAll("[data-caption-format]")).forEach((btn) => {
+    const on = btn.getAttribute("data-caption-format") === captionerFormat;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function renderCaptionerFormats(names) {
+  captionerFormatList = (names || []).filter((name) => name && name !== "default");
+  if (!captionerFormatList.length) captionerFormatList = ["yaml"];
+  captionerFormats.innerHTML = "";
+  captionerFormatList.forEach((name) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "size-btn";
+    btn.setAttribute("data-caption-format", name);
+    btn.setAttribute("aria-pressed", "false");
+    btn.textContent = name;
+    captionerFormats.appendChild(btn);
+  });
+  setCaptionerFormat(captionerFormat);
+}
+
 function showRef(file) {
-  const text = captionCache.get(file);
+  const text = captionText(file, "default") || captionText(file, captionerFormat);
   if (text === undefined) return;
   if (refUrl) URL.revokeObjectURL(refUrl);
   refFile = file;
@@ -145,6 +212,7 @@ let stackForm = {
   max_steps: 16,
   default_steps: 16,
   default_size: "1024x1024",
+  preset_size: ["1024x1024"],
   max_edit_images: 10,
   negative_prompt: null,
   strength: null,
@@ -152,7 +220,23 @@ let stackForm = {
   min_frames: null,
   max_frames: null,
   default_frames: null,
+  caption_format: "default",
 };
+const settingsRail = document.getElementById("settings-rail");
+const settingsBtn = document.getElementById("settings-btn");
+const settingsPopover = document.getElementById("settings-popover");
+const captionerBtn = document.getElementById("captioner-btn");
+const captionerDialog = document.getElementById("captioner-dialog");
+const captionerDrop = document.getElementById("captioner-drop");
+const captionerFiles = document.getElementById("captioner-files");
+const captionerThumbs = document.getElementById("captioner-thumbs");
+const captionerModifier = document.getElementById("captioner-modifier");
+const captionerFormats = document.getElementById("captioner-formats");
+let captionerQueue = [];
+let captionerFormat = "yaml";
+let captionerFormatList = ["yaml"];
+const themePresets = document.getElementById("theme-presets");
+const THEME_KEY = "flux3.studio.theme.v1";
 let appliedStackId = "";
 const FORMS_KEY = "flux3.studio.forms.v1";
 let forms = loadForms();
@@ -278,6 +362,20 @@ function sizeButtons() {
   return Array.from(sizePresets.querySelectorAll(".size-btn"));
 }
 
+function renderSizePresets(sizes) {
+  const row = document.getElementById("size-preset-row");
+  row.innerHTML = "";
+  (sizes || []).forEach((size) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "size-btn";
+    btn.setAttribute("data-size", size);
+    btn.setAttribute("aria-pressed", "false");
+    btn.textContent = size;
+    row.appendChild(btn);
+  });
+}
+
 function setSizeChoice(value) {
   sizeChoice = value;
   sizeButtons().forEach((btn) => {
@@ -298,6 +396,67 @@ function setSeedChoice(value) {
     btn.classList.toggle("on", on);
     btn.setAttribute("aria-pressed", on ? "true" : "false");
   });
+}
+
+function settingsPopoverOpen() {
+  return settingsPopover && !settingsPopover.hidden;
+}
+
+function openSettingsPopover() {
+  settingsPopover.hidden = false;
+  settingsBtn.setAttribute("aria-expanded", "true");
+  settingsBtn.classList.add("on");
+}
+
+function closeSettingsPopover() {
+  settingsPopover.hidden = true;
+  settingsBtn.setAttribute("aria-expanded", "false");
+  settingsBtn.classList.remove("on");
+}
+
+function captionerOpen() {
+  return captionerDialog && captionerDialog.open;
+}
+
+function openCaptioner() {
+  closeSettingsPopover();
+  captionerBtn.setAttribute("aria-expanded", "true");
+  captionerBtn.classList.add("on");
+  if (typeof captionerDialog.showModal === "function") captionerDialog.showModal();
+  renderCaptioner();
+}
+
+function closeCaptioner() {
+  captionerBtn.setAttribute("aria-expanded", "false");
+  captionerBtn.classList.remove("on");
+}
+
+function themeButtons() {
+  return Array.from(themePresets.querySelectorAll("[data-theme]"));
+}
+
+function loadTheme() {
+  try {
+    const raw = localStorage.getItem(THEME_KEY);
+    return raw === "unit-01" ? "unit-01" : "night";
+  } catch {
+    return "night";
+  }
+}
+
+function setTheme(value) {
+  const theme = value === "unit-01" ? "unit-01" : "night";
+  document.documentElement.setAttribute("data-theme", theme);
+  themeButtons().forEach((btn) => {
+    const on = btn.getAttribute("data-theme") === theme;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    /* quota */
+  }
 }
 
 function isVideoStack() {
@@ -355,6 +514,33 @@ seedPresets.addEventListener("click", (event) => {
   if (!btn) return;
   setSeedChoice(btn.getAttribute("data-seed"));
 });
+settingsBtn.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (settingsPopoverOpen()) closeSettingsPopover();
+  else openSettingsPopover();
+});
+captionerBtn.addEventListener("click", (event) => {
+  event.stopPropagation();
+  closeSettingsPopover();
+  if (captionerOpen()) captionerDialog.close();
+  else openCaptioner();
+});
+captionerDialog.addEventListener("close", closeCaptioner);
+document.getElementById("captioner-close").addEventListener("click", () => captionerDialog.close());
+document.addEventListener("click", (event) => {
+  if (!settingsPopoverOpen()) return;
+  if (settingsRail.contains(event.target)) return;
+  closeSettingsPopover();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && settingsPopoverOpen()) closeSettingsPopover();
+});
+themePresets.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-theme]");
+  if (!btn) return;
+  setTheme(btn.getAttribute("data-theme"));
+});
+setTheme(loadTheme());
 seedEl.addEventListener("input", () => setSeedChoice("fixed"));
 
 function parseLora(raw) {
@@ -424,6 +610,7 @@ async function pollHealth() {
 pollHealth();
 setHealthPoll(5000);
 applyLoadedStack();
+fetchCaptionFormats();
 
 function showError(text) {
   errorEl.hidden = false;
@@ -886,11 +1073,89 @@ function expandButton(expanded, onToggle) {
   return btn;
 }
 
+function renderCaptioner() {
+  captionerThumbs.innerHTML = "";
+  captionerQueue.forEach((file, index) => {
+    const li = document.createElement("li");
+    const img = document.createElement("img");
+    img.alt = "captioner " + (index + 1);
+    img.src = URL.createObjectURL(file);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "×";
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      captionerQueue.splice(index, 1);
+      renderCaptioner();
+    });
+    if (captionBusy.has(file)) li.classList.add("busy");
+    li.appendChild(img);
+    li.appendChild(btn);
+    captionerThumbs.appendChild(li);
+  });
+}
+
+function addCaptionerFiles(list) {
+  const incoming = Array.from(list || []).filter(isImageFile);
+  if (!incoming.length) return;
+  incoming.forEach((file) => {
+    if (captionerQueue.indexOf(file) < 0) captionerQueue.push(file);
+  });
+  renderCaptioner();
+  incoming.forEach((file) => captionerCaption(file));
+}
+
+async function captionerCaption(file) {
+  hideError();
+  const modifier = captionerModifier.value.trim();
+  const format = captionerFormat;
+  if (!modifier && captionText(file, format) !== undefined) {
+    pinLibrary(file);
+    renderCaptionList();
+    renderCaptioner();
+    revealCaptionCol();
+    return;
+  }
+  if (captionBusy.has(file)) return;
+  captionBusy.add(file);
+  renderCaptioner();
+  try {
+    const data = new FormData();
+    data.append("image", file);
+    data.append("format", format);
+    if (modifier) data.append("prompt", modifier);
+    const res = await fetch("/v1/images/captions", { method: "POST", body: data });
+    if (res.status === 503) {
+      showError("model is still loading");
+      return;
+    }
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = json && json.error && json.error.message ? json.error.message : res.statusText;
+      showError(msg);
+      return;
+    }
+    const text = json && json.text ? json.text : "";
+    const prev = captionCache.get(file) || {};
+    prev[format] = text;
+    captionCache.set(file, prev);
+    pinLibrary(file);
+    renderCaptionList();
+    revealCaptionCol();
+  } catch (err) {
+    showError(String(err && err.message ? err.message : err));
+  } finally {
+    captionBusy.delete(file);
+    renderCaptioner();
+    renderThumbs();
+  }
+}
+
 function renderCaptionList() {
   captionList.innerHTML = "";
   library.forEach((file) => {
-    const text = captionCache.get(file);
-    if (text === undefined) return;
+    const entries = captionEntries(file);
+    if (!entries.length) return;
     const expanded = captionExpanded.has(file);
     const li = document.createElement("li");
     if (expanded) li.classList.add("expanded");
@@ -898,22 +1163,29 @@ function renderCaptionList() {
     img.alt = "caption ref";
     img.src = URL.createObjectURL(file);
     img.addEventListener("click", () => showRef(file));
-    const area = selectableArea(text);
+    const texts = document.createElement("div");
+    texts.className = "texts";
+    const areas = entries.map((entry) => {
+      const area = selectableArea(entry.text);
+      area.setAttribute("data-caption-format", entry.format);
+      texts.appendChild(area);
+      return area;
+    });
     li.appendChild(img);
-    li.appendChild(area);
+    li.appendChild(texts);
     li.appendChild(expandButton(expanded, () => {
       if (captionExpanded.has(file)) captionExpanded.delete(file);
       else captionExpanded.add(file);
       renderCaptionList();
     }));
     captionList.appendChild(li);
-    if (expanded) fitTextarea(area);
+    if (expanded) areas.forEach(fitTextarea);
   });
 }
 
 async function showCaption(file, button) {
   hideError();
-  const cached = captionCache.get(file);
+  const cached = captionText(file, "default");
   if (cached !== undefined) {
     pinLibrary(file);
     renderCaptionList();
@@ -927,6 +1199,7 @@ async function showCaption(file, button) {
   try {
     const data = new FormData();
     data.append("image", file);
+    data.append("format", "default");
     const res = await fetch("/v1/images/captions", { method: "POST", body: data });
     if (res.status === 503) {
       showError("model is still loading");
@@ -939,7 +1212,9 @@ async function showCaption(file, button) {
       return;
     }
     const text = json && json.text ? json.text : "";
-    captionCache.set(file, text);
+    const prev = captionCache.get(file) || {};
+    prev.default = text;
+    captionCache.set(file, prev);
     pinLibrary(file);
     renderCaptionList();
     revealCaptionCol();
@@ -1010,6 +1285,7 @@ function applyForm(form) {
   stepsEl.min = String(form.min_steps);
   stepsEl.max = String(form.max_steps);
   stepsEl.value = String(form.default_steps);
+  renderSizePresets(form.preset_size);
   setSizeChoice("");
   const cap = form.max_edit_images;
   if (form.family === "comfy") {
@@ -1041,6 +1317,24 @@ function applyForm(form) {
     framesWrap.hidden = false;
   }
   if (isVideoStack()) setTab("generate");
+  if (form.caption_format === null) {
+    settingsRail.hidden = true;
+    closeSettingsPopover();
+    if (captionerOpen()) captionerDialog.close();
+  } else {
+    settingsRail.hidden = false;
+  }
+}
+
+async function fetchCaptionFormats() {
+  try {
+    const res = await fetch("/v1/captions/formats");
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json || !Array.isArray(json.data)) return;
+    renderCaptionerFormats(json.data);
+  } catch {
+    renderCaptionerFormats(["yaml"]);
+  }
 }
 
 async function fetchModels() {
@@ -1129,13 +1423,34 @@ fileInput.addEventListener("change", () => {
   addFiles(fileInput.files);
   fileInput.value = "";
 });
+captionerDrop.addEventListener("click", () => captionerFiles.click());
+captionerFiles.addEventListener("change", () => {
+  addCaptionerFiles(captionerFiles.files);
+  captionerFiles.value = "";
+});
+captionerFormats.addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  const btn = event.target.closest("[data-caption-format]");
+  if (!btn) return;
+  setCaptionerFormat(btn.getAttribute("data-caption-format"));
+});
 document.addEventListener("dragover", (event) => {
   event.preventDefault();
+  if (captionerOpen()) {
+    captionerDrop.classList.add("drag");
+    return;
+  }
   if (mode === "edit" || mode === "reference" || (isComfyVideo() && mode === "generate")) drop.classList.add("drag");
 });
 document.addEventListener("drop", (event) => {
   event.preventDefault();
   drop.classList.remove("drag");
+  captionerDrop.classList.remove("drag");
+  if (captionerOpen()) {
+    addCaptionerFiles(event.dataTransfer.files);
+    return;
+  }
   if (mode !== "edit" && mode !== "reference" && !(isComfyVideo() && mode === "generate")) return;
   addFiles(event.dataTransfer.files);
 });

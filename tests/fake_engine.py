@@ -125,15 +125,16 @@ class FakeEngine:
         prompt: str,
         images: list[Image.Image],
         *,
-        format: str = "default",
+        format: str | None = None,
     ) -> str:
         if self.stack.family == "comfy":
             raise InvalidRequestError(
                 "caption is not supported on this stack",
                 param="family",
             )
+        resolved = format if format else self.stack.pup.caption_format
         self.caption_calls.append(
-            {"prompt": prompt, "n_images": len(images), "format": format}
+            {"prompt": prompt, "n_images": len(images), "format": resolved}
         )
         return f"caption: {prompt}" if prompt else "caption: describe"
 
