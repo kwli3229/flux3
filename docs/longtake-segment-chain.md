@@ -26,18 +26,18 @@ For example, a segment five links deep can choose opening for a cut without beco
 
 ## Extend an existing shot: reference contract
 
-For `A → B → C → D`, extending D always takes continuity latents and inherited render settings from D. The caller selects an existing standalone shot or Longtake result; no caller-side root registration or lineage lookup is required. The `depth` request field is a reference-selection policy, not D's lineage depth:
+For `A → B → C → D`, extending D always takes continuity latents and inherited render settings from D. The caller selects an existing standalone shot or Longtake result; no caller-side root registration or lineage lookup is required. `ancestor_depth` counts links back from D; D itself does not count:
 
-| `depth` | Eligible earlier shots for still references |
+| `ancestor_depth` | Eligible earlier shots for still references |
 | --- | --- |
 | omitted or `null` | none |
-| `0` | C, B, A (all ancestors on this branch) |
-| `2` | C |
-| `3` | C, B |
+| `1` | C (one level up) |
+| `2` | C, B (two levels up) |
+| `"all"` | C, B, A (all ancestors on this branch) |
 
-Stop at the root; `1` and other values are unsupported. `preserve_parent_stills` defaults to `true`. Include D's own explicit or previously preserved input stills unless this is `false`. Do not reclassify D's automatic ancestor frames as its own stills. Newly supplied request stills are independent of both switches.
+Stop at the root. Use `"all"`, not `0`, for the whole branch. `preserve_parent_stills` defaults to `true`. Include D's own explicit or previously preserved input stills unless this is `false`. Do not reclassify D's automatic ancestor frames as its own stills. Newly supplied request stills are independent of both switches.
 
-Deduplicate before allocating the nine image slots. Keep priority: new request stills, preserved parent stills, eligible root, then remaining eligible ancestors nearest first. On ancestor overflow, drop farthest non-root ancestors first, the closest non-root ancestor next, and the root last; do not reject the request merely for overflow. Never fetch a root outside the requested depth. With seven current stills and `depth: 0` in the example, keep A and C; with eight, keep A; with nine, keep no ancestors. D's latents do not use an image slot.
+Deduplicate before allocating the nine image slots. Keep priority: new request stills, preserved parent stills, eligible root, then remaining eligible ancestors nearest first. On ancestor overflow, drop farthest non-root ancestors first, the closest non-root ancestor next, and the root last; do not reject the request merely for overflow. Never fetch a root outside the requested depth. With seven current stills and `ancestor_depth: "all"` in the example, keep A and C; with eight, keep A; with nine, keep no ancestors. D's latents do not use an image slot.
 
 Record the actual selected inputs in workflow order in the child's source package, including their origin (new, preserved, or automatic ancestor), source shot/frame where applicable, and content identity. Replay uses this selection rather than walking the chain again.
 
