@@ -12,6 +12,8 @@ from PIL import Image
 
 from flux3.errors import ServerError
 from flux3.checkpoints import publish_shot
+from flux3.source import SourceStore
+from flux3.source import SourceStore
 from flux3.lora import LoraSpec
 from flux3.stack import Stack, repo_root
 from flux3.video import align_video_dim, avi_to_mp4, mp4_first_frame_jpeg
@@ -462,9 +464,16 @@ class ComfyClient:
                         mp4 = _to_mp4(raw)
                         poster = mp4_first_frame_jpeg(mp4)
                         checkpoint_id = None
+                        source_id = None
                         ids = _checkpoint_ids(entry)
                         if set(ids) == {"stage1", "refined"}:
                             checkpoint_id = publish_shot(ids, {"prompt": prompt, "stack": self._stack.id, "seed": seed, "frames": frames})
-                        return mp4, poster, 24, frames, checkpoint_id
+                        source_inputs = []
+                        for name, image in [("first_frame", first_frame), ("last_frame", last_frame), *[(f"ref_image_{i}", x) for i, x in enumerate(ref_images or [])]]:
+                            if image is not None:
+                                buf = BytesIO(); image.convert("RGB").save(buf, format="PNG")
+                                source_inputs.append((name + ".png", buf.getvalue()))
+                        source_id = SourceStore().create(workflow=graph, inputs=source_inputs, metadata={"prompt": prompt, "stack": self._stack.id, "seed": seed, "frames": frames, "checkpoint_id": checkpoint_id}, mp4=mp4)
+                        return mp4, poster, 24, frames, checkpoint_id, source_id
             time.sleep(self._poll_s)
         raise ServerError("timed out waiting for comfy job", status_code=504)

@@ -49,6 +49,8 @@ def video_payload(result: VideoResult, *, created: int | None = None) -> dict:
     }
     if result.checkpoint_id:
         payload["checkpoint_id"] = result.checkpoint_id
+    if result.source_id:
+        payload["source_id"] = result.source_id
     return payload
 
 
@@ -77,7 +79,7 @@ class Job:
     stack: str = ""
     result: dict | None = None
     error: dict | None = None
-    finished_at: float | None = None
+    source_id: str | None = None
 
 
 class JobStore:

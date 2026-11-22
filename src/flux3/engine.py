@@ -39,6 +39,7 @@ class VideoResult:
     fps: int
     frame_count: int
     checkpoint_id: str | None = None
+    source_id: str | None = None
 
 
 class Engine(Protocol):
@@ -332,7 +333,7 @@ class GGUFEngine:
                             "at least one ref_image is required",
                             param="ref_image",
                         )
-                    webm, poster, fps, frame_count, checkpoint_id = comfy.video(
+                    webm, poster, fps, frame_count, checkpoint_id, source_id = comfy.video(
                         prompt=prompt,
                         width=width,
                         height=height,
@@ -390,6 +391,7 @@ class GGUFEngine:
             fps=fps,
             frame_count=frame_count,
             checkpoint_id=checkpoint_id if family == "h3v-comfy" else None,
+            source_id=source_id if family == "h3v-comfy" else None,
         )
 
     def _run(
