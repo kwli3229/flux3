@@ -7,8 +7,8 @@ from pathlib import Path
 
 
 def patch_private_copy(path: Path, overlap_frames=22):
-    if overlap_frames not in (22, 39):
-        raise ValueError('expected 22 or 39 overlap frames')
+    if overlap_frames not in (22, 39, 56):
+        raise ValueError('expected 22, 39 or 56 overlap frames')
     ticks = 2 + 5 * ((overlap_frames - 5) // 17)
     text = path.read_text()
     marker = '            ma = torch.zeros((1, 32, 2, ta),'

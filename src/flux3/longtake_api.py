@@ -7,6 +7,7 @@ from fastapi import Request
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from flux3.constants import DEFAULT_LONGTAKE_OVERLAP
 from flux3.errors import InvalidRequestError
 
 
@@ -15,7 +16,7 @@ class Continuation(BaseModel):
     prompt: str = Field(min_length=1, max_length=32768)
     video_frames: int = Field(default=73, ge=39, le=362)
     seed: int | None = Field(default=None, ge=0, le=2**63-1)
-    overlap_frames: Literal[22, 39] = 22
+    overlap_frames: Literal[22, 39, 56] = DEFAULT_LONGTAKE_OVERLAP
     preserve_parent_stills: bool = True
     ancestor_depth: Literal[1, 2, 'all'] | None = 'all'
 

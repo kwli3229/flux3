@@ -19,7 +19,10 @@ def test_synctile_graph_preserves_checkpoints_and_parent_layout():
     assert parent['176']['inputs']['latent'] == ['125',0]
     assert parent['92']['class_type'] == 'Flux3SyncSave'
     assert parent['167']['inputs']['denoise'] == 0.18
+    assert spec['window_overlap'] == 22
     spec.update(overlap_px=256,tile_width=1152)
-    child = graph()
-    configure_synctile(child, anchor_frames=22, parent=parent)
-    assert child['sync']['inputs'] == {**spec, 'anchor_frames':22}
+    for inherited, requested in ((39, 22), (56, 39), (22, 56)):
+        spec['window_overlap'] = inherited
+        child = graph()
+        configure_synctile(child, anchor_frames=requested, parent=parent)
+        assert child['sync']['inputs'] == {**spec, 'anchor_frames': requested, 'window_overlap': requested}

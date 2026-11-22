@@ -27,7 +27,7 @@ from flux3.stack import load_stack, repo_root
 from flux3.supervisor import free_localhost_port
 
 STACK = '10eros-max-turbo-beta7'
-OVERLAP = 22
+from flux3.constants import DEFAULT_LONGTAKE_OVERLAP as OVERLAP
 
 
 class Segments:
@@ -142,8 +142,8 @@ def private_worker(paths, overlap_frames=OVERLAP):
 def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
            stills=(), preserve_parent_stills=True, ancestor_depth=None, overlap_frames=OVERLAP,
            extension_prompt=None):
-    if overlap_frames not in (22, 39) or frames <= overlap_frames:
-        raise ValueError('choose 22 or 39 overlap frames and a longer child')
+    if overlap_frames not in (22, 39, 56) or frames <= overlap_frames:
+        raise ValueError('choose 22, 39 or 56 overlap frames and a longer child')
     if not prompt.strip() or not (39 <= frames <= 362 and (frames-5) % 17 == 0):
         raise ValueError('supply a prompt and an H3 length of 39 + 17*k, at most 362')
     parent = store.get(parent_id); sources = SourceStore(); m = sources.load(parent['source_id'])
@@ -191,7 +191,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__); sub=parser.add_subparsers(dest='cmd',required=True)
     sub.add_parser('root').add_argument('source_id'); sub.add_parser('show').add_argument('segment_id')
     p=sub.add_parser('append'); p.add_argument('parent_segment_id'); p.add_argument('prompt'); p.add_argument('--frames',type=int,default=73); p.add_argument('--seed',type=int); p.add_argument('--ref'); p.add_argument('--frame',type=int,default=0)
-    p.add_argument('--overlap-frames', type=int, choices=(22,39), default=OVERLAP)
+    p.add_argument('--overlap-frames', type=int, choices=(22,39,56), default=OVERLAP)
     p.add_argument('--still', action='append', default=[])
     p.add_argument('--preserve-parent-stills', action=argparse.BooleanOptionalAction, default=True)
     p.add_argument('--ancestor-depth', choices=('1','2','all'))

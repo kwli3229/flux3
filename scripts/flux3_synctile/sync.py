@@ -71,17 +71,17 @@ class SyncTileRefine:
             "tile_width": ("INT", {"default": 1472, "min": 256, "max": 8192, "step": LAT}),
             "tile_height": ("INT", {"default": 896, "min": 256, "max": 8192, "step": LAT}),
             "overlap_px": ("INT", {"default": 128, "min": 0, "max": 8192}),
-            "anchor_frames": ("INT", {"default": 0, "min": 0, "max": 39}),
+            "anchor_frames": ("INT", {"default": 0, "min": 0, "max": 56}),
             "seed": ("INT", {"default": 4242, "min": 0, "max": 0xffffffffffffffff})},
             "optional": {
             "window_frames": ("INT", {"default": 0, "min": 0, "max": 100000}),
-            "window_overlap": ("INT", {"default": 39, "min": 5, "max": 100000})}}
+            "window_overlap": ("INT", {"default": 22, "min": 5, "max": 100000})}}
 
     RETURN_TYPES = ("LATENT",)
     FUNCTION = "refine"
     CATEGORY = "h3"
 
-    def refine(self, guider, sampler, sigmas, video_latent, audio_latent, tile_width, tile_height, seed, overlap_px, anchor_frames, window_frames=0, window_overlap=39):
+    def refine(self, guider, sampler, sigmas, video_latent, audio_latent, tile_width, tile_height, seed, overlap_px, anchor_frames, window_frames=0, window_overlap=22):
         c = video_latent["samples"].detach().float().cpu()      # clean upscaled latent
         ak = audio_latent["samples"].detach().float().cpu()     # clean audio latent
         sig = [round(float(s), 6) for s in sigmas]             # 0.45 as float32 is 0.44999999: round it, so the noise is the same as in synctile_4k.py
