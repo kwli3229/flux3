@@ -1,40 +1,28 @@
-"""Durable, content-addressed shot source packages.
-
-Packages live in FLUX3_SOURCE_DIR (outside the repository) and contain only
-replay inputs/metadata; model weights remain shared runtime assets.
-"""
+"""Durable, content-addressed shot source packages."""
 from __future__ import annotations
-
 import hashlib
 import json
 import os
 import re
-import shutil
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-
 def source_root() -> Path:
     return Path(os.environ.get("FLUX3_SOURCE_DIR", "~/.cache/flux3/sources")).expanduser()
-
 
 def _safe(value: str) -> bool:
     return bool(re.fullmatch(r"src_[0-9a-f]{32}", value))
 
-
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
-
 class SourceStore:
-    """Write and validate immutable source manifests and uploaded inputs."""
-
+    """Write, validate, and restore immutable source manifests and inputs."""
     def __init__(self, root: Path | None = None):
         self.root = root or source_root()
 
-    def create(self, *, workflow: dict[str, Any], inputs: list[tuple[str, bytes]],
-               metadata: dict[str, Any], mp4: bytes | None = None) -> str:
+    def create(self, *, workflow: dict[str, Any], inputs: list[tuple[str, bytes]], metadata: dict[str, Any], mp4: bytes | None = None) -> str:
         self.root.mkdir(parents=True, exist_ok=True)
         source_id = "src_" + uuid4().hex
         directory = self.root / source_id
@@ -42,16 +30,10 @@ class SourceStore:
         records = []
         for original, data in inputs:
             digest = sha256(data)
-            name = f"{digest[:16]}-{Path(original).name or 'input.bin'}"
-            name = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
+            name = re.sub(r"[^A-Za-z0-9_.-]", "_", f"{digest[:16]}-{Path(original).name or 'input.bin'}")
             (directory / name).write_bytes(data)
             records.append({"name": original, "stored_name": name, "sha256": digest, "size": len(data)})
-        manifest = {"version": 1, "source_id": source_id,
-                    "workflow": workflow, "inputs": records,
-                    "metadata": metadata, "reproducibility": {
-                        "inputs_reproducible": True,
-                        "bit_identical_output": False,
-                    }}
+        manifest = {"version": 1, "source_id": source_id, "workflow": workflow, "inputs": records, "metadata": metadata, "reproducibility": {"inputs_reproducible": True, "bit_identical_output": False}}
         if mp4 is not None:
             out = "output-" + sha256(mp4)[:16] + ".mp4"
             (directory / out).write_bytes(mp4)
@@ -73,11 +55,25 @@ class SourceStore:
             path = directory / item["stored_name"]
             if not path.is_file() or sha256(path.read_bytes()) != item["sha256"]:
                 missing.append(item["name"])
+        output = manifest.get("output")
+        if output:
+            path = directory / output["stored_name"]
+            if not path.is_file() or sha256(path.read_bytes()) != output["sha256"]:
+                missing.append("original MP4")
         if missing:
             raise FileNotFoundError("missing or mismatched source inputs: " + ", ".join(missing))
         return manifest
 
+    def replay(self, source_id: str, *, expected_dependencies: dict[str, Any] | None = None) -> dict[str, Any]:
+        manifest = self.load(source_id)
+        dependencies = manifest.get("metadata", {}).get("dependencies", {})
+        if expected_dependencies:
+            mismatched = {k: (dependencies.get(k), v) for k, v in expected_dependencies.items() if dependencies.get(k) != v}
+            if mismatched:
+                raise ValueError(f"source dependencies missing or mismatched: {mismatched}")
+        directory = self.root / source_id
+        restored = {item["name"]: (directory / item["stored_name"]).read_bytes() for item in manifest.get("inputs", [])}
+        return {**manifest, "replay": {"workflow": manifest["workflow"], "inputs": restored}}
 
-def replay_source(source_id: str, root: Path | None = None) -> dict[str, Any]:
-    """Load a source package and validate every input; never substitutes files."""
-    return SourceStore(root).load(source_id)
+def replay_source(source_id: str, root: Path | None = None, *, expected_dependencies: dict[str, Any] | None = None) -> dict[str, Any]:
+    return SourceStore(root).replay(source_id, expected_dependencies=expected_dependencies)

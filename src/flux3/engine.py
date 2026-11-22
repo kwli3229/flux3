@@ -333,7 +333,7 @@ class GGUFEngine:
                             "at least one ref_image is required",
                             param="ref_image",
                         )
-                    webm, poster, fps, frame_count, checkpoint_id, source_id = comfy.video(
+                    webm, poster, fps, frame_count, checkpoint_id = comfy.video(
                         prompt=prompt,
                         width=width,
                         height=height,
@@ -346,7 +346,7 @@ class GGUFEngine:
                         ref_images=ref_images,
                         loras=loras,
                     )
-                    out_w, out_h = width, height
+                    source_id = comfy.last_source_id
                 elif family == "h3v-sdcpp":
                     sd = self._sd
                     if sd is None:

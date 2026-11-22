@@ -79,6 +79,7 @@ class Job:
     stack: str = ""
     result: dict | None = None
     error: dict | None = None
+    finished_at: float | None = None
     source_id: str | None = None
 
 
@@ -307,6 +308,7 @@ class JobStore:
                     loras=job.loras,
                 )
                 payload = video_payload(result_v)
+                job.source_id = result_v.source_id
             elif job.kind == "generate":
                 assert job.width is not None
                 assert job.height is not None
