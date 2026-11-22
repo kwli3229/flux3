@@ -211,13 +211,14 @@ def test_comfy_client_posts_prompt_and_reads_history(tmp_path):
         poll_s=0.01,
     )
     with patch("flux3.comfy_client.mp4_first_frame_jpeg", return_value=b"jpeg"):
-        mp4, poster, fps, frames = client.video(
+        mp4, poster, fps, frames, checkpoint_id = client.video(
             "fox", width=640, height=352, seed=None, steps=8, frames=56
         )
     assert mp4 == video.read_bytes()
     assert poster == b"jpeg"
     assert fps == 24
     assert frames == 56
+    assert checkpoint_id is None  # No checkpoint nodes in the mocked history.
     assert posts
 
 

@@ -58,5 +58,6 @@ else:
 PY
 
 mkdir -p "$ROOT/models/semantic_bridge"
+cp "$ROOT/scripts/comfy_flux3_checkpoint.py" "$NODES/Flux3Checkpoint.py"
 echo "ok comfy $COMFY_ROOT"
 echo "start with FLUX3_STACK=10eros-max-turbo-beta7 ./start.sh start"

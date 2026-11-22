@@ -32,7 +32,7 @@ def image_payload(result: EngineResult, *, created: int | None = None) -> dict:
 
 
 def video_payload(result: VideoResult, *, created: int | None = None) -> dict:
-    return {
+    payload = {
         "created": int(time.time()) if created is None else created,
         "data": [
             {
@@ -47,6 +47,9 @@ def video_payload(result: VideoResult, *, created: int | None = None) -> dict:
         "frame_count": result.frame_count,
         "poster_b64": base64.b64encode(result.poster).decode("ascii"),
     }
+    if result.checkpoint_id:
+        payload["checkpoint_id"] = result.checkpoint_id
+    return payload
 
 
 @dataclass

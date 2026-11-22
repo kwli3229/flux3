@@ -11,6 +11,7 @@ import httpx
 from PIL import Image
 
 from flux3.errors import ServerError
+from flux3.checkpoints import publish_shot
 from flux3.lora import LoraSpec
 from flux3.stack import Stack, repo_root
 from flux3.video import align_video_dim, avi_to_mp4, mp4_first_frame_jpeg
@@ -318,6 +319,35 @@ def _output_file(entry: dict) -> Path | None:
     return found[0] if found else None
 
 
+def _checkpoint_files(entry: dict) -> list[Path]:
+    found: list[Path] = []
+    def walk(value: object) -> None:
+        if isinstance(value, dict):
+            filename = value.get("filename")
+            if isinstance(filename, str) and ("checkpoint" in str(value.get("stage", "")).lower() or filename.startswith("ckpt_")):
+                path = _item_path(value)
+                if path is not None and path not in found:
+                    found.append(path)
+            for child in value.values(): walk(child)
+        elif isinstance(value, list):
+            for child in value: walk(child)
+    walk(entry.get("outputs", {}))
+    return found
+
+
+def _checkpoint_ids(entry: dict) -> dict[str, str]:
+    ids: dict[str, str] = {}
+    def walk(value: object) -> None:
+        if isinstance(value, dict):
+            name, stage = value.get("filename"), value.get("stage")
+            if isinstance(name, str) and name.startswith("ckpt_") and isinstance(stage, str): ids[stage] = name
+            for child in value.values(): walk(child)
+        elif isinstance(value, list):
+            for child in value: walk(child)
+    walk(entry.get("outputs", {}))
+    return ids
+
+
 def _to_mp4(raw: bytes) -> bytes:
     if len(raw) >= 8 and raw[4:8] == b"ftyp":
         return raw
@@ -370,7 +400,7 @@ class ComfyClient:
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
         loras: tuple[LoraSpec, ...] = (),
-    ) -> tuple[bytes, bytes, int, int]:
+    ) -> tuple[bytes, bytes, int, int, str | None]:
         path = self._stack.workflow_path()
         if path is None:
             raise ServerError("comfy workflow is not configured", status_code=503)
@@ -431,6 +461,10 @@ class ComfyClient:
                         raw = out.read_bytes()
                         mp4 = _to_mp4(raw)
                         poster = mp4_first_frame_jpeg(mp4)
-                        return mp4, poster, 24, frames
+                        checkpoint_id = None
+                        ids = _checkpoint_ids(entry)
+                        if set(ids) == {"stage1", "refined"}:
+                            checkpoint_id = publish_shot(ids, {"prompt": prompt, "stack": self._stack.id, "seed": seed, "frames": frames})
+                        return mp4, poster, 24, frames, checkpoint_id
             time.sleep(self._poll_s)
         raise ServerError("timed out waiting for comfy job", status_code=504)

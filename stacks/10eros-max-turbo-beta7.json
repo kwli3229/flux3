@@ -448,6 +448,16 @@
       "title": "Save UPSCALED"
     }
   },
+  "176": {
+    "class_type": "Flux3SaveLatent",
+    "inputs": {"latent": ["125", 0], "stage": "stage1"},
+    "_meta": {"title": "Checkpoint stage 1 H3 video/audio latent"}
+  },
+  "177": {
+    "class_type": "Flux3SaveLatent",
+    "inputs": {"latent": ["163", 0], "stage": "refined"},
+    "_meta": {"title": "Checkpoint refined H3 video/audio latent"}
+  },
   "152": {
     "class_type": "ResolutionSelector",
     "inputs": {

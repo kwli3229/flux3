@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
 from flux3.captions import list_caption_formats, load_caption_format
+from flux3.checkpoints import load_checkpoint
 from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
 from flux3.engine import Engine
 from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, ServerError, error_body
@@ -471,6 +472,13 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             raise ServerError("job not found", status_code=404)
         return _job_response(store, job)
 
+    @app.get("/v1/checkpoints/{checkpoint_id}")
+    async def get_checkpoint(checkpoint_id: str) -> JSONResponse:
+        try:
+            record = load_checkpoint(checkpoint_id)
+        except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            raise ServerError("checkpoint not found", status_code=404) from exc
+        return JSONResponse({"checkpoint_id": checkpoint_id, "metadata": record["metadata"]})
     @app.get("/v1/jobs/{job_id}/jpeg")
     async def get_job_jpeg(job_id: str) -> Response:
         job = store.get(job_id)
