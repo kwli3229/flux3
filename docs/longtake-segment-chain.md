@@ -1,6 +1,12 @@
 # 10Eros Longtake segment chain
 
-Design draft for the proposed `10eros-longtake` stack.
+Design draft for ordinary 10Eros video checkpoints and the proposed `10eros-longtake` stack.
+
+## Standalone shots
+
+The ordinary `10eros-max-turbo-beta7` generation path should save an H3 latent checkpoint for each shot and return its durable `checkpoint_id` alongside the video result. A caller can decide after viewing the shot whether to use it as the root of a take. Creating a take from that shot records the existing checkpoint ID at depth 0. Checkpoint retention must outlive the in-memory generation job.
+
+The first experiment uses a standalone shot. Capture the first-stage and refined video and audio latents, restart the worker, then verify exact reload by checkpoint ID. Measure checkpoint size and write time on that shot to inform storage policy.
 
 A take starts with one root segment. Each completed continuation has one immutable parent and its own checkpoint. A branch name points to a segment. Following its parents back to the root gives the playback order in reverse. A segment's number is its depth, so two alternate versions of segment 2 have distinct IDs and may share the same parent.
 
