@@ -12,7 +12,7 @@ from PIL import Image
 
 from flux3.errors import ServerError
 from flux3.checkpoints import publish_shot
-from flux3.source import SourceStore
+from flux3.source import SourceStore, sha256
 from flux3.lora import LoraSpec
 from flux3.stack import Stack, repo_root
 from flux3.video import align_video_dim, avi_to_mp4, mp4_first_frame_jpeg
@@ -388,6 +388,33 @@ class ComfyClient:
             raise ServerError("comfy upload returned no name", status_code=502)
         return filename
 
+    def replay_submission(self, source_id: str) -> str:
+        """Restore a source package, re-upload inputs, remap loaders, and submit it."""
+        from flux3.source import replay_source
+        record = replay_source(source_id, expected_dependencies={"stack_id": self._stack.id})
+        graph = json.loads(json.dumps(record["workflow"]))
+        names = record["replay"]["inputs"]
+        remap = {}
+        for name, data in names.items():
+            posted = self._http.post(f"{self._base}/upload/image", files={"image": (Path(name).name, data, "image/png")}, data={"overwrite": "false", "type": "input"})
+            if posted.status_code >= 400:
+                raise ServerError(f"comfy replay upload failed: {posted.text[:300]}", status_code=502)
+            uploaded = posted.json().get("name")
+            if not isinstance(uploaded, str) or not uploaded:
+                raise ServerError("comfy replay upload returned no name", status_code=502)
+            remap[name] = uploaded
+        def replace(value):
+            if isinstance(value, dict): return {k: replace(v) for k, v in value.items()}
+            if isinstance(value, list): return [replace(v) for v in value]
+            return remap.get(value, value)
+        response = self._http.post(f"{self._base}/prompt", json={"prompt": replace(graph), "client_id": "flux3-replay"})
+        if response.status_code >= 400:
+            raise ServerError(f"comfy replay prompt failed: {response.text[:300]}", status_code=502)
+        prompt_id = response.json().get("prompt_id")
+        if not isinstance(prompt_id, str) or not prompt_id:
+            raise ServerError("comfy replay prompt returned no prompt_id", status_code=502)
+        return prompt_id
+
     def video(
         self,
         prompt: str,
@@ -472,13 +499,14 @@ class ComfyClient:
                         for name, image in [("first_frame", first_frame), ("last_frame", last_frame), *[(f"ref_image_{i}", x) for i, x in enumerate(ref_images or [])]]:
                             if image is not None:
                                 buf = BytesIO(); image.convert("RGB").save(buf, format="PNG")
-                                source_inputs.append((name + ".png", buf.getvalue()))
+                                source_inputs.append((name, buf.getvalue()))
                         source_id = SourceStore().create(
                             workflow=graph,
                             inputs=source_inputs,
-                            metadata={"prompt": prompt, "stack": self._stack.id, "seed": seed, "frames": frames, "checkpoint_id": checkpoint_id, "dependencies": {"stack_id": self._stack.id}},
+                            metadata={"prompt": prompt, "stack": self._stack.id, "seed": seed, "frames": frames, "checkpoint_id": checkpoint_id, "dependencies": {"stack_id": self._stack.id, "workflow_sha256": sha256(json.dumps(graph, sort_keys=True).encode())}},
                             mp4=mp4,
                         )
+                        self._last_source_id = source_id
                         return mp4, poster, 24, frames, checkpoint_id
             time.sleep(self._poll_s)
         raise ServerError("timed out waiting for comfy job", status_code=504)

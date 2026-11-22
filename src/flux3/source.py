@@ -76,4 +76,4 @@ class SourceStore:
         return {**manifest, "replay": {"workflow": manifest["workflow"], "inputs": restored}}
 
 def replay_source(source_id: str, root: Path | None = None, *, expected_dependencies: dict[str, Any] | None = None) -> dict[str, Any]:
-    return SourceStore(root).replay(source_id, expected_dependencies=expected_dependencies)
+            return SourceStore(root).replay(source_id, expected_dependencies=expected_dependencies)
