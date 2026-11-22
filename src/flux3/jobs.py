@@ -299,6 +299,7 @@ class JobStore:
                     last_frame=last_frame,
                     mode=mode,
                     ref_images=ref_images,
+                    loras=job.loras,
                 )
                 payload = video_payload(result_v)
             elif job.kind == "generate":

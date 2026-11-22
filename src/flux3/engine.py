@@ -97,6 +97,7 @@ class Engine(Protocol):
         last_frame: Image.Image | None = None,
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
+        loras: tuple[LoraSpec, ...] = (),
     ) -> VideoResult: ...
 
 
@@ -313,6 +314,7 @@ class GGUFEngine:
         last_frame: Image.Image | None = None,
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
+        loras: tuple[LoraSpec, ...] = (),
     ) -> VideoResult:
         with self._lock:
             children = self._children
@@ -340,6 +342,7 @@ class GGUFEngine:
                         last_frame=last_frame,
                         mode=mode,
                         ref_images=ref_images,
+                        loras=loras,
                     )
                     out_w, out_h = width, height
                 elif family == "h3v-sdcpp":

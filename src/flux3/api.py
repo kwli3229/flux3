@@ -342,6 +342,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                 "steps": form.get("steps"),
                 "video_frames": form.get("video_frames"),
                 "mode": form.get("mode"),
+                "lora": form.getlist("lora"),
             }
             first_frame = await _read_optional_image(form, "first_frame")
             last_frame = await _read_optional_image(form, "last_frame")
@@ -394,7 +395,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             height=req.height,
             seed=req.seed,
             steps=req.steps,
-            loras=(),
+            loras=req.loras,
             frames=req.frames,
             first_frame=first_frame,
             last_frame=last_frame,

@@ -110,8 +110,16 @@
               <input id="seed" type="number" placeholder="seed">
             </div>
           </label>
-          <label>LoRA
+          <label id="image-lora-wrap">LoRA
             <input id="lora" type="text" placeholder="name or name:0.8, comma-separated">
+          </label>
+          <label id="video-lora-wrap" hidden>Video style
+            <select id="video-lora">
+              <option value="base">Base only</option>
+            </select>
+          </label>
+          <label id="video-lora-strength-wrap" hidden>LoRA strength
+            <input id="video-lora-strength" type="number" min="0" max="2" step="any" value="0.75">
           </label>
           <label id="negative-wrap" hidden>Negative
             <textarea id="negative" name="negative" rows="3"></textarea>

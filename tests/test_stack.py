@@ -246,7 +246,13 @@ def test_load_shipped_10eros_comfy():
     assert stack.limits.default_steps == 8
     assert stack.limits.default_frames == 56
     assert stack.limits.default_size == "1920x1088"
-    assert stack.limits.preset_size == ("1920x1088", "1280x736", "1024x576")
+    assert stack.limits.preset_size == ("1920x1088", "1088x1920", "1280x736", "1024x576")
+    assert stack_form(stack)["video_loras"] == [
+        {"id": "seedreamstyle", "label": "Seedreamstyle",
+         "file": "Seedreamstyle_H3_Resume_6K.safetensors", "strength": 0.75},
+        {"id": "hmnsfw-extreme-realism", "label": "HMNSFW Extreme Realism",
+         "file": "HMNSFW-Extreme-Realism.safetensors", "strength": 0.75},
+    ]
     form = stack_form(stack)
     assert form["negative_prompt"] is None
     assert form["strength"] is None

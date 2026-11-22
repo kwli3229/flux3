@@ -4,6 +4,7 @@ import time
 from io import BytesIO
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -58,7 +59,8 @@ def test_models_lists_every_stack_with_loaded_flag():
         assert row["loaded"] is (row["id"] == engine.stack_id)
         assert row["family"] in {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen"}
         form = row["form"]
-        assert set(form) == {
+        extra_fields = {"video_loras"} if row["id"] == "10eros-max-turbo-beta7" else set()
+        assert set(form) - extra_fields == {
             "min_steps",
             "max_steps",
             "default_steps",
@@ -1604,6 +1606,7 @@ def test_video_on_comfy_stack_is_202():
     assert engine.video_calls[0]["frames"] == 56
     assert engine.video_calls[0]["width"] == 1920
     assert engine.video_calls[0]["height"] == 1088
+    assert engine.video_calls[0]["loras"] == ()
     jpeg = client.get(f"/v1/jobs/{response.json()['id']}/jpeg")
     assert jpeg.status_code == 200
     result = done["result"]
@@ -1613,6 +1616,28 @@ def test_video_on_comfy_stack_is_202():
     video = client.get(f"/v1/jobs/{response.json()['id']}/video")
     assert video.status_code == 200
     assert video.headers["content-type"].startswith("video/mp4")
+
+
+@pytest.mark.parametrize("multipart", [False, True])
+def test_video_comfy_forwards_seedreamstyle_lora(multipart):
+    engine = FakeEngine()
+    engine.switch("10eros-max-turbo-beta7")
+    client = TestClient(create_app(engine))
+    name = "Seedreamstyle_H3_Resume_6K.safetensors"
+    fields = {"prompt": "seedreamstyle. A fox in snow", "lora": f"{name}:0.5"}
+    if multipart:
+        response = client.post(
+            "/v1/videos/generations", data=fields,
+            files={"first_frame": ("first.png", tiny_png_bytes(), "image/png")},
+        )
+    else:
+        response = client.post("/v1/videos/generations", json=fields)
+    assert response.status_code == 202
+    done = _wait_job(client, response.json()["id"])
+    assert done["status"] == "succeeded"
+    spec, = engine.video_calls[0]["loras"]
+    assert (spec.name, spec.strength) == (name, 0.5)
+    assert done["result"]["data"][0]["revised_prompt"] == fields["prompt"]
 
 
 def test_image_generate_on_comfy_is_400():

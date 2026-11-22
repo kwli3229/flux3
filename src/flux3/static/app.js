@@ -7,6 +7,10 @@ const strengthWrap = document.getElementById("strength-wrap");
 const strengthEl = document.getElementById("strength");
 const framesWrap = document.getElementById("frames-wrap");
 const framesEl = document.getElementById("frames");
+const videoLoraWrap = document.getElementById("video-lora-wrap");
+const videoLoraEl = document.getElementById("video-lora");
+const videoLoraStrengthWrap = document.getElementById("video-lora-strength-wrap");
+const videoLoraStrengthEl = document.getElementById("video-lora-strength");
 const form = document.getElementById("form");
 const submit = document.getElementById("submit");
 const statusEl = document.getElementById("status");
@@ -280,6 +284,8 @@ function snapshotStack(id) {
     lora: document.getElementById("lora").value,
     mode: mode,
     frames: framesEl.value,
+    videoLora: videoLoraEl.value,
+    videoLoraStrength: videoLoraStrengthEl.value,
   };
   if (!negativeWrap.hidden) bag.negative_prompt = negativeEl.value;
   if (stackForm.strength !== null) bag.strength = strengthEl.value;
@@ -313,6 +319,12 @@ function overlayForm(bag, form) {
     setSeedChoice(seedEl.value ? "fixed" : "");
   }
   document.getElementById("lora").value = bag.lora || "";
+  const savedVideoLora = form.video_loras?.find(lora => lora.id === bag.videoLora);
+  if (savedVideoLora) {
+    videoLoraEl.value = savedVideoLora.id;
+    videoLoraStrengthEl.value = bag.videoLoraStrength ?? savedVideoLora.strength;
+    syncVideoLoraStrength();
+  }
   setTab(bag.mode === "reference" && isComfyVideo()
     ? "reference"
     : (isVideoStack() || bag.mode === "generate" ? "generate" : "edit"));
@@ -1279,8 +1291,32 @@ function addFiles(list) {
   renderThumbs();
 }
 
+function syncVideoLoraStrength() {
+  videoLoraStrengthWrap.hidden = videoLoraWrap.hidden || videoLoraEl.value === "base";
+  videoLoraStrengthEl.disabled = videoLoraStrengthWrap.hidden;
+  videoLoraStrengthEl.required = !videoLoraStrengthWrap.hidden;
+}
+
+function selectedVideoLora() {
+  return stackForm.video_loras?.find(lora => lora.id === videoLoraEl.value);
+}
+
+videoLoraEl.addEventListener("change", () => {
+  videoLoraStrengthEl.value = selectedVideoLora()?.strength ?? "";
+  syncVideoLoraStrength();
+});
+
 function applyForm(form) {
   stackForm = form;
+  document.getElementById("image-lora-wrap").hidden = isVideoStack();
+  const videoLoras = form.video_loras ?? [];
+  videoLoraWrap.hidden = videoLoras.length === 0;
+  videoLoraEl.replaceChildren(new Option("Base only", "base"));
+  for (const lora of videoLoras) {
+    videoLoraEl.add(new Option(lora.label, lora.id));
+  }
+  videoLoraStrengthEl.value = "";
+  syncVideoLoraStrength();
   const stepsEl = document.getElementById("steps");
   stepsEl.min = String(form.min_steps);
   stepsEl.max = String(form.max_steps);
@@ -1728,6 +1764,8 @@ form.addEventListener("submit", async (event) => {
     let res;
     if (isVideoStack()) {
       const frames = Number(framesEl.value);
+      const selectedLora = selectedVideoLora();
+      const videoLora = selectedLora ? `${selectedLora.file}:${videoLoraStrengthEl.value}` : null;
       if (isReferenceMode()) {
         const data = new FormData();
         data.append("prompt", prompt);
@@ -1736,6 +1774,7 @@ form.addEventListener("submit", async (event) => {
         if (steps) data.append("steps", String(steps));
         if (seedRaw !== "") data.append("seed", seedRaw);
         if (frames) data.append("video_frames", String(frames));
+        if (videoLora) data.append("lora", videoLora);
         for (const file of refFiles) data.append("ref_image", file);
         res = await fetch("/v1/videos/generations", { method: "POST", body: data });
       } else if (isComfyVideo() && refFiles.length) {
@@ -1745,6 +1784,7 @@ form.addEventListener("submit", async (event) => {
         if (steps) data.append("steps", String(steps));
         if (seedRaw !== "") data.append("seed", seedRaw);
         if (frames) data.append("video_frames", String(frames));
+        if (videoLora) data.append("lora", videoLora);
         data.append("first_frame", refFiles[0]);
         if (refFiles[1]) data.append("last_frame", refFiles[1]);
         res = await fetch("/v1/videos/generations", { method: "POST", body: data });
@@ -1754,6 +1794,7 @@ form.addEventListener("submit", async (event) => {
         if (steps) body.steps = steps;
         if (seedRaw !== "") body.seed = Number(seedRaw);
         if (frames) body.video_frames = frames;
+        if (videoLora) body.lora = videoLora;
         res = await fetch("/v1/videos/generations", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

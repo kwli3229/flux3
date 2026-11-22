@@ -121,6 +121,14 @@ class StackPup:
 
 
 @dataclass(frozen=True)
+class ComfyLora:
+    id: str
+    label: str
+    file: str
+    strength: float
+
+
+@dataclass(frozen=True)
 class StackComfy:
     workflow: str = ""
     tile_cols: int = 1
@@ -129,6 +137,7 @@ class StackComfy:
     tile_fade: int = 0
     masked_area_noise: float = 0.0
     ref_image_size: str = "max"
+    loras: tuple[ComfyLora, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -156,7 +165,7 @@ class Stack:
 
 def stack_form(stack: Stack) -> dict:
     comfy = stack.family == "h3v-comfy"
-    return {
+    form = {
         "min_steps": stack.limits.min_steps,
         "max_steps": stack.limits.max_steps,
         "default_steps": stack.limits.default_steps,
@@ -177,6 +186,12 @@ def stack_form(stack: Stack) -> dict:
         "ref_image_size": stack.comfy.ref_image_size if comfy else None,
         "caption_format": None if comfy else stack.pup.caption_format,
     }
+    if comfy and stack.comfy.loras:
+        form["video_loras"] = [
+            {"id": lora.id, "label": lora.label, "file": lora.file, "strength": lora.strength}
+            for lora in stack.comfy.loras
+        ]
+    return form
 
 
 def repo_root() -> Path:
@@ -557,6 +572,26 @@ def _stack_from_data(data: dict) -> Stack:
 
 
 
+def _parse_comfy_loras(comfy: dict) -> tuple[ComfyLora, ...]:
+    rows = _optional(comfy, "loras", list, param="comfy.loras")
+    loras = []
+    ids = {"base"}
+    for row in rows or []:
+        if not isinstance(row, dict):
+            raise InvalidRequestError("comfy.loras entries must be tables", param="comfy.loras")
+        lora_id = _need(row, "id", str, param="comfy.loras.id")
+        if lora_id in ids:
+            raise InvalidRequestError("comfy.loras IDs must be unique and cannot be base", param="comfy.loras.id")
+        ids.add(lora_id)
+        label = _need(row, "label", str, param="comfy.loras.label")
+        filename = _need(row, "file", str, param="comfy.loras.file")
+        strength = _need(row, "strength", (int, float), param="comfy.loras.strength")
+        if not 0 <= strength <= 2:
+            raise InvalidRequestError("comfy.loras strength must be 0–2", param="comfy.loras.strength")
+        loras.append(ComfyLora(lora_id, label, filename, float(strength)))
+    return tuple(loras)
+
+
 def _parse_comfy(comfy: dict, workflow: str) -> StackComfy:
     cols = _optional(comfy, "tile_cols", int, param="comfy.tile_cols")
     rows = _optional(comfy, "tile_rows", int, param="comfy.tile_rows")
@@ -599,6 +634,7 @@ def _parse_comfy(comfy: dict, workflow: str) -> StackComfy:
         tile_fade=fade,
         masked_area_noise=noise_f,
         ref_image_size=size,
+        loras=_parse_comfy_loras(comfy),
     )
 
 

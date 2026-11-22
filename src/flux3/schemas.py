@@ -159,6 +159,7 @@ class VideoRequest:
     seed: int | None
     steps: int
     frames: int
+    loras: tuple[LoraSpec, ...] = ()
     first_frame: object | None = None
     last_frame: object | None = None
     mode: str = "generate"
@@ -197,7 +198,6 @@ def parse_video_request(
         "mask",
         "negative_prompt",
         "strength",
-        "lora",
         "init_image",
         "end_image",
         "ref_images",
@@ -208,6 +208,10 @@ def parse_video_request(
     ):
         if param in data and data[param] is not None:
             raise InvalidRequestError(f"{param} is not supported", param=param)
+
+    loras = parse_lora_field(data.get("lora"))
+    if loras and family != "h3v-comfy":
+        raise InvalidRequestError("lora is not supported on this stack", param="lora")
 
     mode = data.get("mode") or "generate"
     if not isinstance(mode, str) or mode not in {"generate", "reference"}:
@@ -247,5 +251,6 @@ def parse_video_request(
         seed=seed,
         steps=steps,
         frames=frames,
+        loras=loras,
         mode=mode,
     )

@@ -2,8 +2,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx
+import pytest
 
 from flux3.comfy_client import ComfyClient, load_workflow, patch_workflow, _output_file
+from flux3.lora import LoraSpec
 from flux3.stack import load_stack
 
 
@@ -39,6 +41,26 @@ def test_patch_workflow_sets_prompt_size_frames_steps():
     assert graph["162"]["inputs"]["upscale_height"] == 352
     assert graph["162"]["inputs"]["tile_width"] == 384
     assert graph["162"]["inputs"]["tile_height"] == 352
+
+
+@pytest.mark.parametrize("preset_index", [0, 1])
+def test_patch_workflow_applies_video_style_model_only(preset_index):
+    stack = load_stack("10eros-max-turbo-beta7")
+    workflow = load_workflow(stack.workflow_path())
+    params = dict(prompt="seedreamstyle. A fox in snow", width=960, height=544,
+                  frames=5, steps=6, seed=7)
+    name = stack.comfy.loras[preset_index].file
+    base = patch_workflow(workflow, **params)
+    assert patch_workflow(workflow, **params, loras=(LoraSpec(name, 0),)) == base
+    styled = patch_workflow(workflow, **params, loras=(LoraSpec(name, 0.75),))
+    lora_id, = styled.keys() - base.keys()
+    assert styled[lora_id] == {
+        "class_type": "LoraLoaderModelOnly",
+        "inputs": {"model": ["127", 0], "lora_name": name, "strength_model": 0.75},
+    }
+    assert styled["173"]["inputs"]["model"] == [lora_id, 0]
+    assert workflow["173"]["inputs"]["model"] == ["127", 0]
+    assert {key for key in base if styled[key] != base[key]} == {"173"}
 
 
 def test_patch_workflow_uses_size_as_final_and_halves_stage1():

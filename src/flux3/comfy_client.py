@@ -11,6 +11,7 @@ import httpx
 from PIL import Image
 
 from flux3.errors import ServerError
+from flux3.lora import LoraSpec
 from flux3.stack import Stack, repo_root
 from flux3.video import align_video_dim, avi_to_mp4, mp4_first_frame_jpeg
 
@@ -51,6 +52,7 @@ def patch_workflow(
     last_frame_name: str | None = None,
     mode: str = "generate",
     ref_image_names: list[str] | None = None,
+    loras: tuple[LoraSpec, ...] = (),
     tile_cols: int = 2,
     tile_rows: int = 1,
     tile_overlap: int = 128,
@@ -144,6 +146,9 @@ def patch_workflow(
                 inputs["steps"] = steps
         if seed is not None and "seed" in inputs and not _is_link(inputs.get("seed")):
             inputs["seed"] = seed
+    if any(spec.strength for spec in loras):
+        _patch_model_loras(graph, loras)
+
     if first_frame_name or last_frame_name:
         used = {int(nid) for nid in graph if str(nid).isdigit()}
         next_id = (max(used) + 1) if used else 201
@@ -215,6 +220,40 @@ def patch_workflow(
             for i, link in enumerate(loaders):
                 inputs[f"ref_images.ref_image_{i}"] = link
     return graph
+
+
+def _patch_model_loras(graph: dict, loras: tuple[LoraSpec, ...]) -> None:
+    unet_ids = {
+        node_id for node_id, node in graph.items()
+        if isinstance(node, dict) and node.get("class_type") == "UNETLoader"
+    }
+    targets = []
+    for node in graph.values():
+        if not isinstance(node, dict) or node.get("class_type") != "ModelAttentionBackend":
+            continue
+        inputs = node.get("inputs", {})
+        link = inputs.get("model")
+        if _is_link(link) and link[0] in unet_ids and link[1] == 0:
+            targets.append(inputs)
+    if len(targets) != 1:
+        raise ServerError("comfy workflow needs one UNETLoader → ModelAttentionBackend link for LoRAs", status_code=503)
+
+    model = targets[0]["model"]
+    next_id = max((int(node_id) for node_id in graph if node_id.isdigit()), default=200) + 1
+    for spec in loras:
+        if spec.strength == 0:
+            continue
+        filename = spec.name
+        if not filename.endswith((".safetensors", ".ckpt")):
+            filename += ".safetensors"
+        node_id = str(next_id)
+        next_id += 1
+        graph[node_id] = {
+            "class_type": "LoraLoaderModelOnly",
+            "inputs": {"model": model, "lora_name": filename, "strength_model": spec.strength},
+        }
+        model = [node_id, 0]
+    targets[0]["model"] = model
 
 
 def _history_error(entry: dict) -> str | None:
@@ -330,6 +369,7 @@ class ComfyClient:
         last_frame: Image.Image | None = None,
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
+        loras: tuple[LoraSpec, ...] = (),
     ) -> tuple[bytes, bytes, int, int]:
         path = self._stack.workflow_path()
         if path is None:
@@ -358,6 +398,7 @@ class ComfyClient:
             last_frame_name=last_name,
             mode=mode,
             ref_image_names=ref_names or None,
+            loras=loras,
             tile_cols=tiles.tile_cols,
             tile_rows=tiles.tile_rows,
             tile_overlap=tiles.tile_overlap,

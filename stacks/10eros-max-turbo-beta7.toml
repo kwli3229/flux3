@@ -9,6 +9,17 @@ tile_overlap = 128
 tile_fade = 64
 masked_area_noise = 0.08
 ref_image_size = "max"
+[[comfy.loras]]
+id = "seedreamstyle"
+label = "Seedreamstyle"
+file = "Seedreamstyle_H3_Resume_6K.safetensors"
+strength = 0.75
+
+[[comfy.loras]]
+id = "hmnsfw-extreme-realism"
+label = "HMNSFW Extreme Realism"
+file = "HMNSFW-Extreme-Realism.safetensors"
+strength = 0.75
 
 [weights]
 dit_repo = "LokkenJP/TenEros_Max_optimized_learned"
