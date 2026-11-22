@@ -8,6 +8,10 @@ The ordinary `10eros-max-turbo-beta7` generation path should save an H3 latent c
 
 The first experiment uses a standalone shot. Capture the first-stage and refined video and audio latents, restart the worker, then verify exact reload by checkpoint ID. Measure checkpoint size and write time on that shot to inform storage policy.
 
+## Segment ancestry
+
+Store ancestry on the segment, not in its latent checkpoint. The only ancestry field is `parent_segment_id` (`null` for the root); do not copy a grandparent ID or ancestor list into each child. An append needs only the selected parent ID to resolve lineage. Read the parent's `checkpoint_id` for continuity; if an older reference is needed, follow the parent's own link using segment metadata without loading ancestor latent tensors.
+
 A take starts with one root segment. Each completed continuation has one immutable parent and its own checkpoint. A branch name points to a segment. Following its parents back to the root gives the playback order in reverse. A segment's number is its depth, so two alternate versions of segment 2 have distinct IDs and may share the same parent.
 
 | Depth | Continuation inputs |
