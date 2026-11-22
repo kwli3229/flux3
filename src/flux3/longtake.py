@@ -61,7 +61,8 @@ class Segments:
         segment_id = 'seg_' + uuid4().hex
         record = dict(segment_id=segment_id, parent_segment_id=parent, source_id=source_id,
                       checkpoint_id=checkpoint, reference=reference, fps=24,
-                      overlap_frames=OVERLAP if parent else 0, cut_frames=11 if parent else 0)
+                      overlap_frames=meta['longtake']['overlap_frames'] if parent else 0,
+                      cut_frames=meta['longtake']['cut_frames'] if parent else 0)
         self.root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=self.root) as tmp:
             d = Path(tmp) / segment_id
@@ -79,7 +80,7 @@ def stage_paths(checkpoint):
 
 
 @contextmanager
-def private_worker(paths):
+def private_worker(paths, overlap_frames=OVERLAP):
     from importlib.util import module_from_spec, spec_from_file_location
     root = _comfy_root().resolve()
     exp = repo_root() / 'experiments/longtake'
@@ -91,7 +92,7 @@ def private_worker(paths):
             (nodes / name).symlink_to((root / 'custom_nodes' / name).resolve(strict=True))
         up = 'Comfyui-MMH3-UltimateUpscale'
         shutil.copytree(root / 'custom_nodes' / up, nodes / up, ignore=shutil.ignore_patterns('.git', '__pycache__'))
-        module.patch_private_copy(nodes / up / 'nodes/nodes.py')
+        module.patch_private_copy(nodes / up / 'nodes/nodes.py', overlap_frames)
         shutil.copy(exp / 'latent_tail.py', nodes / 'longtake.py')
         port = free_localhost_port(); url = f'http://127.0.0.1:{port}'
         env = {**os.environ, 'FLUX3_LONGTAKE_STAGE1': str(paths['stage1']),
@@ -121,16 +122,18 @@ def private_worker(paths):
 
 
 def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
-           stills=(), preserve_parent_stills=True, ancestor_depth=None):
+           stills=(), preserve_parent_stills=True, ancestor_depth=None, overlap_frames=OVERLAP):
+    if overlap_frames not in (22, 39) or frames <= overlap_frames:
+        raise ValueError('choose 22 or 39 overlap frames and a longer child')
     if not prompt.strip() or not (39 <= frames <= 362 and (frames-5) % 17 == 0):
         raise ValueError('supply a prompt and an H3 length of 39 + 17*k, at most 362')
     parent = store.get(parent_id); sources = SourceStore(); m = sources.load(parent['source_id'])
-    if m['metadata']['frames'] < OVERLAP: raise ValueError('parent shorter than overlap')
+    if m['metadata']['frames'] < overlap_frames: raise ValueError('parent shorter than overlap')
     if seed is None: seed = secrets.randbits(53)
     selected = select_stills(store, sources, parent, m, stills, preserve_parent_stills, ancestor_depth, ref, frame)
     reference = next(({'segment_id': r['segment_id'], 'frame': r['frame']} for _, r in selected
                       if ref and r['kind'] == 'ancestor'), None)
-    with private_worker(stage_paths(parent['checkpoint_id'])) as client:
+    with private_worker(stage_paths(parent['checkpoint_id']), overlap_frames) as client:
         inputs=[]; names=[]; origins=[]
         for index, (png, origin) in enumerate(selected):
             with Image.open(BytesIO(png)) as image:
@@ -151,10 +154,10 @@ def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
             g[key] = {'class_type': 'LoraLoaderModelOnly', 'inputs': {**style, 'model': model_link}}
             model_link = [key, 0]
         g['173']['inputs']['model'] = model_link
-        g['prefix']={'class_type':'Flux3LongtakePrefix','inputs':{'latent':g['125']['inputs']['latent_image'],'overlap_frames':OVERLAP}}
+        g['prefix']={'class_type':'Flux3LongtakePrefix','inputs':{'latent':g['125']['inputs']['latent_image'],'overlap_frames':overlap_frames}}
         g['125']['inputs']['latent_image']=['prefix',0]
         lineage={'parent_segment_id':parent_id,'parent_checkpoint_id':parent['checkpoint_id'],
-                 'overlap_frames':OVERLAP,'cut_frames':11,'reference':reference,
+                 'overlap_frames':overlap_frames,'cut_frames':overlap_frames//2,'reference':reference,
                  'preserve_parent_stills':preserve_parent_stills,'ancestor_depth':ancestor_depth,'stills':origins}
         client._render_graph(g,inputs,prompt,seed,frames,path,source_metadata={'longtake':lineage})
         return store.publish(client.last_source_id,parent_id,reference)
@@ -164,6 +167,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__); sub=parser.add_subparsers(dest='cmd',required=True)
     sub.add_parser('root').add_argument('source_id'); sub.add_parser('show').add_argument('segment_id')
     p=sub.add_parser('append'); p.add_argument('parent_segment_id'); p.add_argument('prompt'); p.add_argument('--frames',type=int,default=73); p.add_argument('--seed',type=int); p.add_argument('--ref'); p.add_argument('--frame',type=int,default=0)
+    p.add_argument('--overlap-frames', type=int, choices=(22,39), default=OVERLAP)
     p.add_argument('--still', action='append', default=[])
     p.add_argument('--preserve-parent-stills', action=argparse.BooleanOptionalAction, default=True)
     p.add_argument('--ancestor-depth', choices=('1','2','all'))
@@ -176,7 +180,8 @@ def main():
             fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
             depth = {'1':1,'2':2}.get(args.ancestor_depth, args.ancestor_depth)
             record=append(store,args.parent_segment_id,args.prompt,args.frames,args.seed,args.ref,args.frame,
-                          stills=args.still,preserve_parent_stills=args.preserve_parent_stills,ancestor_depth=depth)
+                          stills=args.still,preserve_parent_stills=args.preserve_parent_stills,ancestor_depth=depth,
+                          overlap_frames=args.overlap_frames)
     print(json.dumps(record,indent=2))
 
 if __name__=='__main__': main()
