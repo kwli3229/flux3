@@ -21,6 +21,7 @@ from PIL import Image
 
 from flux3.checkpoints import checkpoint_root, load_checkpoint
 from flux3.comfy_client import ComfyClient, _comfy_root, load_workflow, patch_workflow
+from flux3.longtake_refs import select_stills
 from flux3.source import SourceStore
 from flux3.stack import load_stack, repo_root
 from flux3.supervisor import free_localhost_port
@@ -119,23 +120,22 @@ def private_worker(paths):
             except subprocess.TimeoutExpired: proc.kill(); proc.wait()
 
 
-def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0):
+def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
+           stills=(), preserve_parent_stills=True, ancestor_depth=None):
     if not prompt.strip() or not (39 <= frames <= 362 and (frames-5) % 17 == 0):
         raise ValueError('supply a prompt and an H3 length of 39 + 17*k, at most 362')
     parent = store.get(parent_id); sources = SourceStore(); m = sources.load(parent['source_id'])
     if m['metadata']['frames'] < OVERLAP: raise ValueError('parent shorter than overlap')
     if seed is None: seed = secrets.randbits(53)
-    image = None; reference = None
-    if ref:
-        ancestor = store.ancestor(parent, ref); rm = sources.load(ancestor['source_id'])
-        if not 0 <= frame < rm['metadata']['frames']: raise ValueError('reference frame outside segment')
-        path = sources.root / ancestor['source_id'] / rm['output']['stored_name']
-        png = subprocess.check_output(['ffmpeg','-v','error','-i',str(path),'-vf',f'select=eq(n\\,{frame})','-frames:v','1','-f','image2pipe','-c:v','png','-threads','1','-'])
-        image = Image.open(BytesIO(png)).convert('RGB'); reference = {'segment_id':ref,'frame':frame}
+    selected = select_stills(store, sources, parent, m, stills, preserve_parent_stills, ancestor_depth, ref, frame)
+    reference = next(({'segment_id': r['segment_id'], 'frame': r['frame']} for _, r in selected
+                      if ref and r['kind'] == 'ancestor'), None)
     with private_worker(stage_paths(parent['checkpoint_id'])) as client:
-        inputs=[]; names=[]
-        if image is not None:
-            name,data=client._upload_image(image, 'ancestor.png'); names.append(name); inputs.append((name,data))
+        inputs=[]; names=[]; origins=[]
+        for index, (png, origin) in enumerate(selected):
+            with Image.open(BytesIO(png)) as image:
+                name,data=client._upload_image(image, f'longtake-{index}.png')
+            names.append(name); inputs.append((name,data)); origins.append({**origin, 'name':name})
         path = load_stack(STACK).workflow_path(); old = m['workflow']; dims=old['164']['inputs']
         g=patch_workflow(load_workflow(path), prompt=prompt,width=dims['width'],height=dims['height'],
                          steps=old['124']['inputs']['steps'],frames=frames,seed=seed,
@@ -154,7 +154,8 @@ def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0):
         g['prefix']={'class_type':'Flux3LongtakePrefix','inputs':{'latent':g['125']['inputs']['latent_image'],'overlap_frames':OVERLAP}}
         g['125']['inputs']['latent_image']=['prefix',0]
         lineage={'parent_segment_id':parent_id,'parent_checkpoint_id':parent['checkpoint_id'],
-                 'overlap_frames':OVERLAP,'cut_frames':11,'reference':reference}
+                 'overlap_frames':OVERLAP,'cut_frames':11,'reference':reference,
+                 'preserve_parent_stills':preserve_parent_stills,'ancestor_depth':ancestor_depth,'stills':origins}
         client._render_graph(g,inputs,prompt,seed,frames,path,source_metadata={'longtake':lineage})
         return store.publish(client.last_source_id,parent_id,reference)
 
@@ -163,6 +164,9 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__); sub=parser.add_subparsers(dest='cmd',required=True)
     sub.add_parser('root').add_argument('source_id'); sub.add_parser('show').add_argument('segment_id')
     p=sub.add_parser('append'); p.add_argument('parent_segment_id'); p.add_argument('prompt'); p.add_argument('--frames',type=int,default=73); p.add_argument('--seed',type=int); p.add_argument('--ref'); p.add_argument('--frame',type=int,default=0)
+    p.add_argument('--still', action='append', default=[])
+    p.add_argument('--preserve-parent-stills', action=argparse.BooleanOptionalAction, default=True)
+    p.add_argument('--ancestor-depth', choices=('1','2','all'))
     args=parser.parse_args(); store=Segments()
     if args.cmd=='root': record=store.publish(args.source_id)
     elif args.cmd=='show': record=store.get(args.segment_id)
@@ -170,7 +174,9 @@ def main():
         store.root.mkdir(parents=True,exist_ok=True)
         with (store.root/'.render.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
-            record=append(store,args.parent_segment_id,args.prompt,args.frames,args.seed,args.ref,args.frame)
+            depth = {'1':1,'2':2}.get(args.ancestor_depth, args.ancestor_depth)
+            record=append(store,args.parent_segment_id,args.prompt,args.frames,args.seed,args.ref,args.frame,
+                          stills=args.still,preserve_parent_stills=args.preserve_parent_stills,ancestor_depth=depth)
     print(json.dumps(record,indent=2))
 
 if __name__=='__main__': main()
