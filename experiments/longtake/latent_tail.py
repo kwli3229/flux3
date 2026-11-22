@@ -1,4 +1,4 @@
-"""Experimental Comfy node: freeze a 5-frame H3 AV prefix during stage 1."""
+"""Experimental Comfy node: freeze an aligned H3 AV prefix during stage 1."""
 import os
 from pathlib import Path
 
@@ -10,20 +10,25 @@ from safetensors.torch import load_file
 class LongtakePrefix:
     @classmethod
     def INPUT_TYPES(cls):
-        return {'required': {'latent': ('LATENT',)}}
+        return {'required': {'latent': ('LATENT',)},
+                'optional': {'overlap_frames': ('INT', {'default': 5, 'min': 5, 'step': 17})}}
 
     RETURN_TYPES = ('LATENT',)
     FUNCTION = 'apply'
     CATEGORY = 'flux3/experimental'
 
-    def apply(self, latent):
+    def apply(self, latent, overlap_frames=5):
+        if overlap_frames < 5 or (overlap_frames - 5) % 17:
+            raise ValueError('H3 overlap must be 5 + 17*k decoded frames')
+        video_steps = 2 + 5 * ((overlap_frames - 5) // 17)
+        audio_steps = round(overlap_frames * 40 / 24)
         # Runner resolves the immutable parent's stage-1 path before starting Comfy.
         saved = load_file(str(Path(os.environ['FLUX3_LONGTAKE_STAGE1'])))
         video, audio = (t.clone() for t in latent['samples'].tensors)
         mv, ma = torch.ones_like(video), torch.ones_like(audio)
         for target, mask, source, axis, count in (
-            (video, mv, saved['.samples.0'], 2, 2),
-            (audio, ma, saved['.samples.1'], 3, 8),
+            (video, mv, saved['.samples.0'], 2, video_steps),
+            (audio, ma, saved['.samples.1'], 3, audio_steps),
         ):
             if target.shape[axis] <= count:
                 raise ValueError('child must extend beyond the overlap')
