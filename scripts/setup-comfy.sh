@@ -59,5 +59,7 @@ PY
 
 mkdir -p "$ROOT/models/semantic_bridge"
 cp "$ROOT/scripts/comfy_flux3_checkpoint.py" "$NODES/Flux3Checkpoint.py"
+mkdir -p "$NODES/flux3_synctile"
+cp "$ROOT"/scripts/flux3_synctile/*.py "$ROOT/scripts/flux3_synctile/LICENSE" "$NODES/flux3_synctile/"
 echo "ok comfy $COMFY_ROOT"
 echo "start with FLUX3_STACK=10eros-max-turbo-beta7 ./start.sh start"

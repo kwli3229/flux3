@@ -131,6 +131,7 @@ class ComfyLora:
 @dataclass(frozen=True)
 class StackComfy:
     workflow: str = ""
+    refiner: str = "mmh3"
     tile_cols: int = 1
     tile_rows: int = 1
     tile_overlap: int = 0
@@ -626,8 +627,12 @@ def _parse_comfy(comfy: dict, workflow: str) -> StackComfy:
         size = "max"
     if size not in {"match", "max"}:
         raise InvalidRequestError("comfy.ref_image_size must be match or max", param="comfy.ref_image_size")
+    refiner = comfy.get('refiner', 'mmh3')
+    if refiner not in ('mmh3', 'synctile'):
+        raise InvalidRequestError('expected mmh3 or synctile', param='comfy.refiner')
     return StackComfy(
         workflow=workflow,
+        refiner=refiner,
         tile_cols=cols,
         tile_rows=rows,
         tile_overlap=overlap,

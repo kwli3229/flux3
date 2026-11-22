@@ -107,6 +107,7 @@ def private_worker(paths, overlap_frames=OVERLAP):
         base = Path(tmp); nodes = base / 'custom_nodes'; nodes.mkdir()
         for name in ('MiniMax_H3_Semantic_Bridge', 'Flux3Checkpoint.py'):
             (nodes / name).symlink_to((root / 'custom_nodes' / name).resolve(strict=True))
+        shutil.copytree(exp.parent.parent / 'scripts/flux3_synctile', nodes / 'flux3_synctile')
         up = 'Comfyui-MMH3-UltimateUpscale'
         shutil.copytree(root / 'custom_nodes' / up, nodes / up, ignore=shutil.ignore_patterns('.git', '__pycache__'))
         module.patch_private_copy(nodes / up / 'nodes/nodes.py', overlap_frames)
@@ -174,6 +175,9 @@ def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
         g['173']['inputs']['model'] = model_link
         g['prefix']={'class_type':'Flux3LongtakePrefix','inputs':{'latent':g['125']['inputs']['latent_image'],'overlap_frames':overlap_frames}}
         g['125']['inputs']['latent_image']=['prefix',0]
+        if 'sync' in old or load_stack(STACK).comfy.refiner == 'synctile':
+            from flux3.synctile import configure_synctile
+            configure_synctile(g, anchor_frames=overlap_frames, parent=old)
         lineage={'parent_segment_id':parent_id,'parent_checkpoint_id':parent['checkpoint_id'],
                  'overlap_frames':overlap_frames,'cut_frames':overlap_frames//2,'reference':reference,
                  'preserve_parent_stills':preserve_parent_stills,'ancestor_depth':ancestor_depth,'stills':origins}

@@ -498,6 +498,9 @@ class ComfyClient:
             masked_area_noise=tiles.masked_area_noise,
             ref_image_size=tiles.ref_image_size,
         )
+        if tiles.refiner == 'synctile':
+            from flux3.synctile import configure_synctile
+            configure_synctile(graph)
         return self._render_graph(graph, source_inputs, prompt, seed, frames, path)
 
     def _render_graph(self, graph, source_inputs, prompt, seed, frames, path, *,
