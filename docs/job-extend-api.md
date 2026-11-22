@@ -1,6 +1,6 @@
 # Extend a generated video job
 
-Load `10eros-max-turbo-beta7`, then `POST /v1/jobs/{parent_job_id}/extend` for a completed 10Eros video with a source and checkpoint. Send only the **new instruction** as `prompt`. The server reads the selected parent's saved prompt from its source, appends a blank line and `Continuation: <new instruction>`, and uses that effective prompt for both render stages. Extending a child builds on that child's effective prompt; extending the same parent again creates a sibling. The child's source metadata retains the effective prompt, parent source ID and separate new instruction.
+Load `10eros-max-turbo-beta7`, then `POST /v1/jobs/{parent_job_id}/extend` for a completed 10Eros video with a source and checkpoint. Send only the **new instruction** as `prompt`. Both render stages receive the immediate parent's own instruction as previous-shot context and the new instruction as what happens next, without a cut. For an original shot the context is its standalone prompt; for an API extension it is its saved `longtake.extension_prompt`, not the accumulated render prompt. The child's source retains the effective prompt, parent source ID and separate new instruction.
 
 ```json
 {"prompt":"Reveal a heron on the right bank.", "video_frames":73, "overlap_frames":39}

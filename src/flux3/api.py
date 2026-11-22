@@ -494,10 +494,12 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         # Use its saved input text rather than graph text with auto-added picture tags.
         try:
             manifest = await asyncio.to_thread(SourceStore().load, result['source_id'])
-            parent_prompt = manifest['metadata']['prompt']
+            meta = manifest['metadata']
+            parent_prompt = meta.get('longtake', {}).get('extension_prompt') or meta['prompt']
         except (FileNotFoundError, KeyError, ValueError) as exc:
             raise ServerError('parent source prompt unavailable', status_code=409) from exc
-        effective_prompt = f"{parent_prompt.rstrip()}\n\nContinuation: {body.prompt.strip()}"
+        effective_prompt = (f"Previous shot (already happened): {parent_prompt.strip()}\n\n"
+                            f"Continue from its final moment, without a cut. What happens next: {body.prompt.strip()}")
         job = store.enqueue(kind='video', prompt=effective_prompt, frames=body.video_frames, seed=body.seed,
                             steps=0,width=None,height=None,stack=stack,parent_job_id=job_id,
                             extension=dict(parent_source_id=result['source_id'],still_bytes=stills,

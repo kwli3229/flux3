@@ -14,21 +14,22 @@ def test_extend_uses_parent_prompt_then_instruction_and_survives_restart(monkeyp
     engine = FakeEngine(); engine.stack_id = '10eros-max-turbo-beta7'
     sources = SourceStore(); seen = []
 
-    def payload(prompt):
+    def payload(prompt, instruction=None):
         ck = 'ckpt_' + 'c'*32
         sid = sources.create(workflow={}, inputs=[], metadata={'prompt':prompt, 'checkpoint_id':ck,
+                             **({'longtake': {'extension_prompt': instruction}} if instruction else {}),
                              'dependencies':{'workflow_sha256':workflow_sha256({})}}, mp4=b'raw clip')
         return {'source_id':sid,'checkpoint_id':ck,'frame_count':73}
 
     def render(**options):
         seen.append(options)
-        return {**payload(options['prompt']), 'overlap_frames': options['overlap_frames']}
+        return {**payload(options['prompt'], options['extension_prompt']), 'overlap_frames': options['overlap_frames']}
 
     monkeypatch.setattr(engine, 'continue_shot', render, raising=False)
     root = SimpleNamespace(id='job_'+'a'*32, stack=engine.stack_id, seed=123, created=1,
                            parent_job_id=None,prompt='A red canoe drifts on the lake.')
     save_record(root,payload(root.prompt))
-    parent_id=root.id; expected=root.prompt
+    parent_id=root.id; previous=root.prompt
     def poster_frame(clip, *, frame_index):
         assert frame_index == 22
         return b'poster:' + clip
@@ -51,7 +52,9 @@ def test_extend_uses_parent_prompt_then_instruction_and_survives_restart(monkeyp
                 time.sleep(.01)
             assert job['status']=='succeeded', job
             assert job['parent_job_id']==parent_id
-            expected+='\n\nContinuation: '+instruction
+            expected = (f'Previous shot (already happened): {previous}\n\n'
+                        f'Continue from its final moment, without a cut. What happens next: {instruction}')
+            previous = instruction
             assert seen[-1]['prompt']==expected and seen[-1]['extension_prompt']==instruction
             assert seen[-1]['ancestor_depth']==('all' if i==0 else None)
             assert len(seen[-1]['still_bytes'])==i
