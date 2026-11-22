@@ -14,11 +14,15 @@ Store ancestry on the segment, not in its latent checkpoint. The only ancestry f
 
 A take starts with one root segment. Each completed continuation has one immutable parent and its own checkpoint. A branch name points to a segment. Following its parents back to the root gives the playback order in reverse. A segment's number is its depth, so two alternate versions of segment 2 have distinct IDs and may share the same parent.
 
-| Depth | Continuation inputs |
-| --- | --- |
-| 0 | Opening prompt and optional opening inputs. Save the resulting H3 checkpoint. |
-| 1 | Prompt and a time-aligned video and audio latent tail from the parent. |
-| 2 and later | Same parent inputs, plus optional references selected from the parent's parent. Record the source segment and timestamp of each reference. |
+Lineage depth describes history; render position is a choice for this shot. Determine available positions from the parent links and readable artifacts, not a caller-supplied segment number. A fork inherits history, not a mandatory conditioning mode.
+
+| Render position | Available when | Inputs used |
+| --- | --- | --- |
+| Opening (`n=0` behavior) | At any depth | Prompt and explicit opening inputs; no ancestor conditioning. |
+| Direct continuation (`n=1` behavior) | The immediate parent's checkpoint is readable | Prompt and a time-aligned video and audio latent tail from that parent. |
+| History-aware (`n≥2` behavior) | Direct continuation is available and there is a grandparent | Parent latent tail, plus any selected references from the grandparent or earlier ancestors on this lineage. |
+
+For example, a segment five links deep can choose opening for a cut without becoming a new root. Validate the chosen inputs before rendering: report a missing parent checkpoint or a missing selected reference rather than silently choosing a different position. Record the position and actual inputs in the shot source, including the checkpoint ID and overlap interval when used and the source segment and timestamp of each ancestor reference.
 
 ## Append and fork
 
