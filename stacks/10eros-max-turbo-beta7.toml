@@ -23,7 +23,7 @@ strength = 0.75
 
 [weights]
 dit_repo = "LokkenJP/TenEros_Max_optimized_learned"
-dit_file = "10Eros_Max_h3_8stepTURBO_beta7_fix1_activation_learned_HQ.safetensors"
+dit_file = "Older_ErosMax/beta7fix1/10Eros_Max_h3_8stepTURBO_beta7_fix1_activation_learned_HQ.safetensors"
 vae_repo = "Comfy-Org/MiniMax-H3"
 vae_file = "vae/minimax_h3_video_vae_fp16.safetensors"
 audio_vae_repo = "Comfy-Org/MiniMax-H3"
