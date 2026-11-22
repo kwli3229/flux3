@@ -453,6 +453,7 @@ class ComfyClient:
         last_frame: Image.Image | None = None,
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
+        refiner: str | None = None,
         loras: tuple[LoraSpec, ...] = (),
     ) -> tuple[bytes, bytes, int, int, str | None]:
         self._last_source_id = None
@@ -498,7 +499,7 @@ class ComfyClient:
             masked_area_noise=tiles.masked_area_noise,
             ref_image_size=tiles.ref_image_size,
         )
-        if tiles.refiner == 'synctile':
+        if (refiner or tiles.refiner) == 'synctile':
             from flux3.synctile import configure_synctile
             configure_synctile(graph)
         return self._render_graph(graph, source_inputs, prompt, seed, frames, path)

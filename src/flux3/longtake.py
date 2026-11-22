@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import fcntl
 from io import BytesIO
 import json
@@ -141,7 +141,7 @@ def private_worker(paths, overlap_frames=OVERLAP):
 
 def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
            stills=(), preserve_parent_stills=True, ancestor_depth=None, overlap_frames=OVERLAP,
-           extension_prompt=None):
+           extension_prompt=None, refiner=None, resident_client=None):
     if overlap_frames not in (22, 39, 56) or frames <= overlap_frames:
         raise ValueError('choose 22, 39 or 56 overlap frames and a longer child')
     if not prompt.strip() or not (39 <= frames <= 362 and (frames-5) % 17 == 0):
@@ -152,7 +152,9 @@ def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
     selected = select_stills(store, sources, parent, m, stills, preserve_parent_stills, ancestor_depth, ref, frame)
     reference = next(({'segment_id': r['segment_id'], 'frame': r['frame']} for _, r in selected
                       if ref and r['kind'] == 'ancestor'), None)
-    with private_worker(stage_paths(parent['checkpoint_id']), overlap_frames) as client:
+    paths = stage_paths(parent['checkpoint_id'])
+    worker = nullcontext(resident_client) if resident_client is not None else private_worker(paths, overlap_frames)
+    with worker as client:
         inputs=[]; names=[]; origins=[]
         for index, (png, origin) in enumerate(selected):
             with Image.open(BytesIO(png)) as image:
@@ -175,9 +177,19 @@ def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
         g['173']['inputs']['model'] = model_link
         g['prefix']={'class_type':'Flux3LongtakePrefix','inputs':{'latent':g['125']['inputs']['latent_image'],'overlap_frames':overlap_frames}}
         g['125']['inputs']['latent_image']=['prefix',0]
-        if 'sync' in old or load_stack(STACK).comfy.refiner == 'synctile':
+        if (refiner or ('synctile' if 'sync' in old else 'mmh3')) == 'synctile':
             from flux3.synctile import configure_synctile
             configure_synctile(g, anchor_frames=overlap_frames, parent=old)
+        if resident_client is not None:
+            g['prefix']['class_type'] = 'Flux3ResidentPrefix'
+            g['prefix']['inputs']['checkpoint'] = paths['stage1'].parent.name
+            g['tail'] = {'class_type': 'Flux3ParentTail', 'inputs': {
+                'checkpoint': paths['refined'].parent.name, 'overlap_frames': overlap_frames}}
+            if 'sync' in g:
+                g['sync']['inputs']['parent_tail'] = ['tail', 0]
+            else:
+                g['163']['class_type'] = 'Flux3AnchoredMMH3'
+                g['163']['inputs']['parent_tail'] = ['tail', 0]
         lineage={'parent_segment_id':parent_id,'parent_checkpoint_id':parent['checkpoint_id'],
                  'overlap_frames':overlap_frames,'cut_frames':overlap_frames//2,'reference':reference,
                  'preserve_parent_stills':preserve_parent_stills,'ancestor_depth':ancestor_depth,'stills':origins}

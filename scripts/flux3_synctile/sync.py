@@ -74,6 +74,7 @@ class SyncTileRefine:
             "anchor_frames": ("INT", {"default": 0, "min": 0, "max": 56}),
             "seed": ("INT", {"default": 4242, "min": 0, "max": 0xffffffffffffffff})},
             "optional": {
+            "parent_tail": ("LATENT",),
             "window_frames": ("INT", {"default": 0, "min": 0, "max": 100000}),
             "window_overlap": ("INT", {"default": 22, "min": 5, "max": 100000})}}
 
@@ -81,7 +82,7 @@ class SyncTileRefine:
     FUNCTION = "refine"
     CATEGORY = "h3"
 
-    def refine(self, guider, sampler, sigmas, video_latent, audio_latent, tile_width, tile_height, seed, overlap_px, anchor_frames, window_frames=0, window_overlap=22):
+    def refine(self, guider, sampler, sigmas, video_latent, audio_latent, tile_width, tile_height, seed, overlap_px, anchor_frames, window_frames=0, window_overlap=22, parent_tail=None):
         c = video_latent["samples"].detach().float().cpu()      # clean upscaled latent
         ak = audio_latent["samples"].detach().float().cpu()     # clean audio latent
         sig = [round(float(s), 6) for s in sigmas]             # 0.45 as float32 is 0.44999999: round it, so the noise is the same as in synctile_4k.py
@@ -94,7 +95,8 @@ class SyncTileRefine:
         anchor = None
         ticks = latent_frames(anchor_frames) if anchor_frames else 0
         if ticks:
-            anchor = load_file(os.environ['FLUX3_LONGTAKE_REFINED'])['.samples.0'][:, :, -ticks:].float()
+            anchor = (parent_tail['samples'] if parent_tail is not None else
+                      load_file(os.environ['FLUX3_LONGTAKE_REFINED'])['.samples.0'][:, :, -ticks:]).float()
             x[:, :, :ticks] = anchor
         Hl, Wl = c.shape[-2:]
         tw, th = min(tile_width // LAT, Wl), min(tile_height // LAT, Hl)

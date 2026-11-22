@@ -77,6 +77,7 @@ class Job:
     last_frame: Image.Image | None = None
     mode: str = "generate"
     ref_images: list[Image.Image] | None = None
+    refiner: str | None = None
     stack: str = ""
     result: dict | None = None
     error: dict | None = None
@@ -127,6 +128,7 @@ class JobStore:
         last_frame: Image.Image | None = None,
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
+        refiner: str | None = None,
         stack: str = "",
         extension: dict | None = None,
         parent_job_id: str | None = None,
@@ -156,6 +158,7 @@ class JobStore:
                 last_frame=last_frame,
                 mode=mode,
                 ref_images=list(ref_images) if ref_images else None,
+                refiner=refiner,
                 stack=stack,
                 extension=extension, parent_job_id=parent_job_id,
             )
@@ -317,6 +320,7 @@ class JobStore:
                     last_frame=last_frame,
                     mode=mode,
                     ref_images=ref_images,
+                    **({'refiner': job.refiner} if job.refiner else {}),
                     loras=job.loras,
                 )
                 payload = video_payload(result_v)

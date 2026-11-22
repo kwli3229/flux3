@@ -2,7 +2,7 @@ id = "10eros-max-turbo-beta7"
 family = "h3v-comfy"
 
 [comfy]
-refiner = "synctile"
+refiner = "mmh3"
 workflow = "stacks/10eros-max-turbo-beta7.json"
 tile_cols = 2
 tile_rows = 1

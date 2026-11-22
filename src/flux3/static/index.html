@@ -113,6 +113,9 @@
           <label id="image-lora-wrap">LoRA
             <input id="lora" type="text" placeholder="name or name:0.8, comma-separated">
           </label>
+          <label id="refiner-wrap" hidden>Upscale method
+            <select id="refiner"><option value="">Default (MMH3)</option><option value="mmh3">Original (MMH3)</option><option value="synctile">SyncTile</option></select>
+          </label>
           <label id="video-lora-wrap" hidden>Video style
             <select id="video-lora">
               <option value="base">Base only</option>
@@ -137,9 +140,11 @@
         <figure id="result" hidden>
           <img id="result-img" alt="result" hidden>
           <figcaption id="revised"></figcaption>
-          <a id="download-jpeg">download jpg</a>
+          <a id="download-jpeg" aria-label="Download JPG">jpg</a>
           <a id="download-png">png</a>
           <a id="download-mp4" hidden>mp4</a>
+          <a id="download-chain" title="Download available ancestors and this clip" hidden>chain</a>
+          <a id="extend-video" href="#extend-dialog" aria-haspopup="dialog" hidden>extend</a>
         </figure>
       </section>
       <section id="col-recent">
@@ -166,6 +171,26 @@
       <button type="button" id="captioner-drop">Drop photos</button>
       <input id="captioner-files" type="file" accept="image/*" multiple hidden>
     </div>
+  </dialog>
+  <dialog id="extend-dialog" aria-labelledby="extend-title">
+    <form method="dialog" id="extend-form">
+      <header>
+        <h2 id="extend-title">Extend clip</h2>
+        <button type="submit" value="cancel" aria-label="Close">✕</button>
+      </header>
+      <label for="extend-parent-prompt">Full effective original prompt</label>
+      <textarea id="extend-parent-prompt" rows="7" readonly aria-describedby="extend-prompt-help"></textarea>
+      <p id="extend-prompt-help">This includes all continuation instructions inherited by the selected clip.</p>
+      <label for="extend-instruction">New instruction <span aria-hidden="true">*</span></label>
+      <textarea id="extend-instruction" rows="4" required placeholder="What happens next?"></textarea>
+      <label for="extend-frames">Extension length (H3-aligned frames)</label>
+      <input id="extend-frames" type="number" min="39" max="362" step="1" value="141" required>
+      <p id="extend-timing" role="status"></p>
+      <div class="extend-actions">
+        <button type="submit" value="cancel">Cancel</button>
+        <button type="submit" value="extend">Extend</button>
+      </div>
+    </form>
   </dialog>
   <dialog id="video-dialog">
     <form method="dialog">

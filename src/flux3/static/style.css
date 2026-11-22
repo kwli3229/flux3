@@ -159,6 +159,40 @@ h2 {
 }
 .settings-popover[hidden] { display: none; }
 .settings-popover label { margin: 0; }
+#extend-dialog {
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  padding: 1rem;
+  width: min(92vw, 42rem);
+  max-width: 92vw;
+}
+#extend-dialog::backdrop { background: var(--backdrop); }
+#extend-form { display: grid; gap: 0.65rem; }
+#extend-form header { display: flex; align-items: center; justify-content: space-between; }
+#extend-form h2 { margin: 0; font-size: 1.1rem; }
+#extend-form textarea, #extend-form input { width: 100%; box-sizing: border-box; }
+#extend-form textarea[readonly] { opacity: 0.82; }
+#extend-form p { margin: 0; color: var(--muted); font-size: 0.85rem; }
+#extend-form .extend-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.4rem; }
+#extend-dialog {
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  padding: 1rem;
+  width: min(92vw, 42rem);
+  max-width: 92vw;
+}
+#extend-dialog::backdrop { background: var(--backdrop); }
+#extend-form { display: grid; gap: 0.65rem; }
+#extend-form header { display: flex; align-items: center; justify-content: space-between; }
+#extend-form h2 { margin: 0; font-size: 1.1rem; }
+#extend-form textarea, #extend-form input { width: 100%; box-sizing: border-box; }
+#extend-form textarea[readonly] { opacity: 0.82; }
+#extend-form p { margin: 0; color: var(--muted); font-size: 0.85rem; }
+#extend-form .extend-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.4rem; }
 #captioner-dialog {
   color-scheme: dark;
   background: var(--bg);
@@ -420,7 +454,7 @@ button[type="submit"] {
 figure { margin: 0 0 1rem; }
 figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 0.4rem; }
 a { color: var(--accent); }
-#download-jpeg { margin-right: 0.75rem; }
+#download-jpeg, #download-mp4 { margin-right: 0.75rem; }
 #download-png { color: var(--muted); }
 #mask-dialog {
   color-scheme: dark;

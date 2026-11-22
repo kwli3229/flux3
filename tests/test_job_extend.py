@@ -22,20 +22,26 @@ def test_extend_uses_parent_prompt_then_instruction_and_survives_restart(monkeyp
 
     def render(**options):
         seen.append(options)
-        return payload(options['prompt'])
+        return {**payload(options['prompt']), 'overlap_frames': options['overlap_frames']}
 
     monkeypatch.setattr(engine, 'continue_shot', render, raising=False)
     root = SimpleNamespace(id='job_'+'a'*32, stack=engine.stack_id, seed=123, created=1,
                            parent_job_id=None,prompt='A red canoe drifts on the lake.')
     save_record(root,payload(root.prompt))
     parent_id=root.id; expected=root.prompt
+    def poster_frame(clip, *, frame_index):
+        assert frame_index == 22
+        return b'poster:' + clip
+    monkeypatch.setattr('flux3.video.mp4_first_frame_jpeg', poster_frame)
     for i,instruction in enumerate(['Reveal a dock.', 'A heron lands on the dock.']):
         with TestClient(create_app(engine)) as client:
             url=f'/v1/jobs/{parent_id}/extend'
+            if i:
+                assert client.get(f'/v1/jobs/{parent_id}/jpeg').content == b'poster:raw clip'
             if i==0:
                 res=client.post(url,json={'prompt':instruction})
             else:
-                res=client.post(url,data={'prompt':instruction,'ancestor_depth':'null'},
+                res=client.post(url,data={'prompt':instruction,'ancestor_depth':'null','refiner':'synctile'},
                                 files={'ref_image':('bird.png',tiny_png_bytes(),'image/png')})
             assert res.status_code==202, res.text
             location=res.headers['Location']
@@ -49,5 +55,8 @@ def test_extend_uses_parent_prompt_then_instruction_and_survives_restart(monkeyp
             assert seen[-1]['prompt']==expected and seen[-1]['extension_prompt']==instruction
             assert seen[-1]['ancestor_depth']==('all' if i==0 else None)
             assert len(seen[-1]['still_bytes'])==i
+            assert seen[-1]['refiner'] == ('synctile' if i else None)
+            poster = client.get(location+'/jpeg')
+            assert poster.headers['content-type'] == 'image/jpeg' and poster.content == b'poster:raw clip'
             assert client.get(location+'/video').content==b'raw clip'
             parent_id=job['id']

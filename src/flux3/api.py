@@ -16,7 +16,7 @@ from flux3.captions import list_caption_formats, load_caption_format
 from flux3.checkpoints import load_checkpoint
 from flux3.longtake_api import parse_extension
 from flux3.source import SourceStore
-from flux3.video_job_records import read_record
+from flux3.video_job_records import read_record, source_poster
 from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
 from flux3.engine import Engine
 from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, ServerError, error_body
@@ -345,6 +345,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                 "seed": form.get("seed"),
                 "steps": form.get("steps"),
                 "video_frames": form.get("video_frames"),
+                "refiner": form.get("refiner"),
                 "mode": form.get("mode"),
                 "lora": form.getlist("lora"),
             }
@@ -379,6 +380,9 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                 raise InvalidRequestError("json body is required", param="body") from trans
             if not isinstance(payload, dict):
                 raise InvalidRequestError("json body is required", param="body")
+        refiner = payload.get('refiner')
+        if refiner is not None and (family != 'h3v-comfy' or refiner not in ('mmh3', 'synctile')):
+            raise InvalidRequestError('refiner must be mmh3 or synctile on 10Eros', param='refiner')
         req = parse_video_request(
             payload,
             limits=engine.stack.limits,
@@ -405,6 +409,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             last_frame=last_frame,
             mode=req.mode,
             ref_images=ref_images or None,
+            refiner=refiner,
             stack=_stack_id(engine),
         )
         return _job_response(store, job, status_code=202)
@@ -518,6 +523,13 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
     @app.get("/v1/jobs/{job_id}/jpeg")
     async def get_job_jpeg(job_id: str) -> Response:
         job = store.get(job_id)
+        if job is None or (job.kind == 'video' and job.status == 'succeeded' and not (job.result or {}).get('poster_b64')):
+            record = read_record(job_id)
+            if record:
+                result = record['result']
+                frame_index = result.get('overlap_frames', 0) if record.get('parent_job_id') else 0
+                jpeg = await asyncio.to_thread(source_poster, result['source_id'], frame_index)
+                return Response(content=jpeg, media_type='image/jpeg')
         if job is None:
             raise ServerError("job not found", status_code=404)
         if job.kind == "video":
@@ -561,6 +573,26 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             headers={"Content-Disposition": f'attachment; filename="{stem}.png"'},
         )
 
+    @app.get('/v1/jobs/{job_id}/chain')
+    async def get_job_chain(job_id: str) -> Response:
+        import tempfile
+        from starlette.background import BackgroundTask
+        from flux3.chain import chain_pieces, stitch
+
+        pieces = await asyncio.to_thread(chain_pieces, job_id)
+        name = f'{job_id}-chain.mp4'
+        if len(pieces) == 1:
+            return FileResponse(pieces[0].path, media_type='video/mp4', filename=name)
+        tmp = tempfile.TemporaryDirectory(prefix='flux3-chain-')
+        dest = Path(tmp.name) / name
+        try:
+            await asyncio.to_thread(stitch, pieces, dest)
+        except BaseException:
+            tmp.cleanup()
+            raise
+        return FileResponse(dest, media_type='video/mp4', filename=name,
+                            background=BackgroundTask(tmp.cleanup))
+
     @app.get("/v1/jobs/{job_id}/video")
     async def get_job_video(job_id: str) -> Response:
         job = store.get(job_id)
@@ -572,7 +604,9 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                     m = await asyncio.to_thread(sources.load,sid)
                 except (FileNotFoundError,ValueError) as exc:
                     raise ServerError('video source unavailable',status_code=404) from exc
-                return FileResponse(sources.root/sid/m['output']['stored_name'],media_type='video/mp4')
+                filename = ('postflight.mp4' if record['result'].get('postflight') == 'black_overlap'
+                            else m['output']['stored_name'])
+                return FileResponse(sources.root/sid/filename,media_type='video/mp4')
             raise ServerError("job not found", status_code=404)
         if job.kind != "video" or job.status != "succeeded":
             raise ServerError("job has no video", status_code=409)

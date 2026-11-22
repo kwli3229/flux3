@@ -102,6 +102,7 @@ class Engine(Protocol):
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
         loras: tuple[LoraSpec, ...] = (),
+        refiner: str | None = None,
     ) -> VideoResult: ...
 
 
@@ -207,16 +208,17 @@ class GGUFEngine:
             stills = []
             for i, raw in enumerate(still_bytes):
                 path = Path(directory)/f'{i}.img'; path.write_bytes(raw); stills.append(path)
-            stack = self.stack
-            self.close()  # release the normal worker's GPU before the private Longtake worker
-            try:
-                child = append(segments, parent['segment_id'], prompt, frames, seed,
-                               stills=stills, **options)
-            finally:
-                self._load_unlocked(stack)
-        manifest = SourceStore().load(child['source_id']); dims = manifest['workflow']['164']['inputs']
+            if self._comfy is None:
+                raise ServerError('active stack has no Comfy worker', status_code=409)
+            child = append(segments, parent['segment_id'], prompt, frames, seed,
+                           resident_client=self._comfy, stills=stills, **options)
+        from flux3.video import export_black_overlap
+        sources = SourceStore()
+        manifest = sources.load(child['source_id']); dims = manifest['workflow']['164']['inputs']
+        export_black_overlap(sources.root / child['source_id'] / manifest['output']['stored_name'],
+                             child['overlap_frames'])
         return dict(source_id=child['source_id'], checkpoint_id=child['checkpoint_id'],
-                    frame_count=frames, added_frames=frames-child['overlap_frames'],
+                    postflight='black_overlap', frame_count=frames, added_frames=frames-child['overlap_frames'],
                     overlap_frames=child['overlap_frames'], cut_frames=child['cut_frames'],
                     seed=manifest['metadata']['seed'], size=f"{dims['width']}x{dims['height']}", fps=24,
                     output_format='mp4', mime_type='video/mp4', data=[{'revised_prompt':prompt}])
@@ -349,6 +351,7 @@ class GGUFEngine:
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
         loras: tuple[LoraSpec, ...] = (),
+        refiner: str | None = None,
     ) -> VideoResult:
         with self._lock:
             children = self._children
@@ -376,6 +379,7 @@ class GGUFEngine:
                         last_frame=last_frame,
                         mode=mode,
                         ref_images=ref_images,
+                        **({'refiner': refiner} if refiner else {}),
                         loras=loras,
                     )
                     source_id = comfy.last_source_id

@@ -1,6 +1,6 @@
 # 10Eros stage-two refinement
 
-`[comfy].refiner = "synctile"` selects synchronized refinement. Use `"mmh3"` for the original refiner. Run `scripts/setup-comfy.sh` when installing this version, before starting the worker. No additional weights are needed.
+10Eros defaults to the original MMH3 refiner (`[comfy].refiner = "mmh3"`). Set `refiner = "synctile"` in `[comfy]` to opt into synchronized refinement. Run `scripts/setup-comfy.sh` when installing this version, before starting the worker. No additional weights are needed.
 
 The default 10Eros layout is two full-height tiles with 128 px requested spatial overlap. SyncTile uses 73-frame refinement windows. On standalone shots the requested temporal window overlap is 22 frames. On extensions it follows the current Longtake `overlap_frames` (22 by default, or 39 or 56), even if the parent used a different overlap. Children inherit the parent's spatial layout and window length.
 

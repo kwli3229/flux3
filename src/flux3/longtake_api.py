@@ -17,6 +17,7 @@ class Continuation(BaseModel):
     video_frames: int = Field(default=73, ge=39, le=362)
     seed: int | None = Field(default=None, ge=0, le=2**63-1)
     overlap_frames: Literal[22, 39, 56] = DEFAULT_LONGTAKE_OVERLAP
+    refiner: Literal['mmh3', 'synctile'] | None = None
     preserve_parent_stills: bool = True
     ancestor_depth: Literal[1, 2, 'all'] | None = 'all'
 

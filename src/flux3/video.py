@@ -82,7 +82,23 @@ def avi_to_mp4(avi: bytes) -> bytes:
         return dest.read_bytes()
 
 
-def mp4_first_frame_jpeg(mp4: bytes) -> bytes:
+def export_black_overlap(source: Path, overlap_frames: int) -> None:
+    """Publish the presentation copy without changing the immutable render."""
+    if overlap_frames not in (22, 39, 56):
+        raise ValueError('invalid Longtake overlap')
+    with tempfile.TemporaryDirectory(dir=source.parent) as tmp:
+        dest = Path(tmp) / 'postflight.mp4'
+        subprocess.run([
+            'ffmpeg', '-nostdin', '-v', 'error', '-i', str(source),
+            '-map', '0:v:0', '-map', '0:a?', '-vf',
+            f"drawbox=color=black:t=fill:enable='lt(n,{overlap_frames})'",
+            '-c:v', 'libx264', '-crf', '16', '-threads', '4', '-c:a', 'copy',
+            '-movflags', '+faststart', str(dest),
+        ], check=True)
+        dest.replace(source.parent / 'postflight.mp4')
+
+
+def mp4_first_frame_jpeg(mp4: bytes, *, frame_index: int = 0) -> bytes:
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "in.mp4"
         dest = Path(tmp) / "poster.jpg"
@@ -97,6 +113,7 @@ def mp4_first_frame_jpeg(mp4: bytes) -> bytes:
                     "error",
                     "-i",
                     str(src),
+                    "-vf", f"select=eq(n\\,{frame_index})",
                     "-frames:v",
                     "1",
                     "-q:v",

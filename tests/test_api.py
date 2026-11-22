@@ -273,7 +273,8 @@ def test_root_serves_html_ui():
     assert 'id="gallery"' in body
     assert 'id="drop"' in body
     assert 'id="download-jpeg"' in body
-    assert "download jpg" in body
+    assert 'aria-label="Download JPG">jpg</a>' in body
+    assert '<a id="extend-video" href="#extend-dialog" aria-haspopup="dialog" hidden>extend</a>' in body
     assert 'download="flux3.jpg"' not in body
     assert 'download="flux3.png"' not in body
     assert 'id="download-png"' in body
@@ -297,7 +298,8 @@ def test_root_serves_html_ui():
     assert 'id="settings-btn"' in body
     assert 'id="captioner-btn"' in body
     assert 'id="captioner-dialog"' in body
-    captioner = body[body.find('id="captioner-dialog"') : body.find('id="video-dialog"')]
+    captioner = body.split('id="captioner-dialog"', 1)[1].split('</dialog>', 1)[0]
+    assert 'id="extend-dialog"' in body
     assert 'id="captioner-close"' in captioner
     assert 'id="captioner-modifier"' in captioner
     assert captioner.find('id="captioner-thumbs"') < captioner.find('id="captioner-modifier"') < captioner.find('id="captioner-drop"')

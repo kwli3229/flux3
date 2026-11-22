@@ -23,6 +23,79 @@ const revised = document.getElementById("revised");
 const downloadJpeg = document.getElementById("download-jpeg");
 const downloadPng = document.getElementById("download-png");
 const downloadMp4 = document.getElementById("download-mp4");
+const refinerEl = document.getElementById("refiner");
+const extendVideo = document.getElementById("extend-video");
+const extendDialog = document.getElementById("extend-dialog");
+const extendForm = document.getElementById("extend-form");
+const extendParentPrompt = document.getElementById("extend-parent-prompt");
+const extendInstruction = document.getElementById("extend-instruction");
+const extendFrames = document.getElementById("extend-frames");
+const extendTiming = document.getElementById("extend-timing");
+let extendPrompt = "";
+
+function updateExtendTiming() {
+  const frames = Number(extendFrames.value);
+  const overlap = 22;
+  if (!Number.isInteger(frames) || frames < 39) {
+    extendTiming.textContent = "Choose an H3-aligned length of 39 frames or more.";
+    return;
+  }
+  const aligned = 5 + 17 * Math.ceil((frames - 5) / 17);
+  const total = aligned / 24;
+  const added = (aligned - overlap) / 24;
+  extendTiming.textContent = `${aligned} frames · ${total.toFixed(2)} s total · ${added.toFixed(2)} s net added (22-frame overlap)`;
+}
+
+extendFrames.addEventListener("input", updateExtendTiming);
+extendVideo.addEventListener("click", (event) => {
+  event.preventDefault();
+  const parent = extendVideo.dataset.parent;
+  if (!parent) return;
+  extendParentPrompt.value = extendPrompt;
+  extendInstruction.value = "";
+  extendFrames.value = extendFrames.defaultValue;
+  updateExtendTiming();
+  if (typeof extendDialog.showModal === "function") extendDialog.showModal();
+  extendInstruction.focus();
+});
+extendForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (event.submitter && event.submitter.value !== "extend") {
+    extendDialog.close();
+    return;
+  }
+  const parent = extendVideo.dataset.parent;
+  const prompt = extendInstruction.value.trim();
+  if (!parent || !prompt) {
+    extendInstruction.setCustomValidity("Describe what happens next.");
+    extendInstruction.reportValidity();
+    return;
+  }
+  extendInstruction.setCustomValidity("");
+  extendForm.querySelector('[value="extend"]').disabled = true;
+  try {
+    const requested = Number(extendFrames.value);
+    if (!Number.isInteger(requested) || requested < 39 || requested > 362) {
+      throw new Error("Length must be a whole number between 39 and 362 frames.");
+    }
+    // Match generation's upward H3 alignment (39, 56, 73, ...).
+    const videoFrames = 5 + 17 * Math.ceil((requested - 5) / 17);
+    const body = {prompt, video_frames: videoFrames};
+    if (refinerEl.value) body.refiner = refinerEl.value;
+    const res = await fetch(`/v1/jobs/${parent}/extend`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const job = await res.json();
+    if (!res.ok) throw new Error(job.error?.message || res.statusText);
+    extendDialog.close();
+    previewPinned = false;
+    currentJobId = job.id;
+    await pollJobs();
+    showPreview(await waitJob(job.id, line => {
+      statusEl.hidden = false;
+      statusEl.textContent = line;
+    }));
+  } catch (err) { showError(err.message); }
+  finally { extendForm.querySelector('[value="extend"]').disabled = false; }
+});
 const editFiles = document.getElementById("edit-files");
 const sizePresets = document.getElementById("size-presets");
 const sizeCustom = document.getElementById("size-custom");
@@ -1309,6 +1382,7 @@ videoLoraEl.addEventListener("change", () => {
 function applyForm(form) {
   stackForm = form;
   document.getElementById("image-lora-wrap").hidden = isVideoStack();
+  document.getElementById("refiner-wrap").hidden = form.family !== "h3v-comfy";
   const videoLoras = form.video_loras ?? [];
   videoLoraWrap.hidden = videoLoras.length === 0;
   videoLoraEl.replaceChildren(new Option("Base only", "base"));
@@ -1539,6 +1613,12 @@ async function waitJob(id, onStatus) {
 function showPreview(job) {
   if (!job || job.status !== "succeeded" || !job.result) return;
   currentJobId = job.id;
+  extendPrompt = job.prompt || job.result?.data?.[0]?.revised_prompt || "";
+  extendVideo.hidden = !(isComfyVideo() && job.kind === 'video' && job.result.source_id && job.result.checkpoint_id);
+  const chain = document.getElementById('download-chain');
+  chain.hidden = !(job.kind === 'video' && job.result.source_id);
+  chain.href = `/v1/jobs/${job.id}/chain`;
+  extendVideo.dataset.parent = job.id;
   if (job.kind === "video") showVideo(job.id, job.result, job.filename_stem);
   else showImage(job.id, job.result, job.filename_stem);
 }
@@ -1775,6 +1855,7 @@ form.addEventListener("submit", async (event) => {
         if (seedRaw !== "") data.append("seed", seedRaw);
         if (frames) data.append("video_frames", String(frames));
         if (videoLora) data.append("lora", videoLora);
+        if (refinerEl.value) data.append("refiner", refinerEl.value);
         for (const file of refFiles) data.append("ref_image", file);
         res = await fetch("/v1/videos/generations", { method: "POST", body: data });
       } else if (isComfyVideo() && refFiles.length) {
@@ -1785,6 +1866,7 @@ form.addEventListener("submit", async (event) => {
         if (seedRaw !== "") data.append("seed", seedRaw);
         if (frames) data.append("video_frames", String(frames));
         if (videoLora) data.append("lora", videoLora);
+        if (refinerEl.value) data.append("refiner", refinerEl.value);
         data.append("first_frame", refFiles[0]);
         if (refFiles[1]) data.append("last_frame", refFiles[1]);
         res = await fetch("/v1/videos/generations", { method: "POST", body: data });
@@ -1795,6 +1877,7 @@ form.addEventListener("submit", async (event) => {
         if (seedRaw !== "") body.seed = Number(seedRaw);
         if (frames) body.video_frames = frames;
         if (videoLora) body.lora = videoLora;
+        if (isComfyVideo() && refinerEl.value) body.refiner = refinerEl.value;
         res = await fetch("/v1/videos/generations", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

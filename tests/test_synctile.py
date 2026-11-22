@@ -5,7 +5,7 @@ from flux3.synctile import configure_synctile
 
 def test_synctile_graph_preserves_checkpoints_and_parent_layout():
     stack = load_stack('10eros-max-turbo-beta7')
-    assert stack.comfy.refiner == 'synctile'
+    assert stack.comfy.refiner == 'mmh3'
     def graph():
         return patch_workflow(load_workflow(stack.workflow_path()), prompt='canoe', width=2048,
                               height=1080, frames=362, steps=6, seed=20)
