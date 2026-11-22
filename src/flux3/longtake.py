@@ -49,6 +49,23 @@ class Segments:
             current = segment['parent_segment_id']
         raise ValueError('reference must be an ancestor of the selected parent')
 
+    def from_source(self, source_id):
+        """Reuse the original child lineage or atomically register a standalone root."""
+        if not re.fullmatch(r'src_[0-9a-f]{32}', source_id):
+            raise ValueError('invalid source ID')
+        self.root.mkdir(parents=True, exist_ok=True)
+        with (self.root/'.roots.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            # CLI-created records predate the API; recognize those too.
+            for path in self.root.glob('seg_*/segment.json'):
+                record = json.loads(path.read_text())
+                if record['source_id'] == source_id:
+                    return record
+            source = SourceStore().load(source_id)
+            if source['metadata'].get('longtake'):
+                raise ValueError('original segment record unavailable for continuation source')
+            return self.publish(source_id)
+
     def publish(self, source_id, parent=None, reference=None):
         m = SourceStore().load(source_id)
         meta = m['metadata']
@@ -122,7 +139,8 @@ def private_worker(paths, overlap_frames=OVERLAP):
 
 
 def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
-           stills=(), preserve_parent_stills=True, ancestor_depth=None, overlap_frames=OVERLAP):
+           stills=(), preserve_parent_stills=True, ancestor_depth=None, overlap_frames=OVERLAP,
+           extension_prompt=None):
     if overlap_frames not in (22, 39) or frames <= overlap_frames:
         raise ValueError('choose 22 or 39 overlap frames and a longer child')
     if not prompt.strip() or not (39 <= frames <= 362 and (frames-5) % 17 == 0):
@@ -159,6 +177,8 @@ def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
         lineage={'parent_segment_id':parent_id,'parent_checkpoint_id':parent['checkpoint_id'],
                  'overlap_frames':overlap_frames,'cut_frames':overlap_frames//2,'reference':reference,
                  'preserve_parent_stills':preserve_parent_stills,'ancestor_depth':ancestor_depth,'stills':origins}
+        if extension_prompt is not None:
+            lineage.update(parent_source_id=parent['source_id'], extension_prompt=extension_prompt)
         client._render_graph(g,inputs,prompt,seed,frames,path,source_metadata={'longtake':lineage})
         return store.publish(client.last_source_id,parent_id,reference)
 

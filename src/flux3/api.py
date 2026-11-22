@@ -14,6 +14,9 @@ from PIL import Image
 
 from flux3.captions import list_caption_formats, load_caption_format
 from flux3.checkpoints import load_checkpoint
+from flux3.longtake_api import parse_extension
+from flux3.source import SourceStore
+from flux3.video_job_records import read_record
 from flux3.constants import MAX_EDIT_IMAGES, MODEL_ID
 from flux3.engine import Engine
 from flux3.errors import Flux3Error, InvalidRequestError, RateLimitError, ServerError, error_body
@@ -465,10 +468,43 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             "data": [store.to_list_item(job) for job in store.list_jobs()],
         }
 
+    @app.post('/v1/jobs/{job_id}/extend', status_code=202)
+    async def extend_job(job_id: str, request: Request):
+        parent = store.get(job_id)
+        record = store.to_dict(parent) if parent else read_record(job_id)
+        if record is None:
+            raise ServerError('job not found', status_code=404)
+        result = record.get('result') or {}
+        stack = '10eros-max-turbo-beta7'
+        if (record['status'] != 'succeeded' or record['kind'] != 'video' or record['stack'] != stack
+                or not result.get('source_id') or not result.get('checkpoint_id')):
+            raise ServerError('parent must be a completed 10Eros video with source and checkpoint', status_code=409)
+        if not engine.is_ready() or _stack_id(engine) != stack:
+            raise ServerError('load 10Eros before extending the shot', status_code=409)
+        body, stills = await parse_extension(request)
+        if result['frame_count'] < body.overlap_frames:
+            raise InvalidRequestError('parent shorter than overlap', param='overlap_frames')
+        options = body.model_dump(exclude={'prompt','video_frames','seed'})
+        # Keep the selected clip's prompt, not the prompt of its earliest ancestor.
+        # Use its saved input text rather than graph text with auto-added picture tags.
+        try:
+            manifest = await asyncio.to_thread(SourceStore().load, result['source_id'])
+            parent_prompt = manifest['metadata']['prompt']
+        except (FileNotFoundError, KeyError, ValueError) as exc:
+            raise ServerError('parent source prompt unavailable', status_code=409) from exc
+        effective_prompt = f"{parent_prompt.rstrip()}\n\nContinuation: {body.prompt.strip()}"
+        job = store.enqueue(kind='video', prompt=effective_prompt, frames=body.video_frames, seed=body.seed,
+                            steps=0,width=None,height=None,stack=stack,parent_job_id=job_id,
+                            extension=dict(parent_source_id=result['source_id'],still_bytes=stills,
+                                           extension_prompt=body.prompt, **options))
+        return _job_response(store,job,status_code=202)
+
     @app.get("/v1/jobs/{job_id}")
     async def get_job(job_id: str) -> JSONResponse:
         job = store.get(job_id)
         if job is None:
+            record = read_record(job_id)
+            if record: return JSONResponse(record)
             raise ServerError("job not found", status_code=404)
         return _job_response(store, job)
 
@@ -528,7 +564,15 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
     @app.get("/v1/jobs/{job_id}/video")
     async def get_job_video(job_id: str) -> Response:
         job = store.get(job_id)
-        if job is None:
+        if job is None or (job.parent_job_id and job.status == 'succeeded'):
+            record = read_record(job_id)
+            if record:
+                sources = SourceStore(); sid = record['result']['source_id']
+                try:
+                    m = await asyncio.to_thread(sources.load,sid)
+                except (FileNotFoundError,ValueError) as exc:
+                    raise ServerError('video source unavailable',status_code=404) from exc
+                return FileResponse(sources.root/sid/m['output']['stored_name'],media_type='video/mp4')
             raise ServerError("job not found", status_code=404)
         if job.kind != "video" or job.status != "succeeded":
             raise ServerError("job has no video", status_code=409)

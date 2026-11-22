@@ -14,6 +14,7 @@ from flux3.constants import JOB_TTL_SECONDS, MAX_QUEUED_JOBS
 from flux3.engine import Engine, EngineResult, VideoResult
 from flux3.errors import Flux3Error, RateLimitError, ServerError, error_body
 from flux3.filenames import filename_stem
+from flux3.video_job_records import save_record
 from flux3.lora import LoraSpec
 
 
@@ -81,6 +82,8 @@ class Job:
     error: dict | None = None
     finished_at: float | None = None
     source_id: str | None = None
+    extension: dict | None = None
+    parent_job_id: str | None = None
 
 
 class JobStore:
@@ -125,6 +128,8 @@ class JobStore:
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
         stack: str = "",
+        extension: dict | None = None,
+        parent_job_id: str | None = None,
     ) -> Job:
         with self._cv:
             self._expire_locked()
@@ -152,6 +157,7 @@ class JobStore:
                 mode=mode,
                 ref_images=list(ref_images) if ref_images else None,
                 stack=stack,
+                extension=extension, parent_job_id=parent_job_id,
             )
             self._jobs[job.id] = job
             self._queue.append(job.id)
@@ -176,6 +182,7 @@ class JobStore:
             except ValueError:
                 pass
             job.status = "cancelled"
+            job.extension = None
             job.images = None
             job.mask = None
             job.first_frame = None
@@ -198,6 +205,7 @@ class JobStore:
                 "created": job.created,
                 "filename_stem": filename_stem(job.id, job.created),
                 "kind": job.kind,
+                **({'parent_job_id':job.parent_job_id} if job.parent_job_id else {}),
                 "stack": job.stack,
                 "seed": job.seed,
                 "status": job.status,
@@ -291,7 +299,11 @@ class JobStore:
         job.last_frame = None
         job.ref_images = None
         try:
-            if job.kind == "video":
+            if job.extension is not None:
+                options, job.extension = job.extension, None
+                payload = engine.continue_shot(prompt=job.prompt, frames=job.frames,
+                                               seed=job.seed, **options)
+            elif job.kind == "video":
                 assert job.width is not None and job.height is not None
                 assert job.frames is not None
                 result_v = engine.video(
@@ -338,6 +350,8 @@ class JobStore:
                     inpainting_mask_invert=job.inpainting_mask_invert,
                 )
                 payload = image_payload(result)
+            if job.kind == 'video' and payload.get('source_id') and payload.get('checkpoint_id'):
+                save_record(job, payload)
             with self._cv:
                 job.status = "succeeded"
                 job.result = payload

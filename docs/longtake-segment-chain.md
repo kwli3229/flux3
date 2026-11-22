@@ -30,10 +30,10 @@ For `A → B → C → D`, extending D always takes continuity latents and inher
 
 | `ancestor_depth` | Eligible earlier shots for still references |
 | --- | --- |
-| omitted or `null` | none |
+| Explicit `null` | none (disable automatic ancestor references) |
 | `1` | C (one level up) |
 | `2` | C, B (two levels up) |
-| `"all"` | C, B, A (all ancestors on this branch) |
+| Omitted or `"all"` (default for job extensions) | C, B, A (consider all ancestors on this branch, within the still budget) |
 
 Stop at the root. Use `"all"`, not `0`, for the whole branch. `preserve_parent_stills` defaults to `true`. Include D's own explicit or previously preserved input stills unless this is `false`. Do not reclassify D's automatic ancestor frames as its own stills. Newly supplied request stills are independent of both switches.
 

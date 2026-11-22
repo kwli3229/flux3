@@ -48,6 +48,8 @@ class Engine(Protocol):
 
     def is_ready(self) -> bool: ...
 
+    def continue_shot(self, **options) -> dict: ...
+
     def switch(self, stack_id: str) -> None: ...
 
     def generate(
@@ -188,6 +190,36 @@ class GGUFEngine:
             raise ServerError(f"failed to start GGUF engines: {exc}", status_code=503) from exc
         self._stack = stack
         self._ready = True
+
+    def continue_shot(self, *, parent_source_id, prompt, frames, seed, still_bytes, **options):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import fcntl
+        from flux3.longtake import Segments, STACK, append
+        from flux3.source import SourceStore
+
+        segments = Segments()
+        parent = segments.from_source(parent_source_id)
+        with self._lock, TemporaryDirectory() as directory, (segments.root/'.render.lock').open('a') as guard:
+            if self.stack_id != STACK or not self.is_ready():
+                raise ServerError('10Eros stack no longer active', status_code=409)
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            stills = []
+            for i, raw in enumerate(still_bytes):
+                path = Path(directory)/f'{i}.img'; path.write_bytes(raw); stills.append(path)
+            stack = self.stack
+            self.close()  # release the normal worker's GPU before the private Longtake worker
+            try:
+                child = append(segments, parent['segment_id'], prompt, frames, seed,
+                               stills=stills, **options)
+            finally:
+                self._load_unlocked(stack)
+        manifest = SourceStore().load(child['source_id']); dims = manifest['workflow']['164']['inputs']
+        return dict(source_id=child['source_id'], checkpoint_id=child['checkpoint_id'],
+                    frame_count=frames, added_frames=frames-child['overlap_frames'],
+                    overlap_frames=child['overlap_frames'], cut_frames=child['cut_frames'],
+                    seed=manifest['metadata']['seed'], size=f"{dims['width']}x{dims['height']}", fps=24,
+                    output_format='mp4', mime_type='video/mp4', data=[{'revised_prompt':prompt}])
 
     def close(self) -> None:
         self._ready = False
