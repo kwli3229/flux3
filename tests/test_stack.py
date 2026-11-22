@@ -238,7 +238,7 @@ def test_load_shipped_10eros_comfy():
     assert stack.comfy_workflow == "stacks/10eros-max-turbo-beta7.json"
     assert stack.workflow_path() is not None and stack.workflow_path().is_file()
     assert stack.weights.dit_repo == "LokkenJP/TenEros_Max_optimized_learned"
-    assert stack.weights.dit_file == "10Eros_Max_h3_8stepTURBO_beta7_fix1_activation_learned_HQ.safetensors"
+    assert stack.weights.dit_file == "Older_ErosMax/beta7fix1/10Eros_Max_h3_8stepTURBO_beta7_fix1_activation_learned_HQ.safetensors"
     assert stack.weights.te_repo == "Comfy-Org/MiniMax-H3"
     assert stack.weights.te_file == "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
     assert stack.weights.semantic_bridge_file == "MiniMaxH3_SemanticBridge_v1.safetensors"

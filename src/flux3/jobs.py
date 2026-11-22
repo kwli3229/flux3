@@ -32,7 +32,7 @@ def image_payload(result: EngineResult, *, created: int | None = None) -> dict:
 
 
 def video_payload(result: VideoResult, *, created: int | None = None) -> dict:
-    return {
+    payload = {
         "created": int(time.time()) if created is None else created,
         "data": [
             {
@@ -47,6 +47,11 @@ def video_payload(result: VideoResult, *, created: int | None = None) -> dict:
         "frame_count": result.frame_count,
         "poster_b64": base64.b64encode(result.poster).decode("ascii"),
     }
+    if result.checkpoint_id:
+        payload["checkpoint_id"] = result.checkpoint_id
+    if result.source_id:
+        payload["source_id"] = result.source_id
+    return payload
 
 
 @dataclass
@@ -75,6 +80,7 @@ class Job:
     result: dict | None = None
     error: dict | None = None
     finished_at: float | None = None
+    source_id: str | None = None
 
 
 class JobStore:
@@ -302,6 +308,7 @@ class JobStore:
                     loras=job.loras,
                 )
                 payload = video_payload(result_v)
+                job.source_id = result_v.source_id
             elif job.kind == "generate":
                 assert job.width is not None
                 assert job.height is not None
