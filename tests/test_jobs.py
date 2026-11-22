@@ -19,7 +19,7 @@ from tests.fake_engine import BlockingEngine, BoomEngine, FakeEngine, tiny_png_b
 
 def test_job_constants():
     assert MAX_QUEUED_JOBS == 8
-    assert JOB_TTL_SECONDS == 3600
+    assert JOB_TTL_SECONDS == 86400
     assert JOB_POLL_INTERVAL_S == 1.0
     assert JOB_WAIT_SECONDS == 1800
 
