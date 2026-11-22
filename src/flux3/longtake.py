@@ -1,0 +1,176 @@
+"""Local, single-GPU Longtake backend. Run with python -m flux3.longtake."""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+import fcntl
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import time
+from uuid import uuid4
+
+import httpx
+from PIL import Image
+
+from flux3.checkpoints import checkpoint_root, load_checkpoint
+from flux3.comfy_client import ComfyClient, _comfy_root, load_workflow, patch_workflow
+from flux3.source import SourceStore
+from flux3.stack import load_stack, repo_root
+from flux3.supervisor import free_localhost_port
+
+STACK = '10eros-max-turbo-beta7'
+OVERLAP = 22
+
+
+class Segments:
+    def __init__(self, root=None):
+        self.root = Path(root or os.environ.get('FLUX3_SEGMENT_DIR', '~/.cache/flux3/segments')).expanduser()
+
+    def get(self, segment_id):
+        if not re.fullmatch(r'seg_[0-9a-f]{32}', segment_id):
+            raise ValueError('invalid segment ID')
+        return json.loads((self.root / segment_id / 'segment.json').read_text())
+
+    def ancestor(self, parent, ref):
+        # Optional history input must precede the immediate latent parent.
+        current = parent['parent_segment_id']
+        while current:
+            segment = self.get(current)
+            if current == ref:
+                return segment
+            current = segment['parent_segment_id']
+        raise ValueError('reference must be an ancestor of the selected parent')
+
+    def publish(self, source_id, parent=None, reference=None):
+        m = SourceStore().load(source_id)
+        meta = m['metadata']
+        if meta['stack'] != STACK or 'output' not in m:
+            raise ValueError('expected a standalone 10Eros video source')
+        checkpoint = meta['checkpoint_id']
+        stages = stage_paths(checkpoint)
+        if set(stages) != {'stage1', 'refined'}:
+            raise ValueError('expected both stages')
+        segment_id = 'seg_' + uuid4().hex
+        record = dict(segment_id=segment_id, parent_segment_id=parent, source_id=source_id,
+                      checkpoint_id=checkpoint, reference=reference, fps=24,
+                      overlap_frames=OVERLAP if parent else 0, cut_frames=11 if parent else 0)
+        self.root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=self.root) as tmp:
+            d = Path(tmp) / segment_id
+            d.mkdir(); (d / 'segment.json').write_text(json.dumps(record, indent=2))
+            d.rename(self.root / segment_id)
+        return record
+
+
+def stage_paths(checkpoint):
+    paths = {}
+    for sid in load_checkpoint(checkpoint)['stages']:
+        stage = load_checkpoint(sid)
+        paths[stage['metadata']['stage']] = stage['tensors_path']
+    return paths
+
+
+@contextmanager
+def private_worker(paths):
+    from importlib.util import module_from_spec, spec_from_file_location
+    root = _comfy_root().resolve()
+    exp = repo_root() / 'experiments/longtake'
+    spec = spec_from_file_location('longtake_patch', exp / 'refined_prefix_probe.py')
+    module = module_from_spec(spec); spec.loader.exec_module(module)
+    with tempfile.TemporaryDirectory(prefix='flux3-longtake-') as tmp:
+        base = Path(tmp); nodes = base / 'custom_nodes'; nodes.mkdir()
+        for name in ('MiniMax_H3_Semantic_Bridge', 'Flux3Checkpoint.py'):
+            (nodes / name).symlink_to((root / 'custom_nodes' / name).resolve(strict=True))
+        up = 'Comfyui-MMH3-UltimateUpscale'
+        shutil.copytree(root / 'custom_nodes' / up, nodes / up, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+        module.patch_private_copy(nodes / up / 'nodes/nodes.py')
+        shutil.copy(exp / 'latent_tail.py', nodes / 'longtake.py')
+        port = free_localhost_port(); url = f'http://127.0.0.1:{port}'
+        env = {**os.environ, 'FLUX3_LONGTAKE_STAGE1': str(paths['stage1']),
+               'FLUX3_LONGTAKE_REFINED': str(paths['refined']),
+               'FLUX3_CHECKPOINT_DIR': str(checkpoint_root().resolve())}
+        proc = subprocess.Popen([root / '.venv/bin/python', root / 'main.py', '--base-directory', base,
+                                 '--listen', '127.0.0.1', '--port', str(port), '--disable-auto-launch'],
+                                cwd=root, env=env, stdout=__import__('sys').stderr)
+        # This is a dedicated CLI process, never the live Studio process.
+        previous = os.environ.get('FLUX3_COMFY_OUTPUT_DIR'); os.environ['FLUX3_COMFY_OUTPUT_DIR'] = str(base / 'output')
+        try:
+            with httpx.Client(base_url=url, trust_env=False, timeout=30) as http:
+                for _ in range(120):
+                    if proc.poll() is not None: raise RuntimeError('test worker exited')
+                    try:
+                        if 'Flux3LongtakePrefix' in http.get('/object_info/Flux3LongtakePrefix').json(): break
+                    except httpx.TransportError: pass
+                    time.sleep(1)
+                else: raise TimeoutError('Longtake worker not ready')
+                yield ComfyClient(url, load_stack(STACK), http=http)
+        finally:
+            if previous is None: os.environ.pop('FLUX3_COMFY_OUTPUT_DIR', None)
+            else: os.environ['FLUX3_COMFY_OUTPUT_DIR'] = previous
+            proc.terminate()
+            try: proc.wait(30)
+            except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+
+
+def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0):
+    if not prompt.strip() or not (39 <= frames <= 362 and (frames-5) % 17 == 0):
+        raise ValueError('supply a prompt and an H3 length of 39 + 17*k, at most 362')
+    parent = store.get(parent_id); sources = SourceStore(); m = sources.load(parent['source_id'])
+    if m['metadata']['frames'] < OVERLAP: raise ValueError('parent shorter than overlap')
+    if seed is None: seed = secrets.randbits(53)
+    image = None; reference = None
+    if ref:
+        ancestor = store.ancestor(parent, ref); rm = sources.load(ancestor['source_id'])
+        if not 0 <= frame < rm['metadata']['frames']: raise ValueError('reference frame outside segment')
+        path = sources.root / ancestor['source_id'] / rm['output']['stored_name']
+        png = subprocess.check_output(['ffmpeg','-v','error','-i',str(path),'-vf',f'select=eq(n\\,{frame})','-frames:v','1','-f','image2pipe','-c:v','png','-threads','1','-'])
+        image = Image.open(BytesIO(png)).convert('RGB'); reference = {'segment_id':ref,'frame':frame}
+    with private_worker(stage_paths(parent['checkpoint_id'])) as client:
+        inputs=[]; names=[]
+        if image is not None:
+            name,data=client._upload_image(image, 'ancestor.png'); names.append(name); inputs.append((name,data))
+        path = load_stack(STACK).workflow_path(); old = m['workflow']; dims=old['164']['inputs']
+        g=patch_workflow(load_workflow(path), prompt=prompt,width=dims['width'],height=dims['height'],
+                         steps=old['124']['inputs']['steps'],frames=frames,seed=seed,
+                         mode='reference' if names else 'generate',ref_image_names=names,ref_image_size='match')
+        # Retain the parent's configured model-only style chain, independent of its image conditioning.
+        model_link = old['173']['inputs']['model']
+        style_nodes = []
+        while old[model_link[0]]['class_type'] == 'LoraLoaderModelOnly':
+            style = old[model_link[0]]['inputs']; style_nodes.append(style)
+            model_link = style['model']
+        for i, style in enumerate(reversed(style_nodes)):
+            key = f'longtake_style_{i}'
+            g[key] = {'class_type': 'LoraLoaderModelOnly', 'inputs': {**style, 'model': model_link}}
+            model_link = [key, 0]
+        g['173']['inputs']['model'] = model_link
+        g['prefix']={'class_type':'Flux3LongtakePrefix','inputs':{'latent':g['125']['inputs']['latent_image'],'overlap_frames':OVERLAP}}
+        g['125']['inputs']['latent_image']=['prefix',0]
+        lineage={'parent_segment_id':parent_id,'parent_checkpoint_id':parent['checkpoint_id'],
+                 'overlap_frames':OVERLAP,'cut_frames':11,'reference':reference}
+        client._render_graph(g,inputs,prompt,seed,frames,path,source_metadata={'longtake':lineage})
+        return store.publish(client.last_source_id,parent_id,reference)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__); sub=parser.add_subparsers(dest='cmd',required=True)
+    sub.add_parser('root').add_argument('source_id'); sub.add_parser('show').add_argument('segment_id')
+    p=sub.add_parser('append'); p.add_argument('parent_segment_id'); p.add_argument('prompt'); p.add_argument('--frames',type=int,default=73); p.add_argument('--seed',type=int); p.add_argument('--ref'); p.add_argument('--frame',type=int,default=0)
+    args=parser.parse_args(); store=Segments()
+    if args.cmd=='root': record=store.publish(args.source_id)
+    elif args.cmd=='show': record=store.get(args.segment_id)
+    else:
+        store.root.mkdir(parents=True,exist_ok=True)
+        with (store.root/'.render.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
+            record=append(store,args.parent_segment_id,args.prompt,args.frames,args.seed,args.ref,args.frame)
+    print(json.dumps(record,indent=2))
+
+if __name__=='__main__': main()

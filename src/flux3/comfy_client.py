@@ -498,6 +498,10 @@ class ComfyClient:
             masked_area_noise=tiles.masked_area_noise,
             ref_image_size=tiles.ref_image_size,
         )
+        return self._render_graph(graph, source_inputs, prompt, seed, frames, path)
+
+    def _render_graph(self, graph, source_inputs, prompt, seed, frames, path, *,
+                      source_metadata=None):
         dependencies = comfy_dependencies(graph, _comfy_root())
         posted = self._http.post(
             f"{self._base}/prompt",
@@ -538,6 +542,7 @@ class ComfyClient:
                                 "seed": seed,
                                 "frames": frames,
                                 "checkpoint_id": checkpoint_id,
+                                **(source_metadata or {}),
                                 "dependencies": {
                                     "stack_id": self._stack.id,
                                     "workflow_sha256": workflow_sha256(graph),
