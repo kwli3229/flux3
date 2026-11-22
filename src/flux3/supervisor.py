@@ -263,6 +263,12 @@ def _start_comfy(stack: Stack, *, ready_timeout_s: float, poll_s: float) -> Chil
         str(port),
         "--disable-auto-launch",
     ]
+    input_dir = os.environ.get("FLUX3_COMFY_INPUT_DIR")
+    if input_dir:
+        cmd.extend(["--input-directory", input_dir])
+    output_dir = os.environ.get("FLUX3_COMFY_OUTPUT_DIR")
+    if output_dir:
+        cmd.extend(["--output-directory", output_dir])
     proc = subprocess.Popen(cmd, cwd=str(root))
     url = f"http://{host}:{port}"
     children = ChildServers(

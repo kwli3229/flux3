@@ -811,6 +811,24 @@ def test_h3v_video_skips_pup_and_calls_sd_video():
     assert result.revised_prompt == "a fox trots through snow"
 
 
+def test_comfy_video_preserves_dimensions_and_source_id():
+    from flux3.jobs import video_payload
+
+    engine = GGUFEngine()
+    engine._stack = load_stack("10eros-max-turbo-beta7")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._comfy = MagicMock(last_source_id="src_fixture")
+    engine._comfy.video.return_value = (b"mp4", b"poster", 24, 5, "ckpt_fixture")
+
+    result = engine.video("neutral shot", width=640, height=352, seed=None, steps=6, frames=5)
+
+    assert engine._comfy.video.call_args.kwargs["seed"] is None
+    payload = video_payload(result)
+    assert payload["size"] == "640x352"
+    assert payload["checkpoint_id"] == "ckpt_fixture"
+    assert payload["source_id"] == "src_fixture"
+
+
 def test_qwen_generate_skips_pup():
     engine = GGUFEngine()
     engine._ready = True

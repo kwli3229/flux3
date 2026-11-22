@@ -173,7 +173,9 @@ def test_patch_workflow_3x2_tiles():
     assert split["masked_area_noise"] == 0.08
 
 
-def test_comfy_client_posts_prompt_and_reads_history(tmp_path):
+def test_comfy_client_posts_prompt_and_reads_history(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLUX3_SOURCE_DIR", str(tmp_path / "sources"))
+    monkeypatch.setattr("flux3.comfy_client.comfy_dependencies", lambda graph, root: {})
     video = tmp_path / "out.mp4"
     video.write_bytes(b"\x00\x00\x00\x18ftypisom")
     stack = load_stack("10eros-max-turbo-beta7")

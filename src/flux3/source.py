@@ -17,6 +17,10 @@ def _safe(value: str) -> bool:
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
+
+def workflow_sha256(workflow: dict[str, Any]) -> str:
+    return sha256(json.dumps(workflow, sort_keys=True).encode())
+
 class SourceStore:
     """Write, validate, and restore immutable source manifests and inputs."""
     def __init__(self, root: Path | None = None):

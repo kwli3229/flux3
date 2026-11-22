@@ -4,6 +4,7 @@ import copy
 import json
 import os
 import time
+from dataclasses import asdict
 from io import BytesIO
 from pathlib import Path
 
@@ -12,7 +13,8 @@ from PIL import Image
 
 from flux3.errors import ServerError
 from flux3.checkpoints import publish_shot
-from flux3.source import SourceStore, sha256
+from flux3.comfy_dependencies import comfy_dependencies
+from flux3.source import SourceStore, replay_source, workflow_sha256
 from flux3.lora import LoraSpec
 from flux3.stack import Stack, repo_root
 from flux3.video import align_video_dim, avi_to_mp4, mp4_first_frame_jpeg
@@ -271,9 +273,13 @@ def _history_error(entry: dict) -> str | None:
     return None
 
 
+def _comfy_root() -> Path:
+    return Path(os.environ.get("FLUX3_COMFY_ROOT") or (repo_root() / "vendor" / "comfyui"))
+
+
 def _comfy_output_dir() -> Path:
-    root = Path(os.environ.get("FLUX3_COMFY_ROOT") or (repo_root() / "vendor" / "comfyui"))
-    return root / "output"
+    override = os.environ.get("FLUX3_COMFY_OUTPUT_DIR")
+    return Path(override) if override else _comfy_root() / "output"
 
 
 def _item_path(item: dict) -> Path | None:
@@ -372,12 +378,17 @@ class ComfyClient:
         self._timeout_s = timeout_s
         self._last_source_id: str | None = None
 
-    def _upload_image(self, image: Image.Image, name: str) -> str:
+    @property
+    def last_source_id(self) -> str | None:
+        return self._last_source_id
+
+    def _upload_image(self, image: Image.Image, name: str) -> tuple[str, bytes]:
         buf = BytesIO()
         image.convert("RGB").save(buf, format="PNG")
+        data = buf.getvalue()
         posted = self._http.post(
             f"{self._base}/upload/image",
-            files={"image": (name, buf.getvalue(), "image/png")},
+            files={"image": (name, data, "image/png")},
             data={"overwrite": "true", "type": "input"},
         )
         if posted.status_code >= 400:
@@ -386,14 +397,30 @@ class ComfyClient:
         filename = body.get("name")
         if not isinstance(filename, str) or not filename:
             raise ServerError("comfy upload returned no name", status_code=502)
-        return filename
+        return filename, data
 
     def replay_submission(self, source_id: str) -> str:
         """Restore a source package, re-upload inputs, remap loaders, and submit it."""
-        from flux3.source import replay_source
         record = replay_source(source_id, expected_dependencies={"stack_id": self._stack.id})
-        graph = json.loads(json.dumps(record["workflow"]))
+        graph = record["workflow"]
+        saved = record["metadata"]["dependencies"]
+        if saved.get("workflow_sha256") != workflow_sha256(graph):
+            raise ValueError("source workflow hash missing or mismatched")
+        if "model_files" not in saved or "runtime" not in saved:
+            raise ValueError("source has no verifiable Comfy dependencies")
+        current = comfy_dependencies(graph, _comfy_root())
+        mismatched = [key for key, value in current.items() if saved.get(key) != value]
+        if mismatched:
+            raise ValueError(f"source Comfy dependencies changed: {', '.join(mismatched)}")
+
         names = record["replay"]["inputs"]
+        loaders = [
+            node["inputs"] for node in graph.values()
+            if node.get("class_type") == "LoadImage"
+            and isinstance(node["inputs"].get("image"), str)
+        ]
+        if {inputs["image"] for inputs in loaders} != names.keys():
+            raise ValueError("source inputs do not match the saved LoadImage nodes")
         remap = {}
         for name, data in names.items():
             posted = self._http.post(f"{self._base}/upload/image", files={"image": (Path(name).name, data, "image/png")}, data={"overwrite": "false", "type": "input"})
@@ -403,11 +430,9 @@ class ComfyClient:
             if not isinstance(uploaded, str) or not uploaded:
                 raise ServerError("comfy replay upload returned no name", status_code=502)
             remap[name] = uploaded
-        def replace(value):
-            if isinstance(value, dict): return {k: replace(v) for k, v in value.items()}
-            if isinstance(value, list): return [replace(v) for v in value]
-            return remap.get(value, value)
-        response = self._http.post(f"{self._base}/prompt", json={"prompt": replace(graph), "client_id": "flux3-replay"})
+        for inputs in loaders:
+            inputs["image"] = remap[inputs["image"]]
+        response = self._http.post(f"{self._base}/prompt", json={"prompt": graph, "client_id": "flux3-replay"})
         if response.status_code >= 400:
             raise ServerError(f"comfy replay prompt failed: {response.text[:300]}", status_code=502)
         prompt_id = response.json().get("prompt_id")
@@ -430,20 +455,28 @@ class ComfyClient:
         ref_images: list[Image.Image] | None = None,
         loras: tuple[LoraSpec, ...] = (),
     ) -> tuple[bytes, bytes, int, int, str | None]:
+        self._last_source_id = None
         path = self._stack.workflow_path()
         if path is None:
             raise ServerError("comfy workflow is not configured", status_code=503)
         first_name = None
         last_name = None
         ref_names: list[str] = []
+        source_inputs: list[tuple[str, bytes]] = []
+
+        def upload(image: Image.Image, filename: str) -> str:
+            name, data = self._upload_image(image, filename)
+            source_inputs.append((name, data))
+            return name
+
         if mode == "reference":
             for i, image in enumerate((ref_images or [])[:9]):
-                ref_names.append(self._upload_image(image, f"flux3-ref-{i}.png"))
+                ref_names.append(upload(image, f"flux3-ref-{i}.png"))
         else:
             if first_frame is not None:
-                first_name = self._upload_image(first_frame, "flux3-first.png")
+                first_name = upload(first_frame, "flux3-first.png")
             if last_frame is not None:
-                last_name = self._upload_image(last_frame, "flux3-last.png")
+                last_name = upload(last_frame, "flux3-last.png")
         tiles = self._stack.comfy
         graph = patch_workflow(
             load_workflow(path),
@@ -465,6 +498,7 @@ class ComfyClient:
             masked_area_noise=tiles.masked_area_noise,
             ref_image_size=tiles.ref_image_size,
         )
+        dependencies = comfy_dependencies(graph, _comfy_root())
         posted = self._http.post(
             f"{self._base}/prompt",
             json={"prompt": graph, "client_id": "flux3"},
@@ -495,15 +529,23 @@ class ComfyClient:
                         ids = _checkpoint_ids(entry)
                         if set(ids) == {"stage1", "refined"}:
                             checkpoint_id = publish_shot(ids, {"prompt": prompt, "stack": self._stack.id, "seed": seed, "frames": frames})
-                        source_inputs = []
-                        for name, image in [("first_frame", first_frame), ("last_frame", last_frame), *[(f"ref_image_{i}", x) for i, x in enumerate(ref_images or [])]]:
-                            if image is not None:
-                                buf = BytesIO(); image.convert("RGB").save(buf, format="PNG")
-                                source_inputs.append((name, buf.getvalue()))
                         source_id = SourceStore().create(
                             workflow=graph,
                             inputs=source_inputs,
-                            metadata={"prompt": prompt, "stack": self._stack.id, "seed": seed, "frames": frames, "checkpoint_id": checkpoint_id, "dependencies": {"stack_id": self._stack.id, "workflow_sha256": sha256(json.dumps(graph, sort_keys=True).encode())}},
+                            metadata={
+                                "prompt": prompt,
+                                "stack": self._stack.id,
+                                "seed": seed,
+                                "frames": frames,
+                                "checkpoint_id": checkpoint_id,
+                                "dependencies": {
+                                    "stack_id": self._stack.id,
+                                    "workflow_sha256": workflow_sha256(graph),
+                                    **dependencies,
+                                    "models": asdict(self._stack.weights),
+                                    "workflow_path": str(path),
+                                },
+                            },
                             mp4=mp4,
                         )
                         self._last_source_id = source_id

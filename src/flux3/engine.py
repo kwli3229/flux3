@@ -347,6 +347,7 @@ class GGUFEngine:
                         loras=loras,
                     )
                     source_id = comfy.last_source_id
+                    out_w, out_h = width, height
                 elif family == "h3v-sdcpp":
                     sd = self._sd
                     if sd is None:
