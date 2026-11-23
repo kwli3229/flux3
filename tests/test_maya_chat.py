@@ -65,6 +65,97 @@ def test_chat_json_image_and_sse(maya):
     assert forwarded[-1]["max_tokens"] == 16
 
 
+TOOL = {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
+CALL = {"id": "call_1", "type": "function", "function": {"name": "lookup", "arguments": '{"item":"red"}'}}
+RESULT = {"role": "tool", "tool_call_id": CALL["id"], "content": "red circle"}
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_function_round_trip(maya, monkeypatch, stream):
+    client, _, _, forwarded = maya
+    assistant = {"role": "assistant", "content": None, "tool_calls": [CALL]}
+    deltas = [
+        {"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
+                        "function": {"name": "lookup", "arguments": '{"item":'}}]},
+        {"tool_calls": [{"index": 0, "function": {"arguments": '"red"}'}}]},
+        {},
+    ]
+
+    class FragmentedStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for delta, finish in zip(deltas, (None, None, "tool_calls")):
+                event = json.dumps({"model": "private", "choices": [
+                    {"index": 0, "delta": delta, "finish_reason": finish},
+                ]}).encode()
+                yield b"da"
+                yield b"ta: " + event[:21]
+                yield event[21:] + b"\n\n"
+            yield b"data: [DONE]\n\n"
+
+    def backend(request):
+        body = json.loads(request.content)
+        forwarded.append(body)
+        if body["messages"][-1]["role"] == "tool":
+            return httpx.Response(200, json={"choices": [{"message": {"content": "It is a red circle."}}]})
+        if body["stream"]:
+            return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=FragmentedStream())
+        return httpx.Response(200, json={"model": "private", "choices": [
+            {"message": assistant, "finish_reason": "tool_calls"},
+        ]})
+
+    monkeypatch.setattr("flux3.maya_chat.httpx.AsyncClient", lambda **kw: AsyncClient(
+        **kw, transport=httpx.MockTransport(backend),
+    ))
+    choice = {"type": "function", "function": {"name": "lookup"}}
+    first = client.post(CHAT, json={**PAYLOAD, "tools": [TOOL], "tool_choice": choice, "stream": stream})
+    assert first.status_code == 200
+    assert forwarded[-1]["tools"] == [TOOL]
+    assert forwarded[-1]["tool_choice"] == choice
+    if stream:
+        lines = [line[6:] for line in first.text.splitlines() if line.startswith("data: ")]
+        assert lines[-1] == "[DONE]"
+        chunks = [json.loads(line) for line in lines[:-1]]
+        assert all(chunk["model"] == MODEL for chunk in chunks)
+        choices = [chunk["choices"][0] for chunk in chunks]
+        assert [choice["delta"] for choice in choices] == deltas
+        assert choices[-1]["finish_reason"] == "tool_calls"
+        call, fragment = [choice["delta"]["tool_calls"][0] for choice in choices[:2]]
+        call.pop("index")
+        call["function"]["arguments"] += fragment["function"]["arguments"]
+        assistant = {"role": "assistant", "tool_calls": [call]}
+    else:
+        assert first.json()["model"] == MODEL
+        assert first.json()["choices"][0]["finish_reason"] == "tool_calls"
+        assistant = first.json()["choices"][0]["message"]
+    messages = [*PAYLOAD["messages"], assistant, RESULT]
+    second = client.post(CHAT, json={**PAYLOAD, "messages": messages, "tools": [TOOL], "tool_choice": "none"})
+    assert second.status_code == 200
+    assert second.json()["choices"][0]["message"]["content"] == "It is a red circle."
+    assert forwarded[-1]["messages"] == messages
+    assert forwarded[-1]["tool_choice"] == "none"
+
+
+@pytest.mark.parametrize(("fields", "param"), [
+    ({"tools": [{"type": "web_search"}]}, "tools"),
+    ({"tools": {"type": "function"}}, "tools"),
+    ({"tools": [TOOL, TOOL]}, "tools"),
+    ({"tools": [{"type": "function", "function": {"name": "lookup", "strict": True}}]}, "tools"),
+    ({"tool_choice": "required"}, "tool_choice"),
+    ({"tools": [TOOL], "tool_choice": {"type": "function", "function": {"name": "other"}}}, "tool_choice"),
+    ({"messages": [RESULT]}, "messages"),
+    ({"messages": [{"role": "assistant", "tool_calls": [CALL]}]}, "messages"),
+    ({"messages": [{"role": "assistant", "tool_calls": [{**CALL, "function": {"name": "lookup", "arguments": "[]"}}]}, RESULT]}, "messages"),
+    ({"messages": [{"role": "assistant", "tool_calls": [CALL]}, {**RESULT, "tool_call_id": "other"}]}, "messages"),
+    ({"strata_mcp": True}, "strata_mcp"),
+])
+def test_reject_invalid_tools_before_proxy(maya, fields, param):
+    client, _, _, forwarded = maya
+    response = client.post(CHAT, json={**PAYLOAD, **fields})
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == param
+    assert not forwarded
+
+
 @pytest.mark.parametrize("url", ["https://example.test/image.png", "file:///tmp/image.png", "data:image/png;base64,A"])
 def test_chat_rejects_invalid_image_before_proxy(maya, url):
     client, _, _, forwarded = maya

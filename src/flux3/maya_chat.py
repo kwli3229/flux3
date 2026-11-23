@@ -16,11 +16,68 @@ from flux3.stack import MayaStack
 _MAX_BODY = 16 * 1024 * 1024
 _IMAGE_DATA = re.compile(r"data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", re.ASCII)
 _OPTIONS = {"model", "messages", "stream", "max_tokens", "max_completion_tokens", "temperature",
-            "top_p", "reasoning_effort", "stream_options", "n"}
+            "top_p", "reasoning_effort", "stream_options", "n", "tools", "tool_choice"}
+_TOOL_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 def _invalid(field: str, message: str) -> InvalidRequestError:
     return InvalidRequestError(message, param=field)
+
+
+def _tool_name(value: object) -> bool:
+    return isinstance(value, str) and _TOOL_NAME.fullmatch(value) is not None
+
+
+def _validate_tools(payload: dict) -> None:
+    tools = payload.get("tools", [])
+    if not isinstance(tools, list) or len(tools) > 128:
+        raise _invalid("tools", "tools must be a list of at most 128 functions")
+    names = set()
+    for tool in tools:
+        if not isinstance(tool, dict) or tool.keys() != {"type", "function"} or tool["type"] != "function":
+            raise _invalid("tools", "only function tools are supported")
+        func = tool["function"]
+        if not isinstance(func, dict) or func.keys() - {"name", "description", "parameters", "strict"}:
+            raise _invalid("tools", "invalid function definition")
+        name = func.get("name")
+        if not _tool_name(name) or name in names:
+            raise _invalid("tools", "function names must be valid and unique")
+        if not isinstance(func.get("description", ""), str) or not isinstance(func.get("parameters", {}), dict):
+            raise _invalid("tools", "function description must be text and parameters must be a JSON schema object")
+        if func.get("strict", False) is not False:
+            raise _invalid("tools", "strict function schemas are not supported")
+        names.add(name)
+    choice = payload.get("tool_choice", "auto")
+    if choice in ("auto", "none") or (choice == "required" and names):
+        return
+    if isinstance(choice, dict) and choice.keys() == {"type", "function"} and choice["type"] == "function":
+        function = choice["function"]
+        if isinstance(function, dict) and function.keys() == {"name"}:
+            name = function["name"]
+            if _tool_name(name) and name in names:
+                return
+    raise _invalid("tool_choice", "choose auto, none, required with tools, or a declared function")
+
+
+def _add_tool_calls(calls: object, pending: set[str]) -> None:
+    if not isinstance(calls, list) or not 1 <= len(calls) <= 128:
+        raise _invalid("messages", "tool_calls must contain 1 to 128 function calls")
+    for call in calls:
+        if not isinstance(call, dict) or call.keys() != {"id", "type", "function"} or call["type"] != "function":
+            raise _invalid("messages", "invalid assistant function call")
+        call_id, func = call["id"], call["function"]
+        if not isinstance(call_id, str) or not call_id.strip() or len(call_id) > 256 or call_id in pending:
+            raise _invalid("messages", "tool call IDs must be nonempty and unique within the turn")
+        if (not isinstance(func, dict) or func.keys() != {"name", "arguments"}
+                or not _tool_name(func["name"]) or not isinstance(func["arguments"], str)):
+            raise _invalid("messages", "function calls require a name and JSON arguments string")
+        try:
+            args = json.loads(func["arguments"])
+        except (ValueError, RecursionError) as exc:
+            raise _invalid("messages", "tool call arguments must be a JSON object string") from exc
+        if not isinstance(args, dict):
+            raise _invalid("messages", "tool call arguments must be a JSON object string")
+        pending.add(call_id)
 
 
 async def read_chat(request: Request, stack: MayaStack) -> dict:
@@ -68,13 +125,37 @@ async def read_chat(request: Request, stack: MayaStack) -> dict:
     messages = payload.get("messages")
     if not isinstance(messages, list) or not messages or len(messages) > 128:
         raise _invalid("messages", "messages must contain 1 to 128 messages")
+    _validate_tools(payload)
     image_count = 0
+    pending: set[str] = set()
     for message in messages:
-        if not isinstance(message, dict) or message.keys() != {"role", "content"}:
-            raise _invalid("messages", "each message must have role and content")
-        role, content = message["role"], message["content"]
-        if role not in ("system", "user", "assistant"):
-            raise _invalid("messages", "supported roles are system, user and assistant")
+        if not isinstance(message, dict):
+            raise _invalid("messages", "each message must be an object")
+        role, content = message.get("role"), message.get("content")
+        if role == "tool":
+            call_id = message.get("tool_call_id")
+            if (message.keys() != {"role", "content", "tool_call_id"}
+                    or not isinstance(call_id, str) or call_id not in pending):
+                raise _invalid("messages", "tool result must match a pending assistant tool call")
+            pending.remove(call_id)
+            if isinstance(content, str):
+                continue
+        else:
+            if pending:
+                raise _invalid("messages", "assistant tool calls must be followed by their results")
+            if role not in ("system", "user", "assistant"):
+                raise _invalid("messages", "unsupported message role")
+            fields = {"role", "content"}
+            if role == "assistant":
+                fields |= {"tool_calls", "reasoning_content"}
+                if "reasoning_content" in message and not isinstance(message["reasoning_content"], str):
+                    raise _invalid("messages", "reasoning_content must be text")
+            if message.keys() - fields:
+                raise _invalid("messages", "unsupported message fields")
+            if "tool_calls" in message:
+                _add_tool_calls(message["tool_calls"], pending)
+                if content is None or content == "":
+                    continue
         if isinstance(content, str) and content.strip():
             continue
         if not isinstance(content, list) or not content or len(content) > 32:
@@ -102,6 +183,8 @@ async def read_chat(request: Request, stack: MayaStack) -> dict:
             image_count += 1
             if image_count > 4:
                 raise _invalid("messages", "at most four images are allowed")
+    if pending:
+        raise _invalid("messages", "missing tool results for assistant calls")
     payload.update(model=stack.id, stream=stream, max_tokens=limit)
     return payload
 

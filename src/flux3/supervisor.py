@@ -274,7 +274,7 @@ def start_maya(stack: MayaStack, *, ready_timeout_s: float = 90, poll_s: float =
     }))
     port = free_localhost_port()
     proc = subprocess.Popen(
-        [str(python), str(server), "--engine", "maya", "--config", str(config),
+        [str(python), str(Path(__file__).with_name("maya_server.py")), "--engine", "maya", "--config", str(config),
          "--host", "127.0.0.1", "--port", str(port), "--api-key", ""],
         cwd=root, start_new_session=True,
     )
