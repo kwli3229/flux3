@@ -59,7 +59,10 @@ def test_models_lists_every_stack_with_loaded_flag():
         assert row["loaded"] is (row["id"] == engine.stack_id)
         form = row["form"]
         if row["family"] == "text-maya":
-            assert row["id"] == "inkling-2-mini-ud-q4-xl-maya"
+            assert row["id"] in {
+                "inkling-2-mini-ud-q4-xl-maya",
+                "inkling-2-mini-abliterated-ud-q4-xl-maya",
+            }
             assert row["input_modalities"] == ["text", "image"]
             assert row["output_modalities"] == ["text"]
             assert form == {"family": "text-maya", "context_length": 8192}
