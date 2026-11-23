@@ -123,8 +123,8 @@ async def read_chat(request: Request, stack: MayaStack) -> dict:
     if type(limit) is not int or not 1 <= limit < stack.context:
         raise _invalid("max_tokens", f"token limit must be between 1 and {stack.context - 1}")
     messages = payload.get("messages")
-    if not isinstance(messages, list) or not messages or len(messages) > 128:
-        raise _invalid("messages", "messages must contain 1 to 128 messages")
+    if not isinstance(messages, list) or not messages:
+        raise _invalid("messages", "messages must be a non-empty list")
     _validate_tools(payload)
     image_count = 0
     pending: set[str] = set()

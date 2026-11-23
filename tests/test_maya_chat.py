@@ -65,6 +65,25 @@ def test_chat_json_image_and_sse(maya):
     assert forwarded[-1]["max_tokens"] == 16
 
 
+def test_long_chat_history_is_forwarded(maya):
+    client, _, _, forwarded = maya
+    messages = [
+        {"role": "user" if i % 2 == 0 else "assistant", "content": "Brief turn"}
+        for i in range(257)
+    ]
+    response = client.post(CHAT, json={**PAYLOAD, "messages": messages})
+    assert response.status_code == 200
+    assert forwarded[-1]["messages"] == messages
+
+
+@pytest.mark.parametrize("messages", [[], None, "hello", {}])
+def test_invalid_message_container(maya, messages):
+    client, _, _, forwarded = maya
+    response = client.post(CHAT, json={**PAYLOAD, "messages": messages})
+    assert response.status_code == 400
+    assert not forwarded
+
+
 TOOL = {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
 CALL = {"id": "call_1", "type": "function", "function": {"name": "lookup", "arguments": '{"item":"red"}'}}
 RESULT = {"role": "tool", "tool_call_id": CALL["id"], "content": "red circle"}
