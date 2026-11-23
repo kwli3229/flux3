@@ -90,11 +90,11 @@ Set `"stream": true` in the request for server-sent events. Each completion uses
 }
 ```
 
-The endpoint accepts up to four inline PNG, JPEG, or WebP images per request and has a 16 MiB JSON body limit. It accepts `system`, `user`, `assistant`, and `tool` messages. Only `user` messages may contain images. Image inputs must be inline data URLs. The proxy has a 90-second upstream read timeout and a 180-second total deadline. A disconnect closes the upstream request.
+The endpoint accepts up to four inline PNG, JPEG, or WebP images per request and has a 16 MiB JSON body limit. It accepts `system`, `user`, `assistant`, and `tool` messages. Only `user` messages may contain images. Image inputs must be inline data URLs. The 262,144-token stack uses a 300-second upstream read timeout and a 600-second total deadline. A disconnect closes the upstream request.
 
 Use OpenAI function tools with `tool_choice` set to `auto`, `none`, `required`, or a declared function. The client runs the function and sends its result as a `tool` message with the matching `tool_call_id`. Flux3 forwards the calls and results, including streamed argument deltas. Strict function schemas and server-side tools are unsupported. Tools that return images should return a text description when using this endpoint.
 
-`/health` and `/v1/models` report text and image inputs, text output, and the 8,192-token context. On the Maya stack, generation, image editing, and the dedicated caption endpoint return HTTP 400. Switch back with `POST /v1/stacks/load` and `{"id":"flux-3-klein"}` or another installed stack ID.
+`/health` and `/v1/models` report text and image inputs, text output, and the configured context length. The Flux3 stack configures 262,144 tokens with CPU vision. On the Maya stack, generation, image editing, and the dedicated caption endpoint return HTTP 400. Switch back with `POST /v1/stacks/load` and `{"id":"flux-3-klein"}` or another installed stack ID.
 
 ### Pi coding agent
 
@@ -109,7 +109,7 @@ Add this provider under `providers` in `~/.pi/agent/models.json`. Set `baseUrl` 
     "id": "inkling-2-mini-ud-q4-xl-maya",
     "name": "Inkling 2 Mini (Flux3 Maya)",
     "input": ["text", "image"],
-    "contextWindow": 8192,
+    "contextWindow": 262144,
     "maxTokens": 1024,
     "reasoning": false,
     "samplingParams": {"reasoning_effort": "none"},
@@ -124,9 +124,11 @@ Add this provider under `providers` in `~/.pi/agent/models.json`. Set `baseUrl` 
 }
 ```
 
-With the provider key `flux3-maya`, start Pi with the read tool enabled using `pi --model flux3-maya/inkling-2-mini-ud-q4-xl-maya --tools read`. This stack uses an 8,192-token context shared by prompts, tool definitions, tool results, and generated output.
+With the provider key `flux3-maya`, start Pi with the read tool enabled using `pi --model flux3-maya/inkling-2-mini-ud-q4-xl-maya --tools read`. Set Pi’s context window to match the value in `/health`. Prompts, images, tool definitions, tool results, and generated output share that window.
 
 ## RTX 4090 smoke test
+
+The Flux3 stack loaded with a 262,144-token context and CPU vision. It returned the correct code word from a 257,995-token prompt in 73.18 seconds. The GPU reported 22,470 MiB in use during prefill. Short text, streaming, and inline PNG requests also passed at this context setting.
 
 The standalone server reached `/health` in 3.26 s at 8,192 context with CPU vision. Both `/health` and `/v1/models` returned HTTP 200. All three chat requests returned HTTP 200 and `finish_reason: stop`.
 

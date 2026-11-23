@@ -5,4 +5,4 @@ family = "text-maya"
 # Unsloth layout at bfb41c017f4f78a680505b5d38b5789e886bd31c. See docs/maya-inkling.md.
 model = "inkling-2-mini/maya/Inkling-2-Mini-UD-Q4_K_XL.gguf"
 mmproj = "inkling-2-mini/maya/mmproj-BF16.gguf"
-context = 8192
+context = 262144

@@ -62,7 +62,7 @@ def test_models_lists_every_stack_with_loaded_flag():
             assert row["id"] == "inkling-2-mini-ud-q4-xl-maya"
             assert row["input_modalities"] == ["text", "image"]
             assert row["output_modalities"] == ["text"]
-            assert form == {"family": "text-maya", "context_length": 8192}
+            assert form == {"family": "text-maya", "context_length": 262144}
             continue
         assert row["family"] in {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen"}
         extra_fields = {"video_loras"} if row["id"] == "10eros-max-turbo-beta7" else set()

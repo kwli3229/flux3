@@ -422,8 +422,8 @@ def _stack_from_data(data: dict) -> Stack | MayaStack:
     if family == "text-maya":
         maya = _table(data, "maya")
         context = _need(maya, "context", int, param="maya.context")
-        if type(context) is not int or not 1024 <= context <= 8192:
-            raise InvalidRequestError("maya.context must be between 1024 and 8192", param="maya.context")
+        if type(context) is not int or not 1024 <= context <= 262144:
+            raise InvalidRequestError("maya.context must be between 1024 and 262144", param="maya.context")
         return MayaStack(
             id=_need(data, "id", str, param="id"), family=family,
             model=_need(maya, "model", str, param="maya.model"),

@@ -192,10 +192,12 @@ async def read_chat(request: Request, stack: MayaStack) -> dict:
 class MayaChatResponse(Response):
     """Relay one completion while monitoring disconnects, including during backend prefill."""
 
-    def __init__(self, url: str, payload: dict):
+    def __init__(self, url: str, payload: dict, *, context: int = 8192):
         super().__init__()
         self.url = url
         self.payload = payload
+        self.read_timeout = 300 if context > 8192 else 90
+        self.total_timeout = 600 if context > 8192 else 180
 
     async def __call__(self, scope, receive, send):
         async def watch_disconnect():
@@ -220,8 +222,8 @@ class MayaChatResponse(Response):
     async def _relay(self, scope, receive, send):
         started = False
         try:
-            async with asyncio.timeout(180), httpx.AsyncClient(
-                timeout=httpx.Timeout(90, connect=3), trust_env=False,
+            async with asyncio.timeout(self.total_timeout), httpx.AsyncClient(
+                timeout=httpx.Timeout(self.read_timeout, connect=3), trust_env=False,
             ) as client:
                 async with client.stream("POST", f"{self.url}/v1/chat/completions", json=self.payload) as upstream:
                     if upstream.status_code in (400, 413, 422):

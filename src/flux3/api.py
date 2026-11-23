@@ -233,7 +233,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         payload = await read_chat(request, stack)
         if engine.chat_backend() != (stack, url):
             raise ServerError("active stack changed", status_code=409)
-        return MayaChatResponse(url, payload)
+        return MayaChatResponse(url, payload, context=stack.context)
 
     @app.post("/v1/images/generations")
     async def generations(payload: dict) -> JSONResponse:
