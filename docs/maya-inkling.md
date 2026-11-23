@@ -1,6 +1,6 @@
 # Maya Inkling 2 Mini on RTX 4090
 
-The standalone launcher uses Maya’s SM89 text engine, CPU vision, an 8,192-token context, and no drafter. It serves `inkling-2-mini` at `http://127.0.0.1:18000/v1`. Run installation from the Flux3 checkout or a linked worktree. Builds, the Python environment, and model files live under the primary checkout.
+The standalone launcher uses Maya’s SM89 text engine, CPU vision, an 8,192-token context, and no drafter. It serves `inkling-2-mini` at `http://127.0.0.1:18000/v1`. Run installation from the Flux3 checkout or a linked worktree. Builds, the Python environment, and model files live under the primary checkout. Flux3 also provides the abliterated stack `inkling-2-mini-abliterated-ud-q4-xl-maya` using the same Maya backend and projector.
 
 ## Build
 
@@ -33,7 +33,9 @@ Maya’s text build fetches llama.cpp revision `3cf03257f219afbe7334045ff7c6a06a
 
 ## Download and verify the model
 
-Use the root files at Hugging Face revision `bfb41c017f4f78a680505b5d38b5789e886bd31c`. Revision `5f964ac9dae71e84891176ee676c3b6a38ee510d` has the same filename but uses the mainline `inkling2_loop` GGUF layout at the repository root. The pinned Maya engine expects `inkling2.block_count` and exits when loading that newer layout. The documented b12590 vision helper also rejects `inkling2_loop`. The BF16 projector is byte-identical across these revisions.
+The original stack uses the Unsloth root files at revision `bfb41c017f4f78a680505b5d38b5789e886bd31c`. The abliterated stack uses `onemunanoyo/Inkling-2-Mini-Abliterated-GGUF` at revision `97c9d0175d9ab211a64b5fbd562180a48420b349`, specifically `Inkling-2-Mini-UD-Q4_K_XL-Abliterated.gguf` and the repository's `mmproj-BF16.gguf`. The model is an `inkling2` GGUF with `inkling2.block_count`, loop metadata, and Unsloth's `GGUF_shard_rewrite` tensor layout. Maya's loader supports that layout as well as the older PR #32187 layout; the earlier warning about `inkling2_loop` applies to the incompatible mainline revision, not this verified abliterated file.
+
+The abliterated model SHA-256 is `c825682fa13e891eeef1dddb6b1045a1688e765473971f9a9aff5e3ecd13c2e9`; the BF16 projector SHA-256 is `2c165c78790e78a3f45a2d1e9e931083e52ee69d45ff2a0dc9c281fdf1a666e7`. Keep these files in the shared model cache; weights are not committed.
 
 Run from the Maya checkout with `root` and `engine` set as above.
 
@@ -78,7 +80,7 @@ ax "$FLUX3_URL/v1/chat/completions" --body -H 'Content-Type: application/json' \
   -d '{"model":"inkling-2-mini-ud-q4-xl-maya","messages":[{"role":"user","content":"What is the capital of France?"}],"reasoning_effort":"none","max_tokens":32}'
 ```
 
-Set `"stream": true` in the request for server-sent events. Each completion uses the public stack ID as `model`. For an image request, send the following `messages` entry with the actual base64 bytes in the data URL.
+Set `"stream": true` in the request for server-sent events. Each completion uses the public stack ID as `model`. To use the abliterated stack, load `inkling-2-mini-abliterated-ud-q4-xl-maya`; its API capabilities and image routing are the same as the original Maya stack. For an image request, send the following `messages` entry with the actual base64 bytes in the data URL.
 
 ```json
 {

@@ -1,0 +1,10 @@
+id = "inkling-2-mini-abliterated-ud-q4-xl-maya"
+family = "text-maya"
+
+[maya]
+# onemunanoyo/Inkling-2-Mini-Abliterated-GGUF at revision 97c9d0175d9ab211a64b5fbd562180a48420b349.
+# Q4_K_XL: c825682fa13e891eeef1dddb6b1045a1688e765473971f9a9aff5e3ecd13c2e9
+# Projector: 2c165c78790e78a3f45a2d1e9e931083e52ee69d45ff2a0dc9c281fdf1a666e7
+model = "inkling-2-mini-abliterated/maya/Inkling-2-Mini-UD-Q4_K_XL-Abliterated.gguf"
+mmproj = "inkling-2-mini-abliterated/maya/mmproj-BF16.gguf"
+context = 8192
