@@ -25,7 +25,8 @@ from flux3.metadata import format_export_comment, stamp_jpeg_comment, stamp_mp4_
 from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
 from flux3.schemas import _as_bool, parse_image_request, parse_video_request
-from flux3.stack import list_stacks, load_stack, stack_form
+from flux3.maya_chat import MayaChatResponse, read_chat
+from flux3.stack import MayaStack, list_stacks, load_stack, stack_form
 
 
 def _stack_id(engine: Engine) -> str:
@@ -35,6 +36,17 @@ def _stack_id(engine: Engine) -> str:
 def _require_ready(engine: Engine) -> None:
     if not engine.is_ready():
         raise ServerError("model is still loading", status_code=503)
+
+
+def _maya_capabilities(stack: MayaStack) -> dict:
+    return {"input_modalities": ["text", "image"], "output_modalities": ["text"],
+            "context_length": stack.context}
+
+
+def _require_generator(engine: Engine) -> None:
+    _require_ready(engine)
+    if isinstance(engine.stack, MayaStack):
+        raise InvalidRequestError("this stack supports chat completions only", param="family")
 
 
 def _png_from_job(job: Job) -> bytes:
@@ -122,8 +134,13 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        yield
-        store.stop()
+        try:
+            yield
+        finally:
+            store.stop()
+            close = getattr(engine, "close", None)
+            if close is not None:
+                await asyncio.to_thread(close)
 
     app = FastAPI(title="flux3", lifespan=lifespan)
     app.state.engine = engine
@@ -150,7 +167,11 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
     async def health() -> JSONResponse:
         if not engine.is_ready():
             return JSONResponse(status_code=503, content={"status": "loading"})
-        return JSONResponse({"status": "ok", "model": _stack_id(engine)})
+        payload = {"status": "ok", "model": _stack_id(engine)}
+        stack = getattr(engine, "stack", None)
+        if isinstance(stack, MayaStack):
+            payload.update(family=stack.family, **_maya_capabilities(stack))
+        return JSONResponse(payload)
 
     @app.get("/v1/captions/formats")
     async def caption_formats() -> dict:
@@ -158,7 +179,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
 
     @app.get("/v1/models")
     async def models() -> dict:
-        loaded = _stack_id(engine)
+        loaded = _stack_id(engine) if engine.is_ready() else None
         return {
             "object": "list",
             "data": [
@@ -169,6 +190,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                     "loaded": stack.id == loaded,
                     "family": stack.family,
                     "form": stack_form(stack),
+                    **(_maya_capabilities(stack) if isinstance(stack, MayaStack) else {}),
                 }
                 for stack in list_stacks()
             ],
@@ -202,9 +224,20 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             raise ServerError(str(exc), status_code=503) from exc
         return JSONResponse({"id": stack_id, "status": "ok"})
 
+    @app.post("/v1/chat/completions")
+    async def chat_completions(request: Request) -> Response:
+        _require_ready(engine)
+        if not isinstance(engine.stack, MayaStack):
+            raise InvalidRequestError("chat completions require loading a text-maya stack", param="model")
+        stack, url = engine.chat_backend()
+        payload = await read_chat(request, stack)
+        if engine.chat_backend() != (stack, url):
+            raise ServerError("active stack changed", status_code=409)
+        return MayaChatResponse(url, payload)
+
     @app.post("/v1/images/generations")
     async def generations(payload: dict) -> JSONResponse:
-        _require_ready(engine)
+        _require_generator(engine)
         limits = engine.stack.limits
         family = engine.stack.family
         if family in {"h3v-sdcpp", "h3v-comfy"}:
@@ -237,7 +270,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
 
     @app.post("/v1/images/edits")
     async def edits(request: Request) -> JSONResponse:
-        _require_ready(engine)
+        _require_generator(engine)
         limits = engine.stack.limits
         family = engine.stack.family
         if family in {"h3v-sdcpp", "h3v-comfy"}:
@@ -330,7 +363,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
 
     @app.post("/v1/videos/generations")
     async def video_generations(request: Request) -> JSONResponse:
-        _require_ready(engine)
+        _require_generator(engine)
         family = engine.stack.family
         first_frame = None
         last_frame = None
@@ -416,7 +449,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
 
     @app.post("/v1/images/captions")
     async def captions(request: Request) -> JSONResponse:
-        _require_ready(engine)
+        _require_generator(engine)
         if engine.stack.family == "h3v-comfy":
             raise InvalidRequestError(
                 "caption is not supported on this stack",

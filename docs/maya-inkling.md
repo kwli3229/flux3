@@ -1,0 +1,107 @@
+# Maya Inkling 2 Mini on RTX 4090
+
+The standalone launcher uses Maya’s SM89 text engine, CPU vision, an 8,192-token context, and no drafter. It serves `inkling-2-mini` at `http://127.0.0.1:18000/v1`. Run installation from the Flux3 checkout or a linked worktree. Builds, the Python environment, and model files live under the primary checkout.
+
+## Build
+
+Requires Linux, Git, CMake, Ninja, a C++ compiler, CUDA with `nvcc` on `PATH`, UV, Python 3.10+, and the Hugging Face `hf` CLI. The local build used CUDA 13.5 and CMake 4.5.1.
+
+```bash
+root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+engine="$root/vendor/maya-inkling-mini"
+test -d "$engine/.git" || git clone https://github.com/alesha-pro/maya-inkling-mini.git "$engine"
+cd "$engine"
+git switch --detach fcd523faca0c825131df45100b24eacb47dd2cf1
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DSTRATA_ENABLE_CUDA=ON \
+  -DCMAKE_CUDA_ARCHITECTURES=89 -DSTRATA_BUILD_TESTS=OFF
+cmake --build build -j 8 --target maya-ik2
+
+vision=third_party/llama.cpp-b12590
+test -d "$vision/.git" || git clone --depth 1 --branch b12590 https://github.com/ggml-org/llama.cpp.git "$vision"
+test "$(git -C "$vision" rev-parse HEAD)" = 34ff2e047ce520b1d83bd274bf3ff0bfbc72a69b
+cmake -S tools/vision -B build-vision -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DSTRATA_VISION_CUDA=OFF -DLLAMA_DIR="$engine/$vision"
+cmake --build build-vision -j 8 --target maya-vision
+
+uv venv --allow-existing .venv
+uv pip install --python .venv/bin/python numpy jinja2 regex pyyaml tqdm \
+  requests pillow psutil 'jsonschema>=4.18,<5' huggingface_hub
+```
+
+Maya’s text build fetches llama.cpp revision `3cf03257f219afbe7334045ff7c6a06ac68c627d` for ggml. The CPU vision helper has its own pinned llama.cpp checkout.
+
+## Download and verify the model
+
+Use the root files at Hugging Face revision `bfb41c017f4f78a680505b5d38b5789e886bd31c`. Revision `5f964ac9dae71e84891176ee676c3b6a38ee510d` has the same filename but uses the mainline `inkling2_loop` GGUF layout at the repository root. The pinned Maya engine expects `inkling2.block_count` and exits when loading that newer layout. The documented b12590 vision helper also rejects `inkling2_loop`. The BF16 projector is byte-identical across these revisions.
+
+Run from the Maya checkout with `root` and `engine` set as above.
+
+```bash
+repo=unsloth/Inkling-2-Mini-GGUF
+revision=bfb41c017f4f78a680505b5d38b5789e886bd31c
+assets="$root/models/inkling-2-mini/maya"
+mkdir -p "$assets"
+for name in Inkling-2-Mini-UD-Q4_K_XL.gguf mmproj-BF16.gguf; do
+  path=$(HF_HOME="$root/.hf-cache" HF_HUB_CACHE="$root/.hf-cache/hub" \
+    hf download "$repo" "$name" --revision "$revision" --quiet) || exit 1
+  ln -sfn -- "$path" "$assets/$name"
+done
+(
+  cd "$assets" || exit 1
+  sha256sum --check <<'SHA256'
+e62d463c135ffe283df8d94b279a96ca145ac128b52ce854478613045bf4de15  Inkling-2-Mini-UD-Q4_K_XL.gguf
+2c165c78790e78a3f45a2d1e9e931083e52ee69d45ff2a0dc9c281fdf1a666e7  mmproj-BF16.gguf
+SHA256
+) || exit 1
+.venv/bin/python tools/strata_tokenizer.py --gguf "$assets/Inkling-2-Mini-UD-Q4_K_XL.gguf" \
+  --out ik2 --chat-template tools/ik2/chat_template.jinja --check
+```
+
+The text model is 17,629,759,456 bytes. The projector is 641,805,760 bytes.
+
+## Start
+
+After checking Studio’s job queue and confirming that the GPU is available, run `scripts/start-maya-inkling.sh` from the Flux3 worktree. Use `MAYA_INKLING_PORT` to change the port. The launcher holds `/tmp/flux3-source-gpu.lock` for the server’s lifetime and returns exit code 75 if the lock is busy. The server runs in the foreground and writes to `vendor/maya-inkling-mini/.flux3-logs/server.log`. Stop it with Ctrl+C.
+
+Check `GET /health` and `GET /v1/models` for readiness. Send requests to `POST /v1/chat/completions`. Use `"reasoning_effort": "none"` for short direct answers, `"stream": true` for SSE, and a base64 `image_url` content part followed by a text content part for image input.
+
+## Use through Flux3
+
+After installing the assets above, start Flux3 as usual. To use an installation outside the checkout, set `FLUX3_MAYA_ROOT` to the Maya checkout and `FLUX3_MODELS_DIR` to the directory containing `inkling-2-mini/maya/`. A linked worktree can point these variables at the primary checkout. Flux3 starts Maya on a private loopback port and stops it when switching stacks or shutting down.
+
+```bash
+ax "$FLUX3_URL/v1/stacks/load" --body -H 'Content-Type: application/json' \
+  -d '{"id":"inkling-2-mini-ud-q4-xl-maya"}'
+
+ax "$FLUX3_URL/v1/chat/completions" --body -H 'Content-Type: application/json' \
+  -d '{"model":"inkling-2-mini-ud-q4-xl-maya","messages":[{"role":"user","content":"What is the capital of France?"}],"reasoning_effort":"none","max_tokens":32}'
+```
+
+Set `"stream": true` in the request for server-sent events. Each completion uses the public stack ID as `model`. For an image request, send the following `messages` entry with the actual base64 bytes in the data URL.
+
+```json
+{
+  "role": "user",
+  "content": [
+    {"type": "image_url", "image_url": {"url": "data:image/png;base64,BASE64_BYTES"}},
+    {"type": "text", "text": "What do you see?"}
+  ]
+}
+```
+
+The endpoint accepts up to four inline PNG, JPEG, or WebP images per request and has a 16 MiB JSON body limit. It accepts `system`, `user`, and `assistant` messages. Only `user` messages may contain images. Remote URLs, file paths, and tool calls are rejected. The proxy has a 90-second upstream read timeout and a 180-second total deadline. A disconnect closes the upstream request.
+
+`/health` and `/v1/models` report text and image inputs, text output, and the 8,192-token context. On the Maya stack, generation, image editing, and the dedicated caption endpoint return HTTP 400. Switch back with `POST /v1/stacks/load` and `{"id":"flux-3-klein"}` or another installed stack ID.
+
+## RTX 4090 smoke test
+
+The standalone server reached `/health` in 3.26 s at 8,192 context with CPU vision. Both `/health` and `/v1/models` returned HTTP 200. All three chat requests returned HTTP 200 and `finish_reason: stop`.
+
+| Request | Result | Client time | Engine decode |
+| --- | --- | ---: | ---: |
+| Text | `Paris` | 136 ms total | 179.4 tokens/s |
+| Streaming text | Correctly named red, green, and blue. Received 16 SSE events and `[DONE]`. | 48 ms to first content, 145 ms total | 166.3 tokens/s |
+| Base64 PNG and text | Correctly identified a red circle | 1.68 s total | 169.3 tokens/s |
+
+Sampled peaks were 18,502 MiB of GPU device memory and 18.27 GiB of summed RSS across the server and its two child processes. These are short smoke requests with the files already cached locally.

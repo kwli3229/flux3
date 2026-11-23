@@ -16,8 +16,8 @@ from flux3.lora import LoraSpec, append_lora_tags, resolve_loras, strip_lora_tag
 from flux3.comfy_client import ComfyClient
 from flux3.pup_client import PupClient, load_system_prompts
 from flux3.sd_client import SdClient
-from flux3.stack import Stack, load_stack
-from flux3.supervisor import ChildServers, start_children
+from flux3.stack import MayaStack, Stack, load_stack
+from flux3.supervisor import ChildServers, start_children, start_maya
 from flux3.weights import download_weights
 
 
@@ -44,7 +44,9 @@ class VideoResult:
 
 class Engine(Protocol):
     stack_id: str
-    stack: Stack
+    stack: Stack | MayaStack
+
+    def chat_backend(self) -> tuple[MayaStack, str]: ...
 
     def is_ready(self) -> bool: ...
 
@@ -119,12 +121,12 @@ class GGUFEngine:
         self._pup: PupClient | None = None
         self._sd: SdClient | None = None
         self._comfy: ComfyClient | None = None
-        self._stack: Stack | None = None
+        self._stack: Stack | MayaStack | None = None
         self.stack_id = MODEL_ID
         atexit.register(self.close)
 
     @property
-    def stack(self) -> Stack:
+    def stack(self) -> Stack | MayaStack:
         if self._stack is None:
             raise ServerError("model is still loading", status_code=503)
         return self._stack
@@ -162,8 +164,23 @@ class GGUFEngine:
             self._comfy = None
             self._load_unlocked(stack)
 
-    def _load_unlocked(self, stack: Stack) -> None:
+    def chat_backend(self) -> tuple[MayaStack, str]:
+        children, stack = self._children, self._stack
+        if not self._ready or children is None or not children.alive():
+            raise ServerError("model is still loading", status_code=503)
+        if not isinstance(stack, MayaStack) or not children.maya_url:
+            raise InvalidRequestError("chat completions require loading a text-maya stack", param="model")
+        return stack, children.maya_url
+
+    def _load_unlocked(self, stack: Stack | MayaStack) -> None:
+        self._ready = False
         try:
+            if isinstance(stack, MayaStack):
+                self._children = start_maya(stack)
+                self.stack_id = stack.id
+                self._stack = stack
+                self._ready = True
+                return
             weights = download_weights(stack)
             children = start_children(stack, weights)
             self._children = children
@@ -184,10 +201,10 @@ class GGUFEngine:
                 self._comfy = None
             self.stack_id = stack.id
         except ServerError:
-            self.close()
+            self._close_unlocked()
             raise
         except Exception as exc:
-            self.close()
+            self._close_unlocked()
             raise ServerError(f"failed to start GGUF engines: {exc}", status_code=503) from exc
         self._stack = stack
         self._ready = True
@@ -224,6 +241,10 @@ class GGUFEngine:
                     output_format='mp4', mime_type='video/mp4', data=[{'revised_prompt':prompt}])
 
     def close(self) -> None:
+        with self._lock:
+            self._close_unlocked()
+
+    def _close_unlocked(self) -> None:
         self._ready = False
         if self._children is not None:
             self._children.stop()

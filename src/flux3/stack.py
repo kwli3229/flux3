@@ -9,7 +9,7 @@ from flux3.errors import InvalidRequestError
 from flux3.sizes import SizeError, parse_size
 from flux3.video import parse_video_size
 
-_FAMILIES = {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen"}
+_FAMILIES = {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen", "text-maya"}
 _KLEIN_MIX_WEIGHTS = ("checkpoint_repo", "checkpoint_file")
 _SDXL_MIX_WEIGHTS = ("te_repo", "te_file", "dit_repo", "dit_file", "vae_repo", "vae_file")
 _H3_MIX_WEIGHTS = _KLEIN_MIX_WEIGHTS
@@ -164,7 +164,18 @@ class Stack:
         return repo_root() / self.comfy.workflow
 
 
-def stack_form(stack: Stack) -> dict:
+@dataclass(frozen=True)
+class MayaStack:
+    id: str
+    family: str
+    model: str
+    mmproj: str
+    context: int
+
+
+def stack_form(stack: Stack | MayaStack) -> dict:
+    if isinstance(stack, MayaStack):
+        return {"family": stack.family, "context_length": stack.context}
     comfy = stack.family == "h3v-comfy"
     form = {
         "min_steps": stack.limits.min_steps,
@@ -401,12 +412,22 @@ def _parse_embeddings(data: dict) -> tuple[StackEmbedding, ...]:
     return tuple(parsed)
 
 
-def _stack_from_data(data: dict) -> Stack:
+def _stack_from_data(data: dict) -> Stack | MayaStack:
     family = _need(data, "family", str, param="family")
     if family not in _FAMILIES:
         raise InvalidRequestError(
-            "family must be klein, sdxl, h3, h3v-sdcpp, h3v-comfy, or qwen",
+            f"family must be one of {', '.join(sorted(_FAMILIES))}",
             param="family",
+        )
+    if family == "text-maya":
+        maya = _table(data, "maya")
+        context = _need(maya, "context", int, param="maya.context")
+        if type(context) is not int or not 1024 <= context <= 8192:
+            raise InvalidRequestError("maya.context must be between 1024 and 8192", param="maya.context")
+        return MayaStack(
+            id=_need(data, "id", str, param="id"), family=family,
+            model=_need(maya, "model", str, param="maya.model"),
+            mmproj=_need(maya, "mmproj", str, param="maya.mmproj"), context=context,
         )
     weights = _table(data, "weights")
     limits = _table(data, "limits")
@@ -696,7 +717,7 @@ def _comfy_stack(data: dict, weights: dict, limits: dict) -> Stack:
     )
 
 
-def _load_stack_file(path: Path) -> Stack:
+def _load_stack_file(path: Path) -> Stack | MayaStack:
     try:
         data = tomllib.loads(path.read_text())
     except (OSError, tomllib.TOMLDecodeError) as exc:
@@ -707,11 +728,11 @@ def _load_stack_file(path: Path) -> Stack:
         raise InvalidRequestError(f"{path.name}: {exc.message}", param=exc.param) from exc
 
 
-def list_stacks() -> list[Stack]:
+def list_stacks() -> list[Stack | MayaStack]:
     root = stacks_dir()
     if not root.is_dir():
         return []
-    stacks: list[Stack] = []
+    stacks: list[Stack | MayaStack] = []
     for path in sorted(root.glob("*.toml")):
         try:
             stacks.append(_load_stack_file(path))
@@ -731,7 +752,7 @@ def _declared_id(path: Path) -> str | None:
     return path.stem
 
 
-def load_stack(stack_id: str) -> Stack:
+def load_stack(stack_id: str) -> Stack | MayaStack:
     root = stacks_dir()
     target_error: InvalidRequestError | None = None
     if root.is_dir():

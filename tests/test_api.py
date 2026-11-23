@@ -57,8 +57,14 @@ def test_models_lists_every_stack_with_loaded_flag():
         assert row["object"] == "model"
         assert row["owned_by"] == "flux3"
         assert row["loaded"] is (row["id"] == engine.stack_id)
-        assert row["family"] in {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen"}
         form = row["form"]
+        if row["family"] == "text-maya":
+            assert row["id"] == "inkling-2-mini-ud-q4-xl-maya"
+            assert row["input_modalities"] == ["text", "image"]
+            assert row["output_modalities"] == ["text"]
+            assert form == {"family": "text-maya", "context_length": 8192}
+            continue
+        assert row["family"] in {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen"}
         extra_fields = {"video_loras"} if row["id"] == "10eros-max-turbo-beta7" else set()
         assert set(form) - extra_fields == {
             "min_steps",

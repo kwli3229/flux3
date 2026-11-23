@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
+import signal
 import socket
 import subprocess
 import time
@@ -11,7 +13,7 @@ import httpx
 
 from flux3.errors import ServerError
 from flux3.lora import embedding_dir, hires_upscaler_dir, lora_dir, models_dir
-from flux3.stack import Stack
+from flux3.stack import MayaStack, Stack
 from flux3.weights import WeightPaths
 
 
@@ -66,13 +68,26 @@ class ChildServers:
     sd_url: str
     comfy: subprocess.Popen | None = None
     comfy_url: str = ""
+    maya: subprocess.Popen | None = None
+    maya_url: str = ""
 
     def stop(self) -> None:
+        if self.maya is not None:
+            try:
+                _stop_proc(self.maya)
+            finally:
+                # Also reap the engine and vision worker on abnormal server exit.
+                try:
+                    os.killpg(self.maya.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
         for proc in (self.llama, self.sd, self.comfy):
             if proc is not None:
                 _stop_proc(proc)
 
     def alive(self) -> bool:
+        if self.maya is not None:
+            return self.maya.poll() is None
         if self.comfy is not None:
             return self.comfy.poll() is None
         return (
@@ -227,6 +242,48 @@ def start_children(
         for proc_name, proc in procs:
             _raise_if_exited(proc_name, proc)
     except Exception:
+        children.stop()
+        raise
+    return children
+
+
+def start_maya(stack: MayaStack, *, ready_timeout_s: float = 90, poll_s: float = 0.25) -> ChildServers:
+    root = Path(os.environ.get("FLUX3_MAYA_ROOT") or repo_root() / "vendor/maya-inkling-mini").resolve()
+    model = (models_dir() / stack.model).resolve()
+    mmproj = (models_dir() / stack.mmproj).resolve()
+    python = root / ".venv/bin/python"
+    server = root / "serve/server.py"
+    engine = root / "build/maya-ik2"
+    vision = root / "build-vision/bin/maya-vision"
+    tokenizer = root / "ik2/tokenizer"
+    for path in (model, mmproj, python, server, engine, vision, tokenizer):
+        if not path.exists():
+            raise ServerError(f"Maya asset missing at {path}; see docs/maya-inkling.md", status_code=503)
+    state = root / ".flux3-logs"
+    state.mkdir(exist_ok=True)
+    config = state / "flux3-maya.json"
+    config.write_text(json.dumps({
+        "exe": str(engine),
+        "args": ["--model", str(model), "--max-context", str(stack.context)],
+        "env": {"IK2_KV": "fp8", "IK2_GATE_TILE": "64", "IK2_GATE_BF16": "1",
+                "IK2_Q8_UNROLL": "1", "IK2_BATCH_PREFILL": "1"},
+        "log": str(state / "flux3-maya.log"),
+        "tokenizer": str(tokenizer), "model_name": stack.id,
+        "vision": {"exe": str(vision), "mmproj": str(mmproj), "model": str(model),
+                   "gpu": False, "resident": True},
+    }))
+    port = free_localhost_port()
+    proc = subprocess.Popen(
+        [str(python), str(server), "--engine", "maya", "--config", str(config),
+         "--host", "127.0.0.1", "--port", str(port), "--api-key", ""],
+        cwd=root, start_new_session=True,
+    )
+    url = f"http://127.0.0.1:{port}"
+    children = ChildServers(None, None, "", "", maya=proc, maya_url=url)
+    try:
+        _wait_http(f"{url}/health", lambda r: r.status_code == 200 and r.json().get("model") == stack.id,
+                   timeout_s=ready_timeout_s, poll_s=poll_s, name="Maya", procs=(("Maya", proc),))
+    except BaseException:
         children.stop()
         raise
     return children
