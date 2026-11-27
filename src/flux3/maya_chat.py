@@ -10,7 +10,7 @@ import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
-from flux3.errors import InvalidRequestError, ServerError, error_body
+from flux3.errors import Flux3Error, InvalidRequestError, ServerError, error_body
 from flux3.stack import MayaStack
 
 _MAX_BODY = 16 * 1024 * 1024
@@ -204,7 +204,7 @@ class MayaChatResponse(Response):
         try:
             with self.backend_guard:
                 await self._respond(scope, receive, send)
-        except ServerError as exc:
+        except Flux3Error as exc:
             await JSONResponse(error_body(exc), status_code=exc.status_code)(scope, receive, send)
 
     async def _respond(self, scope, receive, send):

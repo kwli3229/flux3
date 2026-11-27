@@ -263,7 +263,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             raise ServerError("active stack changed", status_code=409)
         @contextmanager
         def keep_backend():
-            with store.reserve_engine():
+            with store.reserve_chat():
                 if engine.chat_backend() != (stack, url):
                     raise ServerError("active stack changed", status_code=409)
                 yield

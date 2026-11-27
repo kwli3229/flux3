@@ -48,6 +48,8 @@ eval "$(./start.sh completion zsh)"
 
 Render submissions accept `model` (a stack ID), validate against that stack, and retain their target and request settings in FIFO order. Omitting `model` uses the currently ready stack. The worker finishes each job before loading the next job's stack, reuses matching loaded stacks, and keeps the last stack resident when idle. Explicit-model jobs can be queued during loading (`GET /health` returns 503). Manual stack changes, captions, and Maya chat return 409 when the engine is busy; active direct operations hold queued renders until they finish. A failed stack load fails that job and the queue continues.
 
+Chat admits up to **8 outstanding requests** against the loaded Maya backend, which schedules their inference. The ninth returns HTTP 429. Admitted requests keep Maya resident until their responses finish or disconnect. Once a render is queued, new chat requests return 409 so the render can proceed after existing chats finish. This does not enable eight simultaneous GPU decodes; existing backend scheduling and request timeouts still apply.
+
 CLI `generate` / `edit` need this server; they do not load models in-process. `./start.sh start` sets `HF_HOME` (default `.hf-cache`), `HF_HUB_DISABLE_XET=1`, and unsets `HF_ENDPOINT` / `HF_HUB_OFFLINE`.
 
 ## Config

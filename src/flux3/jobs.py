@@ -110,12 +110,31 @@ class JobStore:
         self._thread: threading.Thread | None = None
         self._engine: Engine | None = None
         self._engine_reserved = False
+        self._chat_requests = 0
+
+    @contextmanager
+    def reserve_chat(self):
+        """Share the loaded chat backend, keeping it resident for all admitted requests."""
+        with self._cv:
+            if self._chat_requests >= 8:
+                raise RateLimitError("at most 8 chat requests may be outstanding")
+            if self._engine_reserved or self._queue or any(
+                job.status == "running" for job in self._jobs.values()
+            ):
+                raise ServerError("engine is busy; wait until idle", status_code=409)
+            self._chat_requests += 1
+        try:
+            yield
+        finally:
+            with self._cv:
+                self._chat_requests -= 1
+                self._cv.notify_all()
 
     @contextmanager
     def reserve_engine(self):
         """Keep direct API operations and queued renders from changing each other's stack."""
         with self._cv:
-            if self._engine_reserved or self._queue or any(
+            if self._engine_reserved or self._chat_requests or self._queue or any(
                 job.status == "running" for job in self._jobs.values()
             ):
                 raise ServerError("engine is busy; queue a render with model or wait until idle", status_code=409)
@@ -302,7 +321,7 @@ class JobStore:
 
     def _take(self) -> Job | None:
         with self._cv:
-            while (not self._queue or self._engine_reserved) and not self._stop.is_set():
+            while (not self._queue or self._engine_reserved or self._chat_requests) and not self._stop.is_set():
                 self._expire_locked()
                 self._cv.wait(timeout=60)
             self._expire_locked()
