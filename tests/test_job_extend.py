@@ -40,9 +40,9 @@ def test_extend_uses_parent_prompt_then_instruction_and_survives_restart(monkeyp
             if i:
                 assert client.get(f'/v1/jobs/{parent_id}/jpeg').content == b'poster:raw clip'
             if i==0:
-                res=client.post(url,json={'prompt':instruction})
+                res=client.post(url,json={'prompt':instruction,'refiner_steps':3})
             else:
-                res=client.post(url,data={'prompt':instruction,'ancestor_depth':'null','refiner':'synctile'},
+                res=client.post(url,data={'prompt':instruction,'ancestor_depth':'null','refiner':'synctile','refiner_steps':'4'},
                                 files={'ref_image':('bird.png',tiny_png_bytes(),'image/png')})
             assert res.status_code==202, res.text
             location=res.headers['Location']
@@ -58,6 +58,7 @@ def test_extend_uses_parent_prompt_then_instruction_and_survives_restart(monkeyp
             assert seen[-1]['prompt']==expected and seen[-1]['extension_prompt']==instruction
             assert seen[-1]['ancestor_depth']==('all' if i==0 else None)
             assert len(seen[-1]['still_bytes'])==i
+            assert seen[-1]['refiner_steps'] == 3+i
             assert seen[-1]['refiner'] == ('synctile' if i else None)
             poster = client.get(location+'/jpeg')
             assert poster.headers['content-type'] == 'image/jpeg' and poster.content == b'poster:raw clip'

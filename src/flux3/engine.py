@@ -105,6 +105,7 @@ class Engine(Protocol):
         ref_images: list[Image.Image] | None = None,
         loras: tuple[LoraSpec, ...] = (),
         refiner: str | None = None,
+        refiner_steps: int | None = None,
     ) -> VideoResult: ...
 
 
@@ -373,6 +374,7 @@ class GGUFEngine:
         ref_images: list[Image.Image] | None = None,
         loras: tuple[LoraSpec, ...] = (),
         refiner: str | None = None,
+        refiner_steps: int | None = None,
     ) -> VideoResult:
         with self._lock:
             children = self._children
@@ -401,6 +403,7 @@ class GGUFEngine:
                         mode=mode,
                         ref_images=ref_images,
                         **({'refiner': refiner} if refiner else {}),
+                        **({'refiner_steps': refiner_steps} if refiner_steps is not None else {}),
                         loras=loras,
                     )
                     source_id = comfy.last_source_id

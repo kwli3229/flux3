@@ -132,6 +132,7 @@ class ComfyLora:
 class StackComfy:
     workflow: str = ""
     refiner: str = "mmh3"
+    refiner_steps: int = 6
     tile_cols: int = 1
     tile_rows: int = 1
     tile_overlap: int = 0
@@ -196,6 +197,7 @@ def stack_form(stack: Stack | MayaStack) -> dict:
         "tile_fade": stack.comfy.tile_fade if comfy else None,
         "masked_area_noise": stack.comfy.masked_area_noise if comfy else None,
         "ref_image_size": stack.comfy.ref_image_size if comfy else None,
+        "refiner_steps": stack.comfy.refiner_steps if comfy else None,
         "caption_format": None if comfy else stack.pup.caption_format,
     }
     if comfy and stack.comfy.loras:
@@ -651,9 +653,15 @@ def _parse_comfy(comfy: dict, workflow: str) -> StackComfy:
     refiner = comfy.get('refiner', 'mmh3')
     if refiner not in ('mmh3', 'synctile'):
         raise InvalidRequestError('expected mmh3 or synctile', param='comfy.refiner')
+    refiner_steps = _optional(comfy, "refiner_steps", int, param="comfy.refiner_steps")
+    if refiner_steps is None:
+        refiner_steps = 6
+    if not 1 <= refiner_steps <= 12 or "refiner_steps" in comfy and type(comfy["refiner_steps"]) is not int:
+        raise InvalidRequestError("comfy.refiner_steps must be an integer from 1 to 12", param="comfy.refiner_steps")
     return StackComfy(
         workflow=workflow,
         refiner=refiner,
+        refiner_steps=refiner_steps,
         tile_cols=cols,
         tile_rows=rows,
         tile_overlap=overlap,

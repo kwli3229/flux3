@@ -18,6 +18,7 @@ class Continuation(BaseModel):
     seed: int | None = Field(default=None, ge=0, le=2**63-1)
     overlap_frames: Literal[22, 39, 56] = DEFAULT_LONGTAKE_OVERLAP
     refiner: Literal['mmh3', 'synctile'] | None = None
+    refiner_steps: int | None = Field(default=None, ge=1, le=12)
     preserve_parent_stills: bool = True
     ancestor_depth: Literal[1, 2, 'all'] | None = 'all'
 
@@ -51,7 +52,7 @@ async def parse_extension(request: Request):
                         stills.append(raw)
                     else:
                         if not isinstance(value,str) or key in data: raise ValueError('invalid or duplicate form field')
-                        if key in ('video_frames','overlap_frames','seed'): value=int(value)
+                        if key in ('video_frames','overlap_frames','seed','refiner_steps'): value=int(value)
                         elif key=='ancestor_depth' and value!='all': value=None if value=='null' else int(value)
                         elif key=='preserve_parent_stills':
                             if value not in ('true','false'): raise ValueError('expected true or false')

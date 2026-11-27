@@ -116,6 +116,9 @@
           <label id="refiner-wrap" hidden>Upscale method
             <select id="refiner"><option value="">Default (MMH3)</option><option value="mmh3">Original (MMH3)</option><option value="synctile">SyncTile</option></select>
           </label>
+          <label id="refiner-steps-wrap" hidden>Refiner steps
+            <input id="refiner-steps" type="number" min="1" max="12" step="1" value="1" required>
+          </label>
           <label id="video-lora-wrap" hidden>Video style
             <select id="video-lora">
               <option value="base">Base only</option>
@@ -185,6 +188,8 @@
       <textarea id="extend-instruction" rows="4" required placeholder="What happens next?"></textarea>
       <label for="extend-frames">Extension length (H3-aligned frames)</label>
       <input id="extend-frames" type="number" min="39" max="362" step="1" value="141" required>
+      <label for="extend-refiner-steps">Refiner steps</label>
+      <input id="extend-refiner-steps" type="number" min="1" max="12" step="1" value="1" required>
       <p id="extend-timing" role="status"></p>
       <div class="extend-actions">
         <button type="submit" value="cancel">Cancel</button>

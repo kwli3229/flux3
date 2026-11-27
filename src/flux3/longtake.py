@@ -141,7 +141,7 @@ def private_worker(paths, overlap_frames=OVERLAP):
 
 def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
            stills=(), preserve_parent_stills=True, ancestor_depth=None, overlap_frames=OVERLAP,
-           extension_prompt=None, refiner=None, resident_client=None):
+           extension_prompt=None, refiner=None, refiner_steps=None, resident_client=None):
     if overlap_frames not in (22, 39, 56) or frames <= overlap_frames:
         raise ValueError('choose 22, 39 or 56 overlap frames and a longer child')
     if not prompt.strip() or not (39 <= frames <= 362 and (frames-5) % 17 == 0):
@@ -160,10 +160,11 @@ def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
             with Image.open(BytesIO(png)) as image:
                 name,data=client._upload_image(image, f'longtake-{index}.png')
             names.append(name); inputs.append((name,data)); origins.append({**origin, 'name':name})
-        path = load_stack(STACK).workflow_path(); old = m['workflow']; dims=old['164']['inputs']
+        stack = load_stack(STACK); path = stack.workflow_path(); old = m['workflow']; dims=old['164']['inputs']
         g=patch_workflow(load_workflow(path), prompt=prompt,width=dims['width'],height=dims['height'],
                          steps=old['124']['inputs']['steps'],frames=frames,seed=seed,
-                         mode='reference' if names else 'generate',ref_image_names=names,ref_image_size='match')
+                         mode='reference' if names else 'generate',ref_image_names=names,ref_image_size='match',
+                         refiner_steps=stack.comfy.refiner_steps if refiner_steps is None else refiner_steps)
         # Retain the parent's configured model-only style chain, independent of its image conditioning.
         model_link = old['173']['inputs']['model']
         style_nodes = []

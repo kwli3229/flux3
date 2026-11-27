@@ -379,6 +379,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                 "steps": form.get("steps"),
                 "video_frames": form.get("video_frames"),
                 "refiner": form.get("refiner"),
+                                "refiner_steps": form.get("refiner_steps"),
                 "mode": form.get("mode"),
                 "lora": form.getlist("lora"),
             }
@@ -413,6 +414,14 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                 raise InvalidRequestError("json body is required", param="body") from trans
             if not isinstance(payload, dict):
                 raise InvalidRequestError("json body is required", param="body")
+        refiner_steps = payload.get('refiner_steps')
+        if isinstance(refiner_steps, str) and request.headers.get('content-type', '').startswith('multipart/form-data'):
+            try:
+                refiner_steps = int(refiner_steps)
+            except ValueError:
+                raise InvalidRequestError('refiner_steps must be an integer from 1 to 12', param='refiner_steps')
+        if refiner_steps is not None and (family != 'h3v-comfy' or type(refiner_steps) is not int or not 1 <= refiner_steps <= 12):
+            raise InvalidRequestError('refiner_steps must be an integer from 1 to 12 on 10Eros', param='refiner_steps')
         refiner = payload.get('refiner')
         if refiner is not None and (family != 'h3v-comfy' or refiner not in ('mmh3', 'synctile')):
             raise InvalidRequestError('refiner must be mmh3 or synctile on 10Eros', param='refiner')
@@ -443,6 +452,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             mode=req.mode,
             ref_images=ref_images or None,
             refiner=refiner,
+            refiner_steps=refiner_steps,
             stack=_stack_id(engine),
         )
         return _job_response(store, job, status_code=202)

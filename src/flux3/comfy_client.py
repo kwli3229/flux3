@@ -63,6 +63,7 @@ def patch_workflow(
     tile_fade: int = 64,
     masked_area_noise: float = 0.08,
     ref_image_size: str = "max",
+    refiner_steps: int = 6,
 ) -> dict:
     graph = copy.deepcopy(workflow)
     duration = round(frames / 24, 4)
@@ -145,9 +146,10 @@ def patch_workflow(
         if class_type == "RandomNoise" and seed is not None:
             if "noise_seed" in inputs and not _is_link(inputs.get("noise_seed")):
                 inputs["noise_seed"] = seed
-        if class_type == "BasicScheduler" and "stage 2" not in title:
+        if class_type == "BasicScheduler":
+            is_stage2 = "stage 2" in title
             if "steps" in inputs and not _is_link(inputs.get("steps")):
-                inputs["steps"] = steps
+                inputs["steps"] = refiner_steps if is_stage2 else steps
         if seed is not None and "seed" in inputs and not _is_link(inputs.get("seed")):
             inputs["seed"] = seed
     if any(spec.strength for spec in loras):
@@ -454,6 +456,7 @@ class ComfyClient:
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
         refiner: str | None = None,
+        refiner_steps: int | None = None,
         loras: tuple[LoraSpec, ...] = (),
     ) -> tuple[bytes, bytes, int, int, str | None]:
         self._last_source_id = None
@@ -498,6 +501,7 @@ class ComfyClient:
             tile_fade=tiles.tile_fade,
             masked_area_noise=tiles.masked_area_noise,
             ref_image_size=tiles.ref_image_size,
+            refiner_steps=tiles.refiner_steps if refiner_steps is None else refiner_steps,
         )
         if (refiner or tiles.refiner) == 'synctile':
             from flux3.synctile import configure_synctile

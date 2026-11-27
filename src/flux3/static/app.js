@@ -24,6 +24,8 @@ const downloadJpeg = document.getElementById("download-jpeg");
 const downloadPng = document.getElementById("download-png");
 const downloadMp4 = document.getElementById("download-mp4");
 const refinerEl = document.getElementById("refiner");
+const refinerStepsEl = document.getElementById("refiner-steps");
+const extendRefinerSteps = document.getElementById("extend-refiner-steps");
 const extendVideo = document.getElementById("extend-video");
 const extendDialog = document.getElementById("extend-dialog");
 const extendForm = document.getElementById("extend-form");
@@ -54,6 +56,7 @@ extendVideo.addEventListener("click", (event) => {
   extendParentPrompt.value = extendPrompt;
   extendInstruction.value = "";
   extendFrames.value = extendFrames.defaultValue;
+  extendRefinerSteps.value = refinerStepsEl.value;
   updateExtendTiming();
   if (typeof extendDialog.showModal === "function") extendDialog.showModal();
   extendInstruction.focus();
@@ -82,6 +85,7 @@ extendForm.addEventListener("submit", async (event) => {
     const videoFrames = 5 + 17 * Math.ceil((requested - 5) / 17);
     const body = {prompt, video_frames: videoFrames};
     if (refinerEl.value) body.refiner = refinerEl.value;
+    body.refiner_steps = Number(extendRefinerSteps.value);
     const res = await fetch(`/v1/jobs/${parent}/extend`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     const job = await res.json();
     if (!res.ok) throw new Error(job.error?.message || res.statusText);
@@ -1383,6 +1387,9 @@ function applyForm(form) {
   stackForm = form;
   document.getElementById("image-lora-wrap").hidden = isVideoStack();
   document.getElementById("refiner-wrap").hidden = form.family !== "h3v-comfy";
+  document.getElementById("refiner-steps-wrap").hidden = form.family !== "h3v-comfy";
+  refinerStepsEl.disabled = form.family !== "h3v-comfy";
+  refinerStepsEl.value = form.refiner_steps ?? 6;
   const videoLoras = form.video_loras ?? [];
   videoLoraWrap.hidden = videoLoras.length === 0;
   videoLoraEl.replaceChildren(new Option("Base only", "base"));
@@ -1856,6 +1863,7 @@ form.addEventListener("submit", async (event) => {
         if (frames) data.append("video_frames", String(frames));
         if (videoLora) data.append("lora", videoLora);
         if (refinerEl.value) data.append("refiner", refinerEl.value);
+        data.append("refiner_steps", refinerStepsEl.value);
         for (const file of refFiles) data.append("ref_image", file);
         res = await fetch("/v1/videos/generations", { method: "POST", body: data });
       } else if (isComfyVideo() && refFiles.length) {
@@ -1867,6 +1875,7 @@ form.addEventListener("submit", async (event) => {
         if (frames) data.append("video_frames", String(frames));
         if (videoLora) data.append("lora", videoLora);
         if (refinerEl.value) data.append("refiner", refinerEl.value);
+        data.append("refiner_steps", refinerStepsEl.value);
         data.append("first_frame", refFiles[0]);
         if (refFiles[1]) data.append("last_frame", refFiles[1]);
         res = await fetch("/v1/videos/generations", { method: "POST", body: data });
@@ -1877,6 +1886,7 @@ form.addEventListener("submit", async (event) => {
         if (seedRaw !== "") body.seed = Number(seedRaw);
         if (frames) body.video_frames = frames;
         if (videoLora) body.lora = videoLora;
+        if (isComfyVideo()) body.refiner_steps = Number(refinerStepsEl.value);
         if (isComfyVideo() && refinerEl.value) body.refiner = refinerEl.value;
         res = await fetch("/v1/videos/generations", {
           method: "POST",

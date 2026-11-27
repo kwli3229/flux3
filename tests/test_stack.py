@@ -107,6 +107,7 @@ def test_stack_form_klein_nulls_unsupported_fields():
         "tile_fade": None,
         "masked_area_noise": None,
         "ref_image_size": None,
+        "refiner_steps": None,
         "caption_format": "default",
     }
 
@@ -133,6 +134,7 @@ def test_stack_form_sdxl_uses_stack_limits_and_negative():
         "tile_fade": None,
         "masked_area_noise": None,
         "ref_image_size": None,
+        "refiner_steps": None,
         "caption_format": "default",
     }
     assert form["negative_prompt"] == "sdxl_cyberrealistic_simpleneg"
@@ -267,11 +269,13 @@ def test_load_shipped_10eros_comfy():
     assert stack.comfy.tile_rows == 1
     assert stack.comfy.tile_overlap == 128
     assert stack.comfy.tile_fade == 64
+    assert stack.comfy.refiner_steps == 1
     assert stack.comfy.masked_area_noise == 0.08
     assert form["tile_cols"] == 2
     assert form["tile_rows"] == 1
     assert form["tile_overlap"] == 128
     assert form["tile_fade"] == 64
+    assert form["refiner_steps"] == 1
     assert form["masked_area_noise"] == 0.08
     assert stack.comfy.ref_image_size == "max"
     assert form["ref_image_size"] == "max"

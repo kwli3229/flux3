@@ -10,6 +10,7 @@ tile_overlap = 128
 tile_fade = 64
 masked_area_noise = 0.08
 ref_image_size = "max"
+refiner_steps = 1
 [[comfy.loras]]
 id = "seedreamstyle"
 label = "Seedreamstyle"

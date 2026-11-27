@@ -88,6 +88,7 @@ def test_models_lists_every_stack_with_loaded_flag():
             "tile_fade",
             "masked_area_noise",
             "ref_image_size",
+            "refiner_steps",
             "caption_format",
         }
     klein = next(row for row in body["data"] if row["id"] == "flux-3-klein")
@@ -117,6 +118,7 @@ def test_models_form_follows_each_stack():
         "tile_fade": None,
         "masked_area_noise": None,
         "ref_image_size": None,
+        "refiner_steps": None,
         "caption_format": "default",
     }
     assert xl["form"]["min_steps"] == 8
@@ -1635,7 +1637,7 @@ def test_video_comfy_forwards_seedreamstyle_lora(multipart):
     engine.switch("10eros-max-turbo-beta7")
     client = TestClient(create_app(engine))
     name = "Seedreamstyle_H3_Resume_6K.safetensors"
-    fields = {"prompt": "seedreamstyle. A fox in snow", "lora": f"{name}:0.5"}
+    fields = {"prompt": "seedreamstyle. A fox in snow", "lora": f"{name}:0.5", "refiner_steps": 4}
     if multipart:
         response = client.post(
             "/v1/videos/generations", data=fields,
@@ -1647,8 +1649,20 @@ def test_video_comfy_forwards_seedreamstyle_lora(multipart):
     done = _wait_job(client, response.json()["id"])
     assert done["status"] == "succeeded"
     spec, = engine.video_calls[0]["loras"]
+    assert engine.video_calls[0]["refiner_steps"] == 4
     assert (spec.name, spec.strength) == (name, 0.5)
     assert done["result"]["data"][0]["revised_prompt"] == fields["prompt"]
+
+
+@pytest.mark.parametrize("value", [0, 13, True, 3.5, "3"])
+def test_video_rejects_invalid_refiner_steps(value):
+    engine = FakeEngine()
+    engine.switch("10eros-max-turbo-beta7")
+    client = TestClient(create_app(engine))
+    response = client.post("/v1/videos/generations", json={"prompt": "fox", "refiner_steps": value})
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "refiner_steps"
+    assert not engine.video_calls
 
 
 def test_image_generate_on_comfy_is_400():

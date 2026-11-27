@@ -19,6 +19,7 @@ def test_patch_workflow_sets_prompt_size_frames_steps():
         frames=56,
         steps=8,
         seed=7,
+        refiner_steps=3,
     )
     node = graph["131"]["inputs"]
     assert node["prompt"] == "a fox"
@@ -28,7 +29,7 @@ def test_patch_workflow_sets_prompt_size_frames_steps():
     assert graph["129"]["inputs"]["noise_seed"] == 7
     assert abs(graph["133"]["inputs"]["value"] - 56 / 24) < 1e-3
     assert graph["124"]["inputs"]["steps"] == 8
-    assert graph["167"]["inputs"]["steps"] == 6
+    assert graph["167"]["inputs"]["steps"] == 3
     assert graph["164"]["inputs"]["width"] == 640
     assert graph["164"]["inputs"]["height"] == 352
     assert graph["160"]["inputs"]["width"] == 640

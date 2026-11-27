@@ -152,6 +152,7 @@ class FakeEngine:
         mode: str = "generate",
         ref_images: list[Image.Image] | None = None,
         loras: tuple[LoraSpec, ...] = (),
+        refiner_steps: int | None = None,
     ) -> VideoResult:
         self.video_calls.append(
             {
@@ -161,6 +162,7 @@ class FakeEngine:
                 "seed": seed,
                 "steps": steps,
                 "frames": frames,
+                "refiner_steps": refiner_steps,
                 "loras": loras,
                 "mode": mode,
                 "ref_images": None if not ref_images else [im.size for im in ref_images],
