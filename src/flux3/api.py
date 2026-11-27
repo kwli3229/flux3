@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from contextlib import asynccontextmanager
+import logging
+from contextlib import asynccontextmanager, contextmanager
 from io import BytesIO
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
+from flux3.access_log import AccessLogBuffer
 from flux3.captions import list_caption_formats, load_caption_format
 from flux3.checkpoints import load_checkpoint
 from flux3.longtake_api import parse_extension
@@ -26,7 +28,7 @@ from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
 from flux3.schemas import _as_bool, parse_image_request, parse_video_request
 from flux3.maya_chat import MayaChatResponse, read_chat
-from flux3.stack import MayaStack, list_stacks, load_stack, stack_form
+from flux3.stack import MayaStack, Stack, list_stacks, load_stack, stack_form
 
 
 def _stack_id(engine: Engine) -> str:
@@ -47,6 +49,23 @@ def _require_generator(engine: Engine) -> None:
     _require_ready(engine)
     if isinstance(engine.stack, MayaStack):
         raise InvalidRequestError("this stack supports chat completions only", param="family")
+
+
+def _render_stack(engine: Engine, model: object) -> Stack:
+    """Resolve a queued job's target without loading it onto the GPU."""
+    if model is None:
+        _require_ready(engine)
+        stack = engine.stack
+    else:
+        if not isinstance(model, str) or not model.strip():
+            raise InvalidRequestError("model must be a stack id", param="model")
+        try:
+            stack = load_stack(model)
+        except InvalidRequestError as exc:
+            raise InvalidRequestError(exc.message, param="model") from exc
+    if isinstance(stack, MayaStack):
+        raise InvalidRequestError("this stack supports chat completions only", param="family")
+    return stack
 
 
 def _png_from_job(job: Job) -> bytes:
@@ -131,12 +150,17 @@ async def _read_optional_image(form, name: str) -> Image.Image | None:
 
 def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
     store = jobs or JobStore()
+    access_logs = AccessLogBuffer()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        access_logger = logging.getLogger("uvicorn.access")
+        access_logger.addHandler(access_logs)
         try:
             yield
         finally:
+            access_logger.removeHandler(access_logs)
+            access_logs.close()
             store.stop()
             close = getattr(engine, "close", None)
             if close is not None:
@@ -172,6 +196,10 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         if isinstance(stack, MayaStack):
             payload.update(family=stack.family, **_maya_capabilities(stack))
         return JSONResponse(payload)
+
+    @app.get("/v1/logs")
+    async def logs() -> JSONResponse:
+        return JSONResponse({"lines": access_logs.snapshot()}, headers={"Cache-Control": "no-store"})
 
     @app.get("/v1/captions/formats")
     async def caption_formats() -> dict:
@@ -213,7 +241,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         if _stack_id(engine) == stack_id and engine.is_ready():
             return JSONResponse({"id": stack_id, "status": "ok"})
         try:
-            await asyncio.to_thread(engine.switch, stack_id)
+            await asyncio.to_thread(store.switch_stack, stack_id)
         except InvalidRequestError as exc:
             if exc.message == "stack not found":
                 raise ServerError("stack not found", status_code=404) from exc
@@ -233,13 +261,20 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         payload = await read_chat(request, stack)
         if engine.chat_backend() != (stack, url):
             raise ServerError("active stack changed", status_code=409)
-        return MayaChatResponse(url, payload, context=stack.context)
+        @contextmanager
+        def keep_backend():
+            with store.reserve_engine():
+                if engine.chat_backend() != (stack, url):
+                    raise ServerError("active stack changed", status_code=409)
+                yield
+
+        return MayaChatResponse(url, payload, context=stack.context, backend_guard=keep_backend())
 
     @app.post("/v1/images/generations")
     async def generations(payload: dict) -> JSONResponse:
-        _require_generator(engine)
-        limits = engine.stack.limits
-        family = engine.stack.family
+        stack = _render_stack(engine, payload.get("model"))
+        limits = stack.limits
+        family = stack.family
         if family in {"h3v-sdcpp", "h3v-comfy"}:
             raise InvalidRequestError(
                 "image generate is not supported on this stack",
@@ -250,7 +285,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         req = parse_image_request(
             payload,
             default_size=limits.default_size,
-            model_id=_stack_id(engine),
+            model_id=stack.id,
             limits=limits,
             family=family,
         )
@@ -264,21 +299,21 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             loras=req.loras,
             negative_prompt=req.negative_prompt,
             strength=req.strength,
-            stack=_stack_id(engine),
+            stack=stack.id,
         )
         return _job_response(store, job, status_code=202)
 
     @app.post("/v1/images/edits")
     async def edits(request: Request) -> JSONResponse:
-        _require_generator(engine)
-        limits = engine.stack.limits
-        family = engine.stack.family
+        form = await request.form()
+        stack = _render_stack(engine, form.get("model"))
+        limits = stack.limits
+        family = stack.family
         if family in {"h3v-sdcpp", "h3v-comfy"}:
             raise InvalidRequestError(
                 "image edit is not supported on this stack",
                 param="family",
             )
-        form = await request.form()
         files = [
             item
             for key in ("image", "image[]")
@@ -339,7 +374,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         req = parse_image_request(
             payload,
             default_size=None,
-            model_id=_stack_id(engine),
+            model_id=stack.id,
             limits=limits,
             family=family,
             allow_strength=True,
@@ -357,14 +392,12 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             strength=req.strength,
             mask=mask_image,
             inpainting_mask_invert=invert,
-            stack=_stack_id(engine),
+            stack=stack.id,
         )
         return _job_response(store, job, status_code=202)
 
     @app.post("/v1/videos/generations")
     async def video_generations(request: Request) -> JSONResponse:
-        _require_generator(engine)
-        family = engine.stack.family
         first_frame = None
         last_frame = None
         ref_images: list[Image.Image] = []
@@ -379,7 +412,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                 "steps": form.get("steps"),
                 "video_frames": form.get("video_frames"),
                 "refiner": form.get("refiner"),
-                                "refiner_steps": form.get("refiner_steps"),
+                "refiner_steps": form.get("refiner_steps"),
                 "mode": form.get("mode"),
                 "lora": form.getlist("lora"),
             }
@@ -390,9 +423,6 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                     "last_frame requires first_frame",
                     param="last_frame",
                 )
-            if family != "h3v-comfy" and (first_frame is not None or last_frame is not None):
-                param = "first_frame" if first_frame is not None else "last_frame"
-                raise InvalidRequestError(f"{param} is not supported", param=param)
             for item in form.getlist("ref_image"):
                 if not hasattr(item, "read"):
                     continue
@@ -414,6 +444,11 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                 raise InvalidRequestError("json body is required", param="body") from trans
             if not isinstance(payload, dict):
                 raise InvalidRequestError("json body is required", param="body")
+        stack = _render_stack(engine, payload.get("model"))
+        family = stack.family
+        if family != "h3v-comfy" and (first_frame is not None or last_frame is not None):
+            param = "first_frame" if first_frame is not None else "last_frame"
+            raise InvalidRequestError(f"{param} is not supported", param=param)
         refiner_steps = payload.get('refiner_steps')
         if isinstance(refiner_steps, str) and request.headers.get('content-type', '').startswith('multipart/form-data'):
             try:
@@ -427,9 +462,9 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             raise InvalidRequestError('refiner must be mmh3 or synctile on 10Eros', param='refiner')
         req = parse_video_request(
             payload,
-            limits=engine.stack.limits,
+            limits=stack.limits,
             family=family,
-            model_id=_stack_id(engine),
+            model_id=stack.id,
         )
         if req.mode == "reference":
             if first_frame is not None or last_frame is not None:
@@ -451,16 +486,18 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             last_frame=last_frame,
             mode=req.mode,
             ref_images=ref_images or None,
-            refiner=refiner,
-            refiner_steps=refiner_steps,
-            stack=_stack_id(engine),
+            refiner=(refiner or stack.comfy.refiner) if family == "h3v-comfy" else None,
+            refiner_steps=(stack.comfy.refiner_steps if refiner_steps is None else refiner_steps)
+            if family == "h3v-comfy" else None,
+            stack=stack.id,
         )
         return _job_response(store, job, status_code=202)
 
     @app.post("/v1/images/captions")
     async def captions(request: Request) -> JSONResponse:
         _require_generator(engine)
-        if engine.stack.family == "h3v-comfy":
+        caption_stack = engine.stack
+        if caption_stack.family == "h3v-comfy":
             raise InvalidRequestError(
                 "caption is not supported on this stack",
                 param="family",
@@ -501,13 +538,17 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             raise InvalidRequestError("format must be a string", param="format")
         else:
             fmt = raw_format.strip()
-        default = "default"
-        stack = getattr(engine, "stack", None)
-        if stack is not None and stack.family != "h3v-comfy":
-            default = stack.pup.caption_format
-        load_caption_format(fmt, default=default)  # 400 if unknown
-        text = await asyncio.to_thread(engine.caption, prompt, images, format=fmt)
-        return JSONResponse({"text": text, "model": _stack_id(engine)})
+        load_caption_format(fmt, default=caption_stack.pup.caption_format)  # 400 if unknown
+
+        def render_caption():
+            with store.reserve_engine():
+                _require_generator(engine)
+                if engine.stack is not caption_stack:
+                    raise ServerError("active stack changed", status_code=409)
+                return engine.caption(prompt, images, format=fmt), _stack_id(engine)
+
+        text, model = await asyncio.to_thread(render_caption)
+        return JSONResponse({"text": text, "model": model})
 
     @app.get("/v1/jobs")
     async def list_jobs() -> dict:
@@ -527,12 +568,13 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         if (record['status'] != 'succeeded' or record['kind'] != 'video' or record['stack'] != stack
                 or not result.get('source_id') or not result.get('checkpoint_id')):
             raise ServerError('parent must be a completed 10Eros video with source and checkpoint', status_code=409)
-        if not engine.is_ready() or _stack_id(engine) != stack:
-            raise ServerError('load 10Eros before extending the shot', status_code=409)
+        target = _render_stack(engine, stack)
         body, stills = await parse_extension(request)
         if result['frame_count'] < body.overlap_frames:
             raise InvalidRequestError('parent shorter than overlap', param='overlap_frames')
         options = body.model_dump(exclude={'prompt','video_frames','seed'})
+        if options['refiner_steps'] is None:
+            options['refiner_steps'] = target.comfy.refiner_steps
         # Keep the selected clip's prompt, not the prompt of its earliest ancestor.
         # Use its saved input text rather than graph text with auto-added picture tags.
         try:

@@ -6,6 +6,7 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from PIL import Image
@@ -108,6 +109,30 @@ class JobStore:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._engine: Engine | None = None
+        self._engine_reserved = False
+
+    @contextmanager
+    def reserve_engine(self):
+        """Keep direct API operations and queued renders from changing each other's stack."""
+        with self._cv:
+            if self._engine_reserved or self._queue or any(
+                job.status == "running" for job in self._jobs.values()
+            ):
+                raise ServerError("engine is busy; queue a render with model or wait until idle", status_code=409)
+            self._engine_reserved = True
+        try:
+            yield
+        finally:
+            with self._cv:
+                self._engine_reserved = False
+                self._cv.notify_all()
+
+    def switch_stack(self, stack_id: str) -> None:
+        engine = self._engine
+        assert engine is not None
+        with self.reserve_engine():
+            if engine.stack_id != stack_id or not engine.is_ready():
+                engine.switch(stack_id)
 
     def enqueue(
         self,
@@ -277,7 +302,7 @@ class JobStore:
 
     def _take(self) -> Job | None:
         with self._cv:
-            while not self._queue and not self._stop.is_set():
+            while (not self._queue or self._engine_reserved) and not self._stop.is_set():
                 self._expire_locked()
                 self._cv.wait(timeout=60)
             self._expire_locked()
@@ -305,6 +330,8 @@ class JobStore:
         job.last_frame = None
         job.ref_images = None
         try:
+            if job.stack and (engine.stack_id != job.stack or not engine.is_ready()):
+                engine.switch(job.stack)
             if job.extension is not None:
                 options, job.extension = job.extension, None
                 payload = engine.continue_shot(prompt=job.prompt, frames=job.frames,
@@ -368,6 +395,8 @@ class JobStore:
             self._fail(job, error_body(exc)["error"])
         except Exception as exc:
             self._fail(job, error_body(ServerError(str(exc)))["error"])
+        finally:
+            job.extension = None
 
     def _fail(self, job: Job, error: dict) -> None:
         with self._cv:

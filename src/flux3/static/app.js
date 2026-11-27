@@ -1,5 +1,6 @@
 const healthEl = document.getElementById("health");
 const stackEl = document.getElementById("stack");
+const loadedStackEl = document.getElementById("loaded-stack");
 const dropHint = document.getElementById("drop-hint");
 const negativeWrap = document.getElementById("negative-wrap");
 const negativeEl = document.getElementById("negative");
@@ -56,7 +57,8 @@ extendVideo.addEventListener("click", (event) => {
   extendParentPrompt.value = extendPrompt;
   extendInstruction.value = "";
   extendFrames.value = extendFrames.defaultValue;
-  extendRefinerSteps.value = refinerStepsEl.value;
+  const tenEros = modelRows.find(row => row.id === "10eros-max-turbo-beta7");
+  extendRefinerSteps.value = isComfyVideo() ? refinerStepsEl.value : (tenEros?.form.refiner_steps ?? 1);
   updateExtendTiming();
   if (typeof extendDialog.showModal === "function") extendDialog.showModal();
   extendInstruction.focus();
@@ -84,7 +86,7 @@ extendForm.addEventListener("submit", async (event) => {
     // Match generation's upward H3 alignment (39, 56, 73, ...).
     const videoFrames = 5 + 17 * Math.ceil((requested - 5) / 17);
     const body = {prompt, video_frames: videoFrames};
-    if (refinerEl.value) body.refiner = refinerEl.value;
+    if (isComfyVideo() && refinerEl.value) body.refiner = refinerEl.value;
     body.refiner_steps = Number(extendRefinerSteps.value);
     const res = await fetch(`/v1/jobs/${parent}/extend`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     const job = await res.json();
@@ -218,7 +220,7 @@ const queueEl = document.getElementById("queue");
 const galleryEl = document.getElementById("gallery");
 const rail = document.getElementById("rail");
 const studioCols = document.getElementById("studio-cols");
-const COL_IDS = ["caption","refs","edit","live","recent","queue"];
+const COL_IDS = ["caption","refs","edit","live","recent","queue","logs"];
 const DEFAULT_COLS = ["refs","edit","live","recent","queue"];
 const COLS_KEY = "flux3.studio.columns.v2";
 
@@ -241,8 +243,40 @@ function loadCols() {
 }
 
 let visibleCols = loadCols();
+const logsColumn = document.getElementById("col-logs");
+const accessLog = document.getElementById("access-log");
+const logsStatus = document.getElementById("logs-status");
+let logsInFlight = false;
+let logsLoaded = false;
+
+async function pollLogs() {
+  if (logsColumn.hidden || document.hidden || logsInFlight) return;
+  logsInFlight = true;
+  try {
+    const res = await fetch("/v1/logs", { cache: "no-store", signal: AbortSignal.timeout(9000) });
+    if (!res.ok) throw new Error("log request failed");
+    const body = await res.json();
+    if (!Array.isArray(body.lines)) throw new Error("invalid log response");
+    const text = body.lines.join("\n") || "Waiting for requests…";
+    if (accessLog.textContent !== text) {
+      const follow = !logsLoaded || accessLog.scrollHeight - accessLog.scrollTop - accessLog.clientHeight <= 24;
+      const top = accessLog.scrollTop;
+      const left = accessLog.scrollLeft;
+      accessLog.textContent = text;
+      accessLog.scrollTop = follow ? accessLog.scrollHeight : top;
+      accessLog.scrollLeft = left;
+    }
+    logsLoaded = true;
+    logsStatus.textContent = `Updated ${new Date().toLocaleTimeString()} · every 10 s`;
+  } catch {
+    logsStatus.textContent = "Unable to refresh · retrying every 10 s";
+  } finally {
+    logsInFlight = false;
+  }
+}
 
 function applyCols() {
+  const logsWereHidden = logsColumn.hidden;
   try {
     localStorage.setItem(COLS_KEY, JSON.stringify(visibleCols));
   } catch (err) {}
@@ -263,6 +297,7 @@ function applyCols() {
     btn.classList.toggle("on", on);
     btn.setAttribute("aria-pressed", on ? "true" : "false");
   });
+  if (logsWereHidden && !logsColumn.hidden) pollLogs();
 }
 
 rail.addEventListener("click", (event) => {
@@ -279,6 +314,7 @@ rail.addEventListener("click", (event) => {
 });
 
 applyCols();
+setInterval(pollLogs, 10000);
 window.matchMedia("(max-width: 720px)").addEventListener("change", applyCols);
 
 const JOB_WAIT_MS = 1800000;
@@ -363,6 +399,8 @@ function snapshotStack(id) {
     frames: framesEl.value,
     videoLora: videoLoraEl.value,
     videoLoraStrength: videoLoraStrengthEl.value,
+    refiner: refinerEl.value,
+    refinerSteps: refinerStepsEl.value,
   };
   if (!negativeWrap.hidden) bag.negative_prompt = negativeEl.value;
   if (stackForm.strength !== null) bag.strength = strengthEl.value;
@@ -402,6 +440,13 @@ function overlayForm(bag, form) {
     videoLoraStrengthEl.value = bag.videoLoraStrength ?? savedVideoLora.strength;
     syncVideoLoraStrength();
   }
+  if (form.family === "h3v-comfy") {
+    refinerEl.value = ["mmh3", "synctile"].includes(bag.refiner) ? bag.refiner : "";
+    const refinement = Number(bag.refinerSteps);
+    if (Number.isInteger(refinement) && refinement >= 1 && refinement <= 12) {
+      refinerStepsEl.value = String(refinement);
+    }
+  }
   setTab(bag.mode === "reference" && isComfyVideo()
     ? "reference"
     : (isVideoStack() || bag.mode === "generate" ? "generate" : "edit"));
@@ -420,7 +465,7 @@ function overlayForm(bag, form) {
 
 function restoreDrops(id, form) {
   refFiles = (drops[id] || []).slice();
-  const cap = form.max_edit_images;
+  const cap = form.family === "h3v-comfy" && mode === "reference" ? 9 : form.max_edit_images;
   while (refFiles.length > cap) refFiles.pop();
   const saved = maskByStack[id];
   maskPaint = saved && saved.data ? saved.data : null;
@@ -434,17 +479,28 @@ function pinLibrary(file) {
 }
 
 function bindStack(row) {
+  refFiles = [];
+  maskPaint = null;
+  maskInvert = false;
+  document.getElementById("prompt").value = "";
+  document.getElementById("lora").value = "";
+  seedEl.value = "";
+  setSeedChoice("");
   applyForm(row.form);
+  setTab(isVideoStack() ? "generate" : "edit");
   overlayForm(forms[row.id], row.form);
   restoreDrops(row.id, row.form);
   appliedStackId = row.id;
+  stackEl.value = row.id;
+  setRunEnabled();
 }
 
-let switchInFlight = false;
+let modelRows = [];
 let jobInFlight = false;
 let runLockTimer = null;
 let applySeq = 0;
-let healthOk = false;
+let serverReachable = false;
+let loadedStackId = "";
 let healthTimer = null;
 
 function sizeButtons() {
@@ -652,7 +708,7 @@ function seedValue() {
 }
 
 function setRunEnabled() {
-  submit.disabled = !healthOk || switchInFlight || jobInFlight;
+  submit.disabled = !serverReachable || !appliedStackId || jobInFlight;
 }
 
 function lockRun(ms) {
@@ -675,23 +731,25 @@ async function pollHealth() {
   try {
     const res = await fetch("/health");
     const json = await res.json().catch(() => null);
+    serverReachable = res.status === 200 || res.status === 503;
+    loadedStackId = res.ok ? (json?.model || "") : "";
     if (res.status === 200) {
       healthEl.textContent = "ok";
       healthEl.className = "health ok";
-      healthOk = true;
-      const model = json && json.model;
-      if (model && model !== stackEl.value && !switchInFlight) {
-        await applyLoadedStack();
-      }
+      loadedStackEl.textContent = loadedStackId ? `Loaded: ${loadedStackId}` : "";
     } else {
-      healthEl.textContent = "loading";
-      healthEl.className = "health loading";
-      healthOk = false;
+      healthEl.textContent = serverReachable ? "loading" : "down";
+      healthEl.className = serverReachable ? "health loading" : "health down";
+      loadedStackEl.textContent = serverReachable ? "Loading stack…" : "Server unavailable";
     }
+    loadedStackEl.title = loadedStackEl.textContent;
+    if (serverReachable && !appliedStackId) await applyLoadedStack();
   } catch {
     healthEl.textContent = "down";
     healthEl.className = "health down";
-    healthOk = false;
+    loadedStackEl.textContent = "Server unavailable";
+    loadedStackId = "";
+    serverReachable = false;
   }
   setRunEnabled();
 }
@@ -1390,6 +1448,7 @@ function applyForm(form) {
   document.getElementById("refiner-steps-wrap").hidden = form.family !== "h3v-comfy";
   refinerStepsEl.disabled = form.family !== "h3v-comfy";
   refinerStepsEl.value = form.refiner_steps ?? 6;
+  refinerEl.value = "";
   const videoLoras = form.video_loras ?? [];
   videoLoraWrap.hidden = videoLoras.length === 0;
   videoLoraEl.replaceChildren(new Option("Base only", "base"));
@@ -1461,16 +1520,18 @@ async function fetchModels() {
 }
 
 function fillStacks(rows) {
+  modelRows = rows.filter(row => row.family !== "text-maya" && row.form);
   stackEl.innerHTML = "";
-  rows.forEach((row) => {
+  modelRows.forEach((row) => {
     const opt = document.createElement("option");
     opt.value = row.id;
     opt.textContent = row.id;
     stackEl.appendChild(opt);
   });
-  const loaded = rows.find((row) => row.loaded);
-  if (loaded) stackEl.value = loaded.id;
-  return loaded || rows[0];
+  const selected = modelRows.find(row => row.id === appliedStackId)
+    || modelRows.find(row => row.loaded) || modelRows[0];
+  if (selected) stackEl.value = selected.id;
+  return selected;
 }
 
 async function applyLoadedStack() {
@@ -1485,49 +1546,13 @@ async function applyLoadedStack() {
   bindStack(row);
 }
 
-stackEl.addEventListener("change", async () => {
-  const id = stackEl.value;
-  if (!id || id === appliedStackId) return;
+stackEl.addEventListener("change", () => {
+  const row = modelRows.find(row => row.id === stackEl.value);
+  if (!row || row.id === appliedStackId) return;
+  ++applySeq;
   snapshotStack(appliedStackId);
-  switchInFlight = true;
-  stackEl.disabled = true;
-  setRunEnabled();
-  setHealthPoll(1000);
-  let switched = false;
-  try {
-    const res = await fetch("/v1/stacks/load", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: id }),
-    });
-    const json = await res.json().catch(() => null);
-    if (!res.ok) {
-      const msg = json && json.error && json.error.message ? json.error.message : res.statusText;
-      showError(msg);
-      stackEl.value = appliedStackId;
-      return;
-    }
-    switched = true;
-    hideError();
-    const rows = await fetchModels();
-    if (rows && rows.length) {
-      const row = fillStacks(rows);
-      if (row && row.form) {
-        bindStack(row);
-      }
-    }
-  } catch (err) {
-    showError(String(err && err.message ? err.message : err));
-    if (!switched) stackEl.value = appliedStackId;
-  } finally {
-    switchInFlight = false;
-    stackEl.disabled = false;
-    setHealthPoll(5000);
-    if (switched && appliedStackId !== id) {
-      await applyLoadedStack();
-    }
-    await pollHealth();
-  }
+  bindStack(row);
+  hideError();
 });
 
 drop.addEventListener("click", () => fileInput.click());
@@ -1621,7 +1646,7 @@ function showPreview(job) {
   if (!job || job.status !== "succeeded" || !job.result) return;
   currentJobId = job.id;
   extendPrompt = job.prompt || job.result?.data?.[0]?.revised_prompt || "";
-  extendVideo.hidden = !(isComfyVideo() && job.kind === 'video' && job.result.source_id && job.result.checkpoint_id);
+  extendVideo.hidden = !(job.stack === '10eros-max-turbo-beta7' && job.kind === 'video' && job.result.source_id && job.result.checkpoint_id);
   const chain = document.getElementById('download-chain');
   chain.hidden = !(job.kind === 'video' && job.result.source_id);
   chain.href = `/v1/jobs/${job.id}/chain`;
@@ -1739,7 +1764,7 @@ function renderLists(jobs) {
   for (const job of active) {
     const li = document.createElement("li");
     if (job.status === "running") li.classList.add("running");
-    const line = shortId(job.id) + " " + job.kind + " · " + jobLine(job);
+    const line = shortId(job.id) + " " + job.kind + " · " + job.stack + " · " + jobLine(job);
     li.appendChild(document.createTextNode(line + " "));
     if (job.status === "queued") {
       const btn = document.createElement("button");
@@ -1818,7 +1843,8 @@ setInterval(pollJobs, 1000);
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (jobInFlight || !healthOk || switchInFlight) return;
+  if (jobInFlight || !serverReachable || !appliedStackId) return;
+  const model = appliedStackId;
   const prompt = document.getElementById("prompt").value.trim();
   if (!prompt) {
     showError("prompt is required");
@@ -1856,6 +1882,7 @@ form.addEventListener("submit", async (event) => {
       if (isReferenceMode()) {
         const data = new FormData();
         data.append("prompt", prompt);
+        data.append("model", model);
         data.append("mode", "reference");
         if (size) data.append("size", size);
         if (steps) data.append("steps", String(steps));
@@ -1869,6 +1896,7 @@ form.addEventListener("submit", async (event) => {
       } else if (isComfyVideo() && refFiles.length) {
         const data = new FormData();
         data.append("prompt", prompt);
+        data.append("model", model);
         if (size) data.append("size", size);
         if (steps) data.append("steps", String(steps));
         if (seedRaw !== "") data.append("seed", seedRaw);
@@ -1880,7 +1908,7 @@ form.addEventListener("submit", async (event) => {
         if (refFiles[1]) data.append("last_frame", refFiles[1]);
         res = await fetch("/v1/videos/generations", { method: "POST", body: data });
       } else {
-        const body = { prompt };
+        const body = { prompt, model };
         if (size) body.size = size;
         if (steps) body.steps = steps;
         if (seedRaw !== "") body.seed = Number(seedRaw);
@@ -1895,7 +1923,7 @@ form.addEventListener("submit", async (event) => {
         });
       }
     } else if (mode === "generate") {
-      const body = { prompt };
+      const body = { prompt, model };
       if (size) body.size = size;
       if (steps) body.steps = steps;
       if (seedRaw !== "") body.seed = Number(seedRaw);
@@ -1909,7 +1937,10 @@ form.addEventListener("submit", async (event) => {
     } else {
       const data = new FormData();
       data.append("prompt", prompt);
+      data.append("model", model);
       for (const file of refFiles) data.append("image", file);
+      const invert = maskInvert;
+      if (!strengthWrap.hidden) data.append("strength", strengthEl.value);
       if (size) data.append("size", size);
       if (steps) data.append("steps", String(steps));
       if (seedRaw !== "") data.append("seed", seedRaw);
@@ -1918,9 +1949,8 @@ form.addEventListener("submit", async (event) => {
       const blob = await maskPngBlob();
       if (blob) {
         data.append("mask", blob, "mask.png");
-        data.append("inpainting_mask_invert", maskInvert ? "true" : "false");
+        data.append("inpainting_mask_invert", invert ? "true" : "false");
       }
-      if (!strengthWrap.hidden) data.append("strength", strengthEl.value);
       res = await fetch("/v1/images/edits", { method: "POST", body: data });
     }
     if (res.status === 503) {

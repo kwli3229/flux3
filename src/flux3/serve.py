@@ -16,6 +16,8 @@ def run_serve(*, port: int, engine=None, stack: str | None = None) -> None:
     stack_id = stack or os.environ.get("FLUX3_STACK") or MODEL_ID
     engine = engine or GGUFEngine()
     app = create_app(engine)
+    loading = app.state.jobs.reserve_engine()
+    loading.__enter__()
 
     def _load() -> None:
         try:
@@ -25,6 +27,8 @@ def run_serve(*, port: int, engine=None, stack: str | None = None) -> None:
 
             logging.exception("engine load failed")
             os._exit(1)
+        finally:
+            loading.__exit__(None, None, None)
 
     threading.Thread(target=_load, daemon=True).start()
     uvicorn.run(app, host=host, port=port)

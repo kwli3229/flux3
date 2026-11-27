@@ -10,7 +10,8 @@
   <header>
     <h1>flux3</h1>
     <div class="header-right">
-      <select id="stack" aria-label="stack"></select>
+      <select id="stack" aria-label="Stack for next render" title="Stack for next render; loads when the job reaches the front"></select>
+      <span id="loaded-stack" class="loaded-stack" aria-live="polite">Checking loaded stack…</span>
       <span id="health" class="health down">down</span>
     </div>
   </header>
@@ -34,6 +35,9 @@
         </button>
         <button type="button" data-col="queue" title="Queue" aria-label="Queue" class="on" aria-pressed="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        </button>
+        <button type="button" data-col="logs" title="Logs" aria-label="Logs" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 8 4 4-4 4m6 0h4"/></svg>
         </button>
       </nav>
       <nav id="settings-rail" class="rail settings-rail" aria-label="settings">
@@ -133,7 +137,7 @@
           <label id="strength-wrap" hidden>Strength
             <input id="strength" type="number" min="0" max="1" step="0.01" value="0.3">
           </label>
-          <button type="submit" id="submit">Run</button>
+          <button type="submit" id="submit" disabled>Queue render</button>
         </form>
         <p id="status" class="status" hidden></p>
         <p id="error" class="error" hidden></p>
@@ -158,11 +162,16 @@
         <h2>Queue</h2>
         <ul id="queue" class="queue"></ul>
       </section>
+      <section id="col-logs" hidden aria-labelledby="logs-title">
+        <h2 id="logs-title">Logs</h2>
+        <p id="logs-status" role="status">Refreshes every 10 s</p>
+        <pre id="access-log" tabindex="0" aria-label="Server access log">Waiting for requests…</pre>
+      </section>
     </div>
   </main>
   <dialog id="captioner-dialog">
     <header>
-      <span>Captioner</span>
+      <span>Captioner · loaded stack</span>
       <div id="captioner-formats" class="size-row"></div>
       <button type="button" id="captioner-close" aria-label="close">✕</button>
     </header>

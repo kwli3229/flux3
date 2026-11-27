@@ -33,7 +33,9 @@ source .venv/bin/activate
 ./start.sh api
 ```
 
-Browser studio on the same port: `http://<tailscale-ip>:3333/` (header stack select; Edit tab default; generate/edit; live queue and recent results; JPEG preview with a PNG link). The form follows the loaded stack (`GET /v1/models` `form`: steps, size, edit-image cap, negative, strength). Restart serve after pulling so static files reload.
+Browser studio on the same port: `http://<tailscale-ip>:3333/` (header stack select; Edit tab default; generate/edit; live queue and recent results; JPEG preview with a PNG link). The selector chooses the next render's stack without interrupting current work. The form follows that selection; a separate header label shows the loaded stack. Restart serve after pulling so static files reload.
+
+Toggle **Logs** in Studio's left rail to view the latest 500 HTTP access lines. It refreshes every 10 seconds while visible, preserves each line without wrapping, and scrolls horizontally for long lines. The view follows new entries when scrolled to the bottom. `GET /v1/logs` returns the same in-memory history; it starts empty after a server restart and omits its own polling requests. Terminal logging continues as usual.
 
 Studio remembers each stack's prompt, steps, size, seed, LoRA, tab, and negative/strength in this browser (`localStorage`). Dropped edit images stay per stack in this tab only. Show pins a file into Refs/Caption across stacks; Edit Run still sends the drop well.
 Edit: Mask on the first drop-well thumb opens a popup (brush / invert / colors / erase / clear). Painted pixels inpaint image 1. Empty canvas omits mask.
@@ -44,7 +46,9 @@ zsh completion:
 eval "$(./start.sh completion zsh)"
 ```
 
-`GET /health` is 503 until both children have loaded. Switching stacks recycles llama-server and sd-server inside the same process; health is 503 while swapping; queued jobs run on the new stack. CLI `generate` / `edit` need this server; they do not load models in-process. `./start.sh start` sets `HF_HOME` (default `.hf-cache`), `HF_HUB_DISABLE_XET=1`, and unsets `HF_ENDPOINT` / `HF_HUB_OFFLINE`.
+Render submissions accept `model` (a stack ID), validate against that stack, and retain their target and request settings in FIFO order. Omitting `model` uses the currently ready stack. The worker finishes each job before loading the next job's stack, reuses matching loaded stacks, and keeps the last stack resident when idle. Explicit-model jobs can be queued during loading (`GET /health` returns 503). Manual stack changes, captions, and Maya chat return 409 when the engine is busy; active direct operations hold queued renders until they finish. A failed stack load fails that job and the queue continues.
+
+CLI `generate` / `edit` need this server; they do not load models in-process. `./start.sh start` sets `HF_HOME` (default `.hf-cache`), `HF_HUB_DISABLE_XET=1`, and unsets `HF_ENDPOINT` / `HF_HUB_OFFLINE`.
 
 ## Config
 
@@ -188,7 +192,7 @@ curl -s http://$TS:3333/v1/images/captions \
   -F 'format=yaml' | jq -r .text
 ```
 
-Prompt is optional. Up to 10 images (`image` or `image[]`). Waits on the same GPU lock as generate/edit. Omitted `format` uses the loaded stack `[pup] caption_format` (`default` on shipped stacks: Klein i2i prose). `format=yaml` is the seven-key YAML recipe. `format=character` is the 16:9 adult character-archive board (简体中文 info panel). Studio settings rail has Captioner (thumbs on top; header picks one recipe from `/v1/captions/formats`, every `captions/*.md` except `default`; modifier and Drop photos on one row at the bottom; a typed modifier is sent as `prompt`; results land in the Caption column, which lists every cached format) and a gear popover with theme night | unit-01. Thumb **show** captions are `default`. Recipes live in `captions/*.md`.
+Prompt is optional. Up to 10 images (`image` or `image[]`). Captioning uses the loaded stack and returns 409 while the engine or render queue is busy. Omitted `format` uses the loaded stack `[pup] caption_format` (`default` on shipped stacks: Klein i2i prose). `format=yaml` is the seven-key YAML recipe. `format=character` is the 16:9 adult character-archive board (简体中文 info panel). Studio settings rail has Captioner (thumbs on top; header picks one recipe from `/v1/captions/formats`, every `captions/*.md` except `default`; modifier and Drop photos on one row at the bottom; a typed modifier is sent as `prompt`; results land in the Caption column, which lists every cached format) and a gear popover with theme night | unit-01. Thumb **show** captions are `default`. Recipes live in `captions/*.md`.
 
 OpenAI SDKs can list models and hit health with `base_url` `http://<tailscale-ip>:3333/v1` and any dummy API key (ignored). Generate/edit POSTs return 202 and need a job poller; `images.generate` does not return the PNG directly. Captions is 200, no poll.
 

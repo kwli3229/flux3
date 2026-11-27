@@ -5,7 +5,7 @@ import base64
 import json
 import re
 
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
@@ -192,14 +192,22 @@ async def read_chat(request: Request, stack: MayaStack) -> dict:
 class MayaChatResponse(Response):
     """Relay one completion while monitoring disconnects, including during backend prefill."""
 
-    def __init__(self, url: str, payload: dict, *, context: int = 8192):
+    def __init__(self, url: str, payload: dict, *, context: int = 8192, backend_guard=None):
         super().__init__()
         self.url = url
         self.payload = payload
+        self.backend_guard = backend_guard if backend_guard is not None else nullcontext()
         self.read_timeout = 300 if context > 8192 else 90
         self.total_timeout = 600 if context > 8192 else 180
 
     async def __call__(self, scope, receive, send):
+        try:
+            with self.backend_guard:
+                await self._respond(scope, receive, send)
+        except ServerError as exc:
+            await JSONResponse(error_body(exc), status_code=exc.status_code)(scope, receive, send)
+
+    async def _respond(self, scope, receive, send):
         async def watch_disconnect():
             while (await receive())["type"] != "http.disconnect":
                 pass

@@ -253,16 +253,19 @@ def test_stacks_load_503_when_switch_fails(monkeypatch):
     assert response.json()["error"]["type"] == "server_error"
 
 
-def test_generate_model_must_match_loaded_stack():
+def test_generate_model_selects_requested_stack():
     engine = FakeEngine()
-    engine.stack_id = "other"
-    client = TestClient(create_app(engine))
-    response = client.post(
-        "/v1/images/generations",
-        json={"prompt": "x", "model": "flux-3-klein"},
-    )
-    assert response.status_code == 400
-    assert response.json()["error"]["param"] == "model"
+    engine.switch("cyberrealistic-xl-v10-dmd2")
+    with TestClient(create_app(engine)) as client:
+        response = client.post(
+            "/v1/images/generations",
+            json={"prompt": "x", "model": "flux-3-klein"},
+        )
+        assert response.status_code == 202
+        assert response.json()["stack"] == "flux-3-klein"
+        assert _wait_job(client, response.json()["id"])["status"] == "succeeded"
+    assert engine.switch_calls == ["cyberrealistic-xl-v10-dmd2", "flux-3-klein"]
+    assert engine.generate_calls[0]["steps"] == 16
 
 
 def test_ignores_authorization_header():
@@ -339,6 +342,9 @@ def test_root_serves_html_ui():
     assert 'id="col-live"' in body
     assert 'id="col-edit"' in body
     assert 'id="col-queue"' in body
+    assert 'id="col-logs"' in body
+    assert 'id="access-log"' in body
+    assert 'data-col="logs" title="Logs"' in body
     assert 'id="col-recent"' in body
     assert 'title="Jobs"' in body
     assert 'title="Live"' not in body
@@ -1153,7 +1159,7 @@ def test_studio_column_rail_js():
     js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
     assert "flux3.studio.columns" in js
     assert '["refs","edit","live","recent","queue"]' in js
-    assert '["caption","refs","edit","live","recent","queue"]' in js
+    assert '["caption","refs","edit","live","recent","queue","logs"]' in js
     assert "visibleCols" in js
     assert "splice" in js
     assert "push" in js
@@ -1225,9 +1231,10 @@ def test_studio_stack_switcher_js():
     js = (Path(__file__).resolve().parents[1] / "src/flux3/static/app.js").read_text()
     assert 'getElementById("stack")' in js
     assert "/v1/models" in js
-    assert "/v1/stacks/load" in js
+    assert "/v1/stacks/load" not in js
     assert "applyForm" in js
-    assert "switchInFlight" in js
+    assert "modelRows" in js
+    assert "serverReachable" in js
     assert "negative_prompt" in js
     assert "max_edit_images" in js
     assert "default_size" in js
@@ -1237,7 +1244,7 @@ def test_studio_stack_switcher_js():
     assert 'healthEl.textContent = "ok" + model' not in js
     assert 'model: "flux-3-klein"' not in js
     assert "setHealthPoll" in js
-    assert "json.model" in js
+    assert "json?.model" in js
     assert "jobInFlight" in js
     assert "applySeq" in js
 
