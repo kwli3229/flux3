@@ -186,7 +186,7 @@ def test_chat_rejects_invalid_image_before_proxy(maya, url):
 
 def test_unsupported_operations_and_switch_cleanup(maya, monkeypatch):
     client, engine, maya_children, _ = maya
-    for path in ("/v1/images/generations", "/v1/images/edits", "/v1/images/captions", "/v1/videos/generations"):
+    for path in ("/v1/jobs/images/generations", "/v1/jobs/images/edits", "/v1/images/captions", "/v1/videos/generations"):
         result = client.post(path, json={})
         assert result.status_code == 400
         assert "chat completions only" in result.json()["error"]["message"]

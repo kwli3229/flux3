@@ -254,7 +254,7 @@ def build_app(
                 result = _wait_for_job(
                     client,
                     base,
-                    client.post(f"{base}/v1/images/generations", json=body, timeout=30.0),
+                    client.post(f"{base}/v1/jobs/images/generations", json=body, timeout=30.0),
                 )
             else:
                 assert engine is not None
@@ -313,7 +313,7 @@ def build_app(
                     client,
                     base,
                     client.post(
-                        f"{base}/v1/images/edits",
+                        f"{base}/v1/jobs/images/edits",
                         data={k: (v if k == "lora" else str(v)) for k, v in body.items()},
                         files=files,
                         timeout=30.0,

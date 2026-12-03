@@ -28,6 +28,95 @@ const refinerEl = document.getElementById("refiner");
 const refinerStepsEl = document.getElementById("refiner-steps");
 const extendRefinerSteps = document.getElementById("extend-refiner-steps");
 const extendVideo = document.getElementById("extend-video");
+const reextendVideo = document.getElementById("reextend-video");
+let extensionParent = "";
+let extensionPhotos = [];
+let excludedExtensionReferences = new Set();
+function holdToRemoveReference(button, remove) {
+  let timer;
+  const cancel = () => { clearTimeout(timer); timer = null; button.classList.remove('holding'); };
+  const start = () => {
+    if (timer) return;
+    button.classList.add('holding');
+    timer = setTimeout(() => { cancel(); if (button.isConnected) remove(); }, 1000);
+  };
+  button.addEventListener('pointerdown', event => { if (event.button === 0) start(); });
+  ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(name => button.addEventListener(name, cancel));
+  button.addEventListener('keydown', event => {
+    if (['Enter', ' '].includes(event.key)) { event.preventDefault(); if (!event.repeat) start(); }
+  });
+  button.addEventListener('keyup', cancel);
+  button.addEventListener('click', event => event.preventDefault());
+}
+let extensionPreviewVersion = 0;
+async function previewExtensionReferences() {
+  const version = ++extensionPreviewVersion;
+  const target = document.getElementById('extend-all-photos');
+  target.textContent = 'Loading numbered references…';
+  if (!extensionParent) return;
+  const form = new FormData();
+  form.append('prompt', 'Reference preview');
+  form.append('excluded_references', JSON.stringify([...excludedExtensionReferences]));
+  extensionPhotos.forEach(file => form.append('ref_image', file, file.name));
+  try {
+    const response = await fetch(`/v1/jobs/${extensionParent}/extend/references`, {method: 'POST', body: form});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error?.message || response.statusText);
+    if (version !== extensionPreviewVersion) return;
+    target.replaceChildren();
+    for (const item of result.data) {
+      const figure = document.createElement('figure');
+      const image = document.createElement('img');
+      image.src = item.thumbnail; image.alt = `Image ${item.number}`;
+      const caption = document.createElement('figcaption');
+      caption.textContent = `Image ${item.number} · ${item.origin.kind}`;
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.textContent = '×'; remove.className = 'extension-reference-remove';
+      remove.title = `Hold 1 second to exclude Image ${item.number}`;
+      remove.setAttribute('aria-label', remove.title);
+      holdToRemoveReference(remove, () => {
+        excludedExtensionReferences.add(item.origin.sha256);
+        previewExtensionReferences();
+      });
+      figure.append(image, caption, remove); target.append(figure);
+    }
+    if (!result.data.length) target.textContent = 'No still-image references. Continuity uses the video tail.';
+  } catch (error) {
+    if (version === extensionPreviewVersion) target.textContent = error.message;
+  }
+}
+const extensionPhotoInput = document.getElementById('extend-photos');
+const extensionPhotoDrop = document.getElementById('extend-photo-drop');
+const extensionPhotoList = document.getElementById('extend-photo-list');
+function renderExtensionPhotos() {
+  previewExtensionReferences();
+  extensionPhotoList.replaceChildren();
+  extensionPhotos.forEach((file, index) => {
+    const row = document.createElement('div');
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.textContent = '×';
+    remove.setAttribute('aria-label', `Remove ${file.name}`);
+    remove.title = 'Hold 1 second to remove';
+    remove.className = 'extension-reference-remove';
+    holdToRemoveReference(remove, () => { extensionPhotos.splice(index, 1); renderExtensionPhotos(); });
+    row.append(document.createTextNode(`${index + 1}. ${file.name} `), remove);
+    extensionPhotoList.append(row);
+  });
+}
+function addExtensionPhotos(files) {
+  const next = [...extensionPhotos, ...files];
+  if (next.length > 9) return showError('Attach at most nine reference photos.');
+  if (next.some(f => !['image/png', 'image/jpeg', 'image/webp'].includes(f.type))) return showError('Use PNG, JPEG or WebP reference photos.');
+  if (next.some(f => f.size > 8000000) || next.reduce((sum, f) => sum + f.size, 0) > 24000000) return showError('References must be at most 8 MB each and 24 MB total.');
+  extensionPhotos = next; renderExtensionPhotos();
+}
+extensionPhotoDrop.onclick = () => extensionPhotoInput.click();
+extensionPhotoDrop.onkeydown = event => {
+  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); extensionPhotoInput.click(); }
+};
+extensionPhotoInput.onchange = () => { addExtensionPhotos([...extensionPhotoInput.files]); extensionPhotoInput.value = ''; };
+extensionPhotoDrop.ondragover = event => { event.preventDefault(); event.stopPropagation(); };
+extensionPhotoDrop.ondrop = event => { event.preventDefault(); event.stopPropagation(); addExtensionPhotos([...event.dataTransfer.files]); };
 const extendDialog = document.getElementById("extend-dialog");
 const extendForm = document.getElementById("extend-form");
 const extendParentPrompt = document.getElementById("extend-parent-prompt");
@@ -54,6 +143,9 @@ extendVideo.addEventListener("click", (event) => {
   event.preventDefault();
   const parent = extendVideo.dataset.parent;
   if (!parent) return;
+  extensionParent = parent;
+  excludedExtensionReferences = new Set();
+  extensionPhotos = []; renderExtensionPhotos();
   extendParentPrompt.value = extendPrompt;
   extendInstruction.value = "";
   extendFrames.value = extendFrames.defaultValue;
@@ -63,13 +155,28 @@ extendVideo.addEventListener("click", (event) => {
   if (typeof extendDialog.showModal === "function") extendDialog.showModal();
   extendInstruction.focus();
 });
+reextendVideo.addEventListener("click", async (event) => {
+  event.preventDefault();
+  const parent = reextendVideo.dataset.parent;
+  if (!parent) return;
+  try {
+    const res = await fetch(`/v1/jobs/${parent}`);
+    const job = await res.json();
+    if (!res.ok) throw new Error(job.error?.message || res.statusText);
+    extendVideo.click();
+    extensionParent = parent;
+    previewExtensionReferences();
+    extendParentPrompt.value = job.prompt || job.result?.data?.[0]?.revised_prompt || "";
+    extendInstruction.value = reextendVideo.dataset.instruction || "";
+  } catch (error) { showError(error.message); }
+});
 extendForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (event.submitter && event.submitter.value !== "extend") {
     extendDialog.close();
     return;
   }
-  const parent = extendVideo.dataset.parent;
+  const parent = extensionParent;
   const prompt = extendInstruction.value.trim();
   if (!parent || !prompt) {
     extendInstruction.setCustomValidity("Describe what happens next.");
@@ -85,10 +192,14 @@ extendForm.addEventListener("submit", async (event) => {
     }
     // Match generation's upward H3 alignment (39, 56, 73, ...).
     const videoFrames = 5 + 17 * Math.ceil((requested - 5) / 17);
-    const body = {prompt, video_frames: videoFrames};
+    const body = {prompt, video_frames: videoFrames, include_parent_prompt: false};
     if (isComfyVideo() && refinerEl.value) body.refiner = refinerEl.value;
     body.refiner_steps = Number(extendRefinerSteps.value);
-    const res = await fetch(`/v1/jobs/${parent}/extend`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const form = new FormData();
+    form.append('excluded_references', JSON.stringify([...excludedExtensionReferences]));
+    Object.entries(body).forEach(([key, value]) => form.append(key, String(value)));
+    extensionPhotos.forEach(file => form.append('ref_image', file, file.name));
+    const res = await fetch(`/v1/jobs/${parent}/extend`, {method: "POST", body: form});
     const job = await res.json();
     if (!res.ok) throw new Error(job.error?.message || res.statusText);
     extendDialog.close();
@@ -121,6 +232,53 @@ const captionList = document.getElementById("caption-list");
 const captionCache = new WeakMap();
 const captionBusy = new WeakSet();
 const galleryExpanded = new Set();
+const hiddenRecentKey = 'flux3-hidden-recent';
+let hiddenRecent;
+try { hiddenRecent = new Set(JSON.parse(localStorage.getItem(hiddenRecentKey) || '[]')); }
+catch { hiddenRecent = new Set(); }
+let recentHold = null;
+function recentRemoveButton(jobId) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'recent-remove';
+  button.textContent = '×';
+  button.title = 'Hold for 2 seconds to remove from Recent';
+  button.setAttribute('aria-label', 'Hold for 2 seconds to remove this job from Recent');
+  const cancel = () => {
+    if (recentHold?.button !== button) return;
+    clearTimeout(recentHold.timer); recentHold = null;
+    button.classList.remove('holding');
+  };
+  const start = () => {
+    if (recentHold) return;
+    button.classList.add('holding');
+    recentHold = {button, timer: setTimeout(() => {
+      hiddenRecent.add(jobId);
+      try { localStorage.setItem(hiddenRecentKey, JSON.stringify([...hiddenRecent])); } catch {}
+      galleryExpanded.delete(jobId);
+      recentHold = null;
+      renderLists(window._jobsCache || []);
+    }, 2000)};
+  };
+  button.addEventListener('click', event => event.stopPropagation());
+  button.addEventListener('pointerdown', event => {
+    event.stopPropagation();
+    if (event.button === 0) start();
+  });
+  ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(name => button.addEventListener(name, cancel));
+  button.addEventListener('keydown', event => {
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault(); event.stopPropagation(); if (!event.repeat) start();
+    }
+  });
+  button.addEventListener('keyup', event => {
+    if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); cancel(); }
+  });
+  return button;
+}
+window.addEventListener('blur', () => {
+  if (recentHold) { clearTimeout(recentHold.timer); recentHold.button.classList.remove('holding'); recentHold = null; }
+});
 const captionExpanded = new WeakSet();
 const refView = document.getElementById("ref-view");
 const refImg = document.getElementById("ref-img");
@@ -906,8 +1064,8 @@ function maskPngBlob() {
     const d = img.data;
     for (let i = 0; i < s.length; i += 4) {
       const on = s[i + 3];
-      d[i] = d[i + 1] = d[i + 2] = on;
-      d[i + 3] = 255;
+      d[i] = d[i + 1] = d[i + 2] = 0;
+      d[i + 3] = 255 - on;
     }
     ctx.putImageData(img, 0, 0);
     out.toBlob((blob) => resolve(blob), "image/png");
@@ -917,7 +1075,8 @@ function maskPngBlob() {
 (function bindMaskTools() {
   const canvas = document.getElementById("mask-canvas");
   const sizeEl = document.getElementById("mask-size");
-  const hardnessEl = document.getElementById("mask-hardness");
+  const opacityEl = document.getElementById("mask-opacity");
+  const edgeHardnessEl = document.getElementById("mask-edge-hardness");
   const BRUSH_KEY = "flux3.studio.mask-brush.v1";
 
   function clamp(n, min, max, fallback) {
@@ -928,18 +1087,27 @@ function maskPngBlob() {
     try {
       const raw = JSON.parse(localStorage.getItem(BRUSH_KEY) || "null");
       if (!raw || typeof raw !== "object") return;
-      sizeEl.value = String(clamp(Number(raw.size), 2, 128, 16));
-      hardnessEl.value = String(clamp(Number(raw.hardness), 0, 100, 100));
+      sizeEl.value = String(clamp(Number(raw.size), 1, 256, 16));
+      opacityEl.value = String(clamp(Number(raw.opacity ?? raw.hardness ?? 100), 0, 100, 100));
+      edgeHardnessEl.value = String(clamp(Number(raw.edgeHardness ?? (100 - Number(raw.feather ?? 0))), 0, 100, 100));
     } catch {
       /* ignore */
     }
   }
 
+  function updateBrushLabels() {
+    document.getElementById("mask-size-value").textContent = `${sizeEl.value} px`;
+    document.getElementById("mask-opacity-value").textContent = `${opacityEl.value}%`;
+    document.getElementById("mask-edge-hardness-value").textContent = `${edgeHardnessEl.value}%`;
+  }
+
   function saveBrush() {
+    updateBrushLabels();
     try {
       localStorage.setItem(BRUSH_KEY, JSON.stringify({
         size: Number(sizeEl.value),
-        hardness: Number(hardnessEl.value),
+        opacity: Number(opacityEl.value),
+        edgeHardness: Number(edgeHardnessEl.value),
       }));
     } catch {
       /* quota */
@@ -947,6 +1115,7 @@ function maskPngBlob() {
   }
 
   loadBrush();
+  updateBrushLabels();
   const invertEl = document.getElementById("mask-invert");
   const clearEl = document.getElementById("mask-clear");
   const formEl = document.getElementById("mask-form");
@@ -1021,8 +1190,8 @@ function maskPngBlob() {
     return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
   }
 
-  function hardnessAlpha() {
-    const parsed = Number(hardnessEl.value);
+  function opacityAlpha() {
+    const parsed = Number(opacityEl.value);
     const cur = Number.isFinite(parsed) ? parsed : 100;
     return Math.max(0, Math.min(100, cur)) / 100;
   }
@@ -1030,14 +1199,34 @@ function maskPngBlob() {
   function paintStroke(fromX, fromY, toX, toY) {
     if (!strokeLayer) return;
     const ctx = strokeLayer.getContext("2d");
-    ctx.lineWidth = Number(sizeEl.value) || 16;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = maskTool === "erase" ? "rgba(0,0,0,1)" : colorWithAlpha(maskColor, 1);
-    ctx.beginPath();
-    ctx.moveTo(fromX, fromY);
-    ctx.lineTo(toX, toY);
-    ctx.stroke();
+    const radius = (Number(sizeEl.value) || 16) / 2;
+    const feather = 1 - clamp(Number(edgeHardnessEl.value), 0, 100, 100) / 100;
+    const left = Math.max(0, Math.floor(Math.min(fromX, toX) - radius));
+    const top = Math.max(0, Math.floor(Math.min(fromY, toY) - radius));
+    const right = Math.min(canvas.width, Math.ceil(Math.max(fromX, toX) + radius));
+    const bottom = Math.min(canvas.height, Math.ceil(Math.max(fromY, toY) + radius));
+    if (right <= left || bottom <= top) return;
+    const pixels = ctx.getImageData(left, top, right - left, bottom - top);
+    const dx = toX - fromX, dy = toY - fromY;
+    const lengthSquared = dx * dx + dy * dy;
+    const color = maskTool === "erase" ? "000000" : maskColor.replace("#", "");
+    const rgb = [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16));
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        const t = lengthSquared ? Math.max(0, Math.min(1,
+          ((x + 0.5 - fromX) * dx + (y + 0.5 - fromY) * dy) / lengthSquared)) : 0;
+        const distance = Math.hypot(x + 0.5 - fromX - t * dx, y + 0.5 - fromY - t * dy);
+        const fade = Math.max(1, radius * feather);
+        const coverage = Math.max(0, Math.min(1, (radius - distance) / fade));
+        const i = ((y - top) * pixels.width + x - left) * 4;
+        // Maximum coverage avoids dark seams and pointer-speed-dependent buildup within a stroke.
+        if (coverage * 255 > pixels.data[i + 3]) {
+          pixels.data[i] = rgb[0]; pixels.data[i + 1] = rgb[1]; pixels.data[i + 2] = rgb[2];
+          pixels.data[i + 3] = Math.round(coverage * 255);
+        }
+      }
+    }
+    ctx.putImageData(pixels, left, top);
   }
 
   function blitStroke() {
@@ -1045,7 +1234,7 @@ function maskPngBlob() {
     if (strokeBase) ctx.putImageData(strokeBase, 0, 0);
     if (!strokeLayer) return;
     ctx.save();
-    ctx.globalAlpha = hardnessAlpha();
+    ctx.globalAlpha = opacityAlpha();
     ctx.globalCompositeOperation = maskTool === "erase" ? "destination-out" : "source-over";
     ctx.drawImage(strokeLayer, 0, 0);
     ctx.restore();
@@ -1090,14 +1279,36 @@ function maskPngBlob() {
   canvas.addEventListener("wheel", (event) => {
     event.preventDefault();
     const cur = Number(sizeEl.value) || 16;
-    const next = Math.min(128, Math.max(2, cur + (event.deltaY < 0 ? 1 : -1)));
+    const next = Math.min(256, Math.max(1, cur + (event.deltaY < 0 ? 1 : -1)));
     sizeEl.value = String(next);
     saveBrush();
   }, { passive: false });
+  let opacityDigit = "";
+  let opacityDigitAt = 0;
+  document.getElementById("mask-dialog").addEventListener("close", () => {
+    opacityDigit = "";
+  });
   document.addEventListener("keydown", (event) => {
     const dialog = document.getElementById("mask-dialog");
     if (!dialog || !dialog.open) return;
     const mod = event.ctrlKey || event.metaKey;
+    if (!mod && !event.altKey && !event.shiftKey && /^[0-9]$/.test(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      const now = performance.now();
+      if (opacityDigit && now - opacityDigitAt < 500) {
+        opacityEl.value = String(Number(opacityDigit + event.key));
+        opacityDigit = "";
+      } else {
+        opacityEl.value = String(event.key === "0" ? 100 : Number(event.key) * 10);
+        opacityDigit = event.key;
+        opacityDigitAt = now;
+      }
+      saveBrush();
+      return;
+    }
+    opacityDigit = "";
     const isZ = event.key === "z" || event.key === "Z" || event.code === "KeyZ";
     if (mod && isZ) {
       event.preventDefault();
@@ -1119,23 +1330,24 @@ function maskPngBlob() {
     if (event.key === "[" || event.key === "]") {
       event.preventDefault();
       const cur = Number(sizeEl.value) || 16;
-      const next = Math.min(128, Math.max(2, cur + (event.key === "]" ? 2 : -2)));
+      const next = Math.min(256, Math.max(1, cur + (event.key === "]" ? 2 : -2)));
       sizeEl.value = String(next);
       saveBrush();
       return;
     }
     if (event.key === "{" || event.key === "}") {
       event.preventDefault();
-      const parsed = Number(hardnessEl.value);
+      const parsed = Number(edgeHardnessEl.value);
       const cur = Number.isFinite(parsed) ? parsed : 100;
-      const next = Math.min(100, Math.max(0, cur + (event.key === "}" ? 5 : -5)));
-      hardnessEl.value = String(next);
+      const next = Math.min(100, Math.max(0, cur + (event.key === "}" ? 25 : -25)));
+      edgeHardnessEl.value = String(next);
       saveBrush();
     }
   }, true);
 
   sizeEl.addEventListener("input", saveBrush);
-  hardnessEl.addEventListener("input", saveBrush);
+  opacityEl.addEventListener("input", saveBrush);
+  edgeHardnessEl.addEventListener("input", saveBrush);
   document.querySelectorAll("[data-mask-tool]").forEach((btn) => {
     btn.addEventListener("click", () => setTool(btn.getAttribute("data-mask-tool")));
   });
@@ -1574,6 +1786,7 @@ captionerFormats.addEventListener("click", (event) => {
 });
 document.addEventListener("dragover", (event) => {
   event.preventDefault();
+  if (extendDialog.open) return;
   if (captionerOpen()) {
     captionerDrop.classList.add("drag");
     return;
@@ -1584,6 +1797,10 @@ document.addEventListener("drop", (event) => {
   event.preventDefault();
   drop.classList.remove("drag");
   captionerDrop.classList.remove("drag");
+  if (extendDialog.open) {
+    addExtensionPhotos([...event.dataTransfer.files]);
+    return;
+  }
   if (captionerOpen()) {
     addCaptionerFiles(event.dataTransfer.files);
     return;
@@ -1647,6 +1864,9 @@ function showPreview(job) {
   currentJobId = job.id;
   extendPrompt = job.prompt || job.result?.data?.[0]?.revised_prompt || "";
   extendVideo.hidden = !(job.stack === '10eros-max-turbo-beta7' && job.kind === 'video' && job.result.source_id && job.result.checkpoint_id);
+  reextendVideo.hidden = extendVideo.hidden || !job.parent_job_id;
+  reextendVideo.dataset.parent = job.parent_job_id || "";
+  reextendVideo.dataset.instruction = job.continuation_prompt || "";
   const chain = document.getElementById('download-chain');
   chain.hidden = !(job.kind === 'video' && job.result.source_id);
   chain.href = `/v1/jobs/${job.id}/chain`;
@@ -1656,6 +1876,7 @@ function showPreview(job) {
 }
 
 function showImage(jobId, json, filenameStem) {
+  document.getElementById('video-frame-strip').hidden = true;
   if (resultUrl) {
     URL.revokeObjectURL(resultUrl);
     resultUrl = null;
@@ -1679,6 +1900,19 @@ function showImage(jobId, json, filenameStem) {
 }
 
 function showVideo(jobId, json, filenameStem) {
+  const strip = document.getElementById('video-frame-strip');
+  strip.replaceChildren();
+  strip.hidden = false;
+  ['Start', '33%', '67%', 'End'].forEach((label, index) => {
+    const frame = document.createElement('figure');
+    const image = document.createElement('img');
+    image.src = `/v1/jobs/${jobId}/frame/${index}`;
+    image.alt = `${label} frame`; image.loading = 'lazy';
+    const caption = document.createElement('figcaption');
+    caption.textContent = label;
+    image.onerror = () => { image.hidden = true; caption.textContent = `${label} · unavailable`; };
+    frame.append(image, caption); strip.append(frame);
+  });
   if (resultUrl) {
     URL.revokeObjectURL(resultUrl);
     resultUrl = null;
@@ -1753,6 +1987,8 @@ async function openJob(id) {
 }
 
 function renderLists(jobs) {
+  // Preserve the hold target while polling refreshes the job list.
+  if (recentHold) return;
   window._jobsCache = jobs;
   const active = jobs.filter((j) => j.status === "running" || j.status === "queued");
   active.sort((a, b) => {
@@ -1778,6 +2014,7 @@ function renderLists(jobs) {
   const done = jobs.filter((j) => j.status === "succeeded" || j.status === "failed" || j.status === "cancelled");
   galleryEl.innerHTML = "";
   for (const job of done) {
+    if (hiddenRecent.has(job.id)) continue;
     const li = document.createElement("li");
     const expanded = galleryExpanded.has(job.id);
     if (job.id === currentJobId) li.classList.add("current");
@@ -1808,11 +2045,15 @@ function renderLists(jobs) {
       texts.appendChild(selectableArea(job.revised_prompt));
     }
     li.appendChild(texts);
-    li.appendChild(expandButton(expanded, () => {
+    const actions = document.createElement('div');
+    actions.className = 'recent-actions';
+    actions.appendChild(expandButton(expanded, () => {
       if (galleryExpanded.has(job.id)) galleryExpanded.delete(job.id);
       else galleryExpanded.add(job.id);
       renderLists(window._jobsCache || []);
     }));
+    actions.appendChild(recentRemoveButton(job.id));
+    li.appendChild(actions);
     galleryEl.appendChild(li);
     if (expanded) {
       texts.querySelectorAll("textarea").forEach(fitTextarea);
@@ -1929,7 +2170,7 @@ form.addEventListener("submit", async (event) => {
       if (seedRaw !== "") body.seed = Number(seedRaw);
       if (lora.length) body.lora = lora;
       if (!negativeWrap.hidden) body.negative_prompt = negativeEl.value;
-      res = await fetch("/v1/images/generations", {
+      res = await fetch("/v1/jobs/images/generations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -1951,7 +2192,7 @@ form.addEventListener("submit", async (event) => {
         data.append("mask", blob, "mask.png");
         data.append("inpainting_mask_invert", invert ? "true" : "false");
       }
-      res = await fetch("/v1/images/edits", { method: "POST", body: data });
+      res = await fetch("/v1/jobs/images/edits", { method: "POST", body: data });
     }
     if (res.status === 503) {
       showError("model is still loading");

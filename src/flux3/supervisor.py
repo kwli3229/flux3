@@ -153,6 +153,8 @@ def start_children(
         "-ngl", str(stack.llama.ngl),
         "-c", str(stack.llama.ctx),
     ]
+    if not stack.llama.mmproj_offload:
+        llama_cmd.append("--no-mmproj-offload")
     lora_path = lora_dir()
     lora_path.mkdir(parents=True, exist_ok=True)
     embd_path = embedding_dir()
@@ -172,7 +174,7 @@ def start_children(
             "--llm", weights.te,
             "--vae", weights.vae,
         ])
-        if stack.family == "qwen" and weights.te_vision:
+        if stack.family in {"h3", "qwen"} and weights.te_vision:
             sd_cmd.extend(["--llm_vision", weights.te_vision])
         if stack.family == "h3v-sdcpp":
             hires_path = hires_upscaler_dir()

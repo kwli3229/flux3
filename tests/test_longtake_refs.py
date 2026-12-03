@@ -26,3 +26,21 @@ def test_budget(tmp_path, monkeypatch, count, depth, preserve, expected):
        'metadata':{'longtake':{'stills':[{'name':'portrait','kind':'new'},{'name':'old','kind':'ancestor'}]}}}
     selection=select_stills(nodes,SimpleNamespace(root=tmp_path),nodes['D'],m,refs,preserve,depth)
     assert [r.get('segment_id',r['kind']) for _,r in selection]==['new']*count+expected
+
+
+def test_exclusion_removes_duplicate_new_and_inherited_without_mutating_source(tmp_path):
+    from hashlib import sha256
+    from flux3.longtake_api import Continuation
+    raw = png(42)
+    digest = sha256(raw).hexdigest()
+    source = tmp_path / 'parent'; source.mkdir()
+    photo = source / 'photo.png'; photo.write_bytes(raw)
+    parent = {'source_id': 'parent', 'segment_id': 'parent', 'parent_segment_id': None}
+    manifest = {'metadata': {}, 'inputs': [{'name': 'photo', 'stored_name': 'photo.png'}]}
+    assert select_stills({}, SimpleNamespace(root=tmp_path), parent, manifest,
+                         [photo], excluded=[digest]) == []
+    assert photo.read_bytes() == raw
+    assert len(select_stills({}, SimpleNamespace(root=tmp_path), parent, manifest)) == 1
+    assert Continuation(prompt='continue', excluded_references=[digest]).excluded_references == [digest]
+    with pytest.raises(ValueError):
+        Continuation(prompt='continue', excluded_references=['invalid'])

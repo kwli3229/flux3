@@ -146,17 +146,21 @@ def test_list_stacks_includes_klein():
 
 
 def test_load_shipped_h3():
-    stack = load_stack("minimax-h3-image-ad-q4")
-    assert stack.id == "minimax-h3-image-ad-q4"
+    stack = load_stack("minimax-h3-image-heretic-q4")
+    assert stack.id == "minimax-h3-image-heretic-q4"
     assert stack.family == "h3"
     assert stack.weights.dit_repo == "AtomicChat/MiniMax-H3-Image-GGUF"
     assert stack.weights.dit_file == "MiniMax-H3-Image-AD-Q4_K.gguf"
-    assert stack.weights.te_repo == "unsloth/MiniMax-H3-GGUF"
-    assert stack.weights.te_file == "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+    assert stack.weights.te_repo == "nif0/Qwen3-VL-32B-Instruct-ultra-uncensored-heretic-H3-GGUF"
+    assert stack.weights.te_file == "Qwen3-VL-32B-Ultra-Heretic-H3-L0-49-Q4_K_M.gguf"
+    assert stack.weights.te_vision_file == "Qwen3-VL-32B-Ultra-Heretic-H3-mmproj-f16.gguf"
     assert stack.weights.vae_repo == "Comfy-Org/MiniMax-H3-Image"
     assert stack.weights.vae_file == "vae/minimax_h3_image_vae_fp16.safetensors"
     assert stack.sd.offload_to_cpu is True
     assert stack.sd.max_vram == 12
+    assert stack.sd.diffusion_fa is True
+    assert stack.llama.ngl == 99
+    assert stack.llama.mmproj_offload is True
     assert stack.sd.sigmas == "minimax-h3-image"
     assert stack.sd.vae_tiling is False
     assert stack.sd.vae_tile_size is None
@@ -296,17 +300,17 @@ def test_comfy_missing_workflow_is_parse_error(tmp_path, monkeypatch):
 
 
 def test_h3_with_audio_vae_is_mix_error(tmp_path, monkeypatch):
-    src = Path(__file__).resolve().parents[1] / "stacks" / "minimax-h3-image-ad-q4.toml"
+    src = Path(__file__).resolve().parents[1] / "stacks" / "minimax-h3-image-heretic-q4.toml"
     text = src.read_text()
     text = text.replace(
         'vae_file = "vae/minimax_h3_image_vae_fp16.safetensors"',
         'vae_file = "vae/minimax_h3_image_vae_fp16.safetensors"\naudio_vae_repo = "Comfy-Org/MiniMax-H3"\naudio_vae_file = "vae/minimax_h3_audio_vae_fp32.safetensors"',
         1,
     )
-    (tmp_path / "minimax-h3-image-ad-q4.toml").write_text(text)
+    (tmp_path / "minimax-h3-image-heretic-q4.toml").write_text(text)
     monkeypatch.setattr("flux3.stack.stacks_dir", lambda: tmp_path)
     with pytest.raises(InvalidRequestError) as exc:
-        load_stack("minimax-h3-image-ad-q4")
+        load_stack("minimax-h3-image-heretic-q4")
     assert "audio_vae" in exc.value.message
 
 
@@ -366,7 +370,7 @@ def test_list_stacks_includes_sdxl():
     assert "flux-3-klein" in ids
     assert "cyberrealistic-xl-v10-dmd2" in ids
     assert "janku-v5-illustrious" in ids
-    assert "minimax-h3-image-ad-q4" in ids
+    assert "minimax-h3-image-heretic-q4" in ids
     assert "hyperflow-h3-flash-fl2va" in ids
     assert "10eros-max-turbo-beta7" in ids
     assert "qwen-image-21-turbo-uncensored" in ids

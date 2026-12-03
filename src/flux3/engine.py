@@ -486,6 +486,8 @@ class GGUFEngine:
                 resolve_loras(loras)
                 clean = strip_lora_tags(prompt)
                 if family in {"sdxl", "h3", "qwen"}:
+                    if family == "h3" and self._stack.pup.auto_expand:
+                        clean = pup.upsample(clean, images=images)
                     prefix = (self._stack.sd.prompt_prefix if self._stack is not None else "").strip()
                     if prefix and prefix.lower() not in clean.lower():
                         caption = f"{prefix} {clean}".strip()

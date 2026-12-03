@@ -38,7 +38,11 @@ Browser studio on the same port: `http://<tailscale-ip>:3333/` (header stack sel
 Toggle **Logs** in Studio's left rail to view the latest 500 HTTP access lines. It refreshes every 10 seconds while visible, preserves each line without wrapping, and scrolls horizontally for long lines. The view follows new entries when scrolled to the bottom. `GET /v1/logs` returns the same in-memory history; it starts empty after a server restart and omits its own polling requests. Terminal logging continues as usual.
 
 Studio remembers each stack's prompt, steps, size, seed, LoRA, tab, and negative/strength in this browser (`localStorage`). Dropped edit images stay per stack in this tab only. Show pins a file into Refs/Caption across stacks; Edit Run still sends the drop well.
-Edit: Mask on the first drop-well thumb opens a popup (brush / invert / colors / erase / clear). Painted pixels inpaint image 1. Empty canvas omits mask.
+Edit: Mask on the first drop-well thumb opens a popup (brush / invert / colors / erase / clear). Painted pixels inpaint image 1. Empty canvas omits mask. Studio exports a separate PNG alpha mask: transparent pixels are editable, opaque pixels are protected, and partial alpha produces a soft mask. The API requires mask dimensions to match the first source image. RGB masks remain supported as a Flux3 extension (white edits, black preserves).
+
+Image API compatibility: `/v1/images/generations` and `/v1/images/edits` return HTTP 200 with `created` and PNG `data[].b64_json` after the shared queue finishes rendering. Supported standard fields are `model` (installed stack ID), `prompt`, `n=1`, `size`, `response_format=b64_json`, and `user` (accepted but unused); edits accept `image`/`image[]` and a separate `mask`. Unsupported options such as `quality`, `style`, and streaming return 400 rather than being silently ignored. Flux3 steps, seed, LoRA, negative prompt, strength, and mask inversion remain extensions where supported by the selected stack. Requests time out after 30 minutes; the queued job is not cancelled by that timeout. Clients may need a longer HTTP timeout for slow renders.
+
+**Migration:** clients that previously expected 202 from `/v1/images/*` must use `/v1/jobs/images/*`. Studio and CLI already use those routes. Video and Longtake endpoints are unchanged.
 
 zsh completion:
 
@@ -76,7 +80,7 @@ CyberRealistic XL v10.0 FP16 + DMD2 LoRA (`tianweiy/DMD2`, CC-BY-NC-4.0) is the 
 
 `qwen-image-21-turbo-uncensored` (family `qwen`) is AtomicChat [Qwen-Image-2.1-Turbo](https://huggingface.co/AtomicChat/Qwen-Image-2.1-Turbo-GGUF) `Q8_0` DiT plus [uncensored Qwen3-VL-8B](https://huggingface.co/AtomicChat/Qwen-Image-2.1-Turbo-Uncensored-GGUF) `Q8_0` TE on **sd-server**. VAE is Comfy-Org `qwen_image_2.1_vae_bf16`. Generate/edit skip pup. Locked **8 steps**, CFG 1, `euler`, `--sigmas qwen-image-2.1-turbo`. Prefix cache on. `--offload-to-cpu --max-vram 16`. `[sd] vae_tiling` 256×256 / 0.5. Size ×32. Denoiser is Qwen Research License; encoder Apache-2.0. Needs sd.cpp with Qwen Image 2.1 (`32d516c`).
 
-MiniMax-H3-Image (`minimax-h3-image-ad-q4`, family `h3`) uses AtomicChat `AD-Q4_K` DiT, Unsloth Qwen3-VL-32B Q4 TE, and Comfy-Org FP16 image VAE. Needs `sd-server` built from sd.cpp `32d516c` (MiniMax-H3-Image). Generate/edit skip pup; steps are locked to 6; `--offload-to-cpu --max-vram 12`. On 24 GB the 18 GB TE offloads; expect ~1–2 minutes at 1024×1024. MiniMax-H3-Image Community License excludes EU, UK, Korea, and the USA.
+MiniMax-H3-Image (`minimax-h3-image-heretic-q4`, family `h3`) uses AtomicChat `AD-Q4_K` DiT, nif0's H3-specific Heretic Qwen3-VL-32B Q4_K_M encoder with its separate F16 vision projector, and Comfy-Org FP16 image VAE. Requires an H3-capable `sd-server` with separate `--llm_vision` loading. Generation/editing automatically expand prompts with the Klein helper; set `[pup] auto_expand = false` to bypass expansion. Steps are locked to 6; `--offload-to-cpu --max-vram 12` and diffusion flash attention are enabled. The helper and its projector use GPU offloading for prompt expansion; the reduced sd.cpp memory budget leaves room for the resident helper. The encoder and projector total about 16.13 GB on disk. Generation has succeeded locally; reference-image fidelity and automatic expansion quality remain unverified. MiniMax-H3-Image Community License excludes EU, UK, Korea, and the USA.
 
 HyperFlow H3 Flash (`hyperflow-h3-flash-fl2va`, family `h3v-sdcpp`) is 4-step T2VA with two-pass **learned 3D latent upscaler** (LBH-123-AI, fp16, all CUDA) 640×352 → 1312×736 (~2× of half-736, ×32), default 192 frames (8.0 s at 24 fps). Image generate/edit return 400 while this stack is loaded. Captions still use llama-server pup. MiniMax-H3 Community License excludes EU, UK, Korea, and the USA. First load downloads the Flash FL2VA GGUF, Comfy-Org video/audio VAEs, and the latent upscaler.
 
@@ -94,7 +98,7 @@ flux3 stacks
 flux3 stack flux-3-klein
 flux3 stack cyberrealistic-xl-v10-dmd2
 flux3 stack janku-v5-illustrious
-flux3 stack minimax-h3-image-ad-q4
+flux3 stack minimax-h3-image-heretic-q4
 flux3 stack hyperflow-h3-flash-fl2va
 flux3 stack 10eros-max-turbo-beta7
 flux3 generate "a red bicycle against a white wall" -o bike.png
@@ -106,7 +110,7 @@ flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 
 ## API
 
-POST generate/edit return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`. `GET /v1/models` lists stacks with `family` (`klein`, `sdxl`, `h3`, `h3v-sdcpp`, `h3v-comfy`, or `qwen`), `loaded`, and `form`.
+POST `/v1/jobs/images/generations` and `/v1/jobs/images/edits` return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`. `GET /v1/models` lists stacks with `family` (`klein`, `sdxl`, `h3`, `h3v-sdcpp`, `h3v-comfy`, or `qwen`), `loaded`, and `form`.
 
 ```bash
 TS=$(tailscale ip -4 | head -1)
@@ -117,7 +121,7 @@ curl -X POST http://$TS:3333/v1/stacks/load \
   -H 'content-type: application/json' \
   -d '{"id":"flux-3-klein"}'
 
-JOB=$(curl -s -D - http://$TS:3333/v1/images/generations \
+JOB=$(curl -s -D - http://$TS:3333/v1/jobs/images/generations \
   -H 'Content-Type: application/json' \
   -d '{"model":"flux-3-klein","prompt":"a red fox in snow","size":"1024x1024"}' \
   | awk 'BEGIN{IGNORECASE=1} /^location:/{print $2}' | tr -d '\r')
@@ -132,7 +136,7 @@ done
 printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > fox.jpg
 curl -o fox.png "http://$TS:3333$JOB/png"
 
-JOB=$(curl -s -D - http://$TS:3333/v1/images/generations \
+JOB=$(curl -s -D - http://$TS:3333/v1/jobs/images/generations \
   -H 'Content-Type: application/json' \
   -d '{"model":"flux-3-klein","prompt":"a red bicycle","lora":["my_style"]}' \
   | awk 'BEGIN{IGNORECASE=1} /^location:/{print $2}' | tr -d '\r')
@@ -146,7 +150,7 @@ while body=$(curl -s "http://$TS:3333$JOB"); do
 done
 printf '%s' "$body" | jq -r '.result.data[0].b64_json' | base64 -d > styled.jpg
 
-JOB=$(curl -s -D - http://$TS:3333/v1/images/edits \
+JOB=$(curl -s -D - http://$TS:3333/v1/jobs/images/edits \
   -F 'prompt=make it night' \
   -F 'image=@fox.png' \
   | awk 'BEGIN{IGNORECASE=1} /^location:/{print $2}' | tr -d '\r')
@@ -196,7 +200,7 @@ curl -s http://$TS:3333/v1/images/captions \
 
 Prompt is optional. Up to 10 images (`image` or `image[]`). Captioning uses the loaded stack and returns 409 while the engine or render queue is busy. Omitted `format` uses the loaded stack `[pup] caption_format` (`default` on shipped stacks: Klein i2i prose). `format=yaml` is the seven-key YAML recipe. `format=character` is the 16:9 adult character-archive board (简体中文 info panel). Studio settings rail has Captioner (thumbs on top; header picks one recipe from `/v1/captions/formats`, every `captions/*.md` except `default`; modifier and Drop photos on one row at the bottom; a typed modifier is sent as `prompt`; results land in the Caption column, which lists every cached format) and a gear popover with theme night | unit-01. Thumb **show** captions are `default`. Recipes live in `captions/*.md`.
 
-OpenAI SDKs can list models and hit health with `base_url` `http://<tailscale-ip>:3333/v1` and any dummy API key (ignored). Generate/edit POSTs return 202 and need a job poller; `images.generate` does not return the PNG directly. Captions is 200, no poll.
+OpenAI SDKs can list models and hit health with `base_url` `http://<tailscale-ip>:3333/v1` and any dummy API key (ignored). Standard `/v1/images/generations` and `/v1/images/edits` wait for completion and return PNG `data[].b64_json`. Studio and CLI use `/v1/jobs/images/generations` and `/v1/jobs/images/edits`, which return 202 for polling. Captions is 200, no poll.
 
 ## Tests
 

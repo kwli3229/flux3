@@ -399,6 +399,32 @@ def test_janku_generate_keeps_existing_lazypos():
     assert engine._sd.generate.call_args.kwargs["prompt"] == "lazypos, 1girl"
 
 
+def test_h3_auto_expansion_and_opt_out():
+    engine = GGUFEngine()
+    engine._ready = True
+    engine._stack = load_stack("minimax-h3-image-heretic-q4")
+    engine._children = MagicMock(alive=MagicMock(return_value=True))
+    engine._pup = MagicMock()
+    engine._pup.upsample.return_value = "expanded scene"
+    engine._sd = MagicMock()
+    engine._sd.generate.return_value = tiny_png_bytes()
+    for images in (None, [Image.new("RGB", (8, 8))]):
+        engine._pup.reset_mock()
+        if images:
+            result = engine.edit("fix", images, width=None, height=None, seed=4, steps=6)
+        else:
+            result = engine.generate("fix", width=1024, height=1024, seed=4, steps=6)
+        engine._pup.upsample.assert_called_once_with("fix", images=images)
+        assert result.revised_prompt == "expanded scene"
+        assert engine._sd.generate.call_args.kwargs["prompt"] == "expanded scene"
+        assert engine._sd.generate.call_args.kwargs["images"] == images
+    engine._stack = replace(engine._stack, pup=replace(engine._stack.pup, auto_expand=False))
+    engine._pup.reset_mock()
+    result = engine.generate("literal scene", width=1024, height=1024, seed=4, steps=6)
+    engine._pup.upsample.assert_not_called()
+    assert result.revised_prompt == "literal scene"
+
+
 def test_sdxl_edit_sends_images_and_strength():
     engine = GGUFEngine()
     engine._ready = True

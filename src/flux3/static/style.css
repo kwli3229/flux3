@@ -436,6 +436,11 @@ button[type="submit"] {
 #result-img { max-width: 100%; height: auto; display: block; }
 #result-img[hidden] { display: none; }
 #result-img.playable { cursor: pointer; }
+#video-frame-strip:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+#video-frame-strip figure { margin: 0; min-width: 0; }
+#video-frame-strip img { width: 100%; height: auto; }
+#video-frame-strip img[hidden] { display: none; }
+#video-frame-strip figcaption { color: var(--muted); font-size: 11px; text-align: center; }
 #video-dialog {
   color-scheme: dark;
   background: var(--bg);
@@ -491,6 +496,22 @@ figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 0.4rem; }
 a { color: var(--accent); }
 #download-jpeg, #download-mp4 { margin-right: 0.75rem; }
 #download-png { color: var(--muted); }
+.recent-actions { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
+.recent-remove { touch-action: none; user-select: none; color: var(--muted); position: relative; }
+.recent-remove.holding { color: var(--err); }
+.recent-remove.holding::after { content: ''; position: absolute; bottom: 0; left: 0; height: 3px; background: var(--err); animation: recent-hold 2s linear forwards; }
+@keyframes recent-hold { from { width: 0; } to { width: 100%; } }
+#download-chain:not([hidden]) { display: block; width: fit-content; margin-top: 0.5rem; }
+#extend-photo-drop { padding: 1rem; border: 1px dashed var(--dash); border-radius: 8px; color: var(--muted); cursor: pointer; }
+#extend-all-photos { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+#extend-all-photos figure { margin: 0; width: 128px; position: relative; }
+#extend-all-photos .extension-reference-remove { position: absolute; top: 2px; right: 2px; background: var(--panel); }
+.extension-reference-remove { position: relative; touch-action: none; user-select: none; }
+.extension-reference-remove.holding::after { content: ''; position: absolute; bottom: 0; left: 0; height: 3px; background: var(--err); animation: recent-hold 1s linear forwards; }
+#extend-all-photos img { width: 128px; height: 96px; object-fit: contain; background: var(--raised); }
+#extend-all-photos figcaption { font-size: 12px; color: var(--muted); }
+#extend-photo-drop:focus-visible { outline: 2px solid var(--accent); }
+#extend-photo-list > div { display: flex; align-items: center; justify-content: space-between; overflow-wrap: anywhere; gap: 8px; margin-top: 6px; }
 #mask-dialog {
   color-scheme: dark;
   background: var(--bg);
@@ -548,8 +569,9 @@ a { color: var(--accent); }
   fill: currentColor; stroke: currentColor;
   stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
 }
-.mask-size-wrap { display: flex; align-items: center; margin: 0; }
-#mask-size, #mask-hardness { width: 6rem; padding: 0; accent-color: var(--accent); }
+.mask-size-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; margin: 0; width: 7rem; font-size: 0.7rem; }
+.mask-size-wrap output { margin-left: auto; }
+#mask-size, #mask-opacity, #mask-edge-hardness { width: 7rem; padding: 0; accent-color: var(--accent); }
 .mask-tools-mid button[data-mask-color] {
   width: 1.4rem; height: 1.4rem; border: 2px solid var(--line); border-radius: 2px;
   box-sizing: border-box;

@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>flux3</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=video-four-frames-1">
+  <link rel="stylesheet" href="/static/quick-ask.css?v=4">
 </head>
 <body>
   <header>
@@ -41,6 +42,9 @@
         </button>
       </nav>
       <nav id="settings-rail" class="rail settings-rail" aria-label="settings">
+        <button type="button" id="quick-ask-btn" title="Quick Ask · load Maya" aria-label="Quick Ask" aria-haspopup="dialog" aria-controls="quick-ask-dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg>
+        </button>
         <button type="button" id="captioner-btn" title="Captioner" aria-label="Captioner" aria-haspopup="dialog" aria-controls="captioner-dialog" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="14" rx="1"/></svg>
         </button>
@@ -146,12 +150,14 @@
         <h2>Jobs</h2>
         <figure id="result" hidden>
           <img id="result-img" alt="result" hidden>
+          <div id="video-frame-strip" hidden aria-label="Video frames"></div>
           <figcaption id="revised"></figcaption>
           <a id="download-jpeg" aria-label="Download JPG">jpg</a>
           <a id="download-png">png</a>
           <a id="download-mp4" hidden>mp4</a>
-          <a id="download-chain" title="Download available ancestors and this clip" hidden>chain</a>
           <a id="extend-video" href="#extend-dialog" aria-haspopup="dialog" hidden>extend</a>
+          <a id="reextend-video" href="#extend-dialog" aria-haspopup="dialog" title="Retry this continuation from its original parent" hidden>re-extend</a>
+          <div class="chain-download-row"><a id="download-chain" title="Download available ancestors and this clip" hidden>chain</a></div>
         </figure>
       </section>
       <section id="col-recent">
@@ -190,11 +196,16 @@
         <h2 id="extend-title">Extend clip</h2>
         <button type="submit" value="cancel" aria-label="Close">✕</button>
       </header>
-      <label for="extend-parent-prompt">Full effective original prompt</label>
+      <label for="extend-parent-prompt">Selected clip’s prompt · reference only</label>
       <textarea id="extend-parent-prompt" rows="7" readonly aria-describedby="extend-prompt-help"></textarea>
-      <p id="extend-prompt-help">This includes all continuation instructions inherited by the selected clip.</p>
+      <p id="extend-prompt-help">Shown for your reference, not sent as an action to repeat. Continuity comes from the selected clip’s video tail. Describe only what happens next.</p>
       <label for="extend-instruction">New instruction <span aria-hidden="true">*</span></label>
       <textarea id="extend-instruction" rows="4" required placeholder="What happens next?"></textarea>
+      <div id="extend-photo-drop" tabindex="0" role="button" aria-label="Attach reference photos">Drop reference photos here or click to attach</div>
+      <input id="extend-photos" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+      <div id="extend-photo-list" aria-label="New reference photos"></div>
+      <p>References in model order (duplicates removed). Hold × for 1 second to exclude a photo from this continuation. Remaining images are renumbered; other eligible references may fill empty slots.</p>
+      <div id="extend-all-photos" aria-live="polite"></div>
       <label for="extend-frames">Extension length (H3-aligned frames)</label>
       <input id="extend-frames" type="number" min="39" max="362" step="1" value="141" required>
       <label for="extend-refiner-steps">Refiner steps</label>
@@ -226,11 +237,14 @@
           <button type="button" id="mask-brush" data-mask-tool="brush" aria-label="brush" aria-pressed="true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l2-2 9-9 2 2-9 9-2 2H5v-2z"/></svg>
           </button>
-          <label class="mask-size-wrap">
-            <input id="mask-size" type="range" min="2" max="128" value="16" aria-label="pen size">
+          <label class="mask-size-wrap">Size <output id="mask-size-value">16 px</output>
+            <input id="mask-size" type="range" min="1" max="256" value="16" aria-label="pen size">
           </label>
-          <label class="mask-size-wrap">
-            <input id="mask-hardness" type="range" min="0" max="100" value="100" aria-label="pen hardness">
+          <label class="mask-size-wrap">Opacity <output id="mask-opacity-value">100%</output>
+            <input id="mask-opacity" type="range" min="0" max="100" value="100" aria-label="pen opacity">
+          </label>
+          <label class="mask-size-wrap" title="100%: hard edge; 0%: soft edge">Edge hardness <output id="mask-edge-hardness-value">100%</output>
+            <input id="mask-edge-hardness" type="range" min="0" max="100" value="100" aria-label="pen edge hardness">
           </label>
           <button type="button" id="mask-invert" aria-label="invert" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></svg>
@@ -262,6 +276,23 @@
       </div>
     </form>
   </dialog>
-  <script src="/static/app.js"></script>
+  <dialog id="quick-ask-dialog" aria-labelledby="quick-ask-title">
+    <header><div><h2 id="quick-ask-title">Quick Ask</h2><span class="quick-ask-model" title="Opening switches to Maya. Closing leaves Maya loaded.">Maya · Abliterated</span></div><div><button id="quick-ask-clear" type="button" title="Clear conversation">Clear</button><button type="button" id="quick-ask-close" aria-label="Close">✕</button></div></header>
+    <p id="quick-ask-status" role="status"></p>
+    <button type="button" id="quick-ask-retry" hidden>Retry loading Maya</button>
+    <div id="quick-ask-history" role="log" aria-live="polite"></div>
+    <form id="quick-ask-form">
+      <div id="quick-ask-photos" aria-label="Attached photos"></div>
+      <div class="quick-ask-composer">
+        <button id="quick-ask-drop" type="button" aria-label="Attach images" title="Attach images"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg></button>
+        <input id="quick-ask-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+        <label for="quick-ask-input" class="quick-ask-sr-only">Your question</label>
+        <input id="quick-ask-input" type="text" maxlength="16000" required placeholder="Ask Maya…" autocomplete="off">
+        <button id="quick-ask-send" type="submit" disabled aria-label="Send" title="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 5v14"/></svg></button>
+      </div>
+    </form>
+  </dialog>
+  <script src="/static/app.js?v=video-four-frames-1"></script>
+  <script src="/static/quick-ask.js?v=2"></script>
 </body>
 </html>

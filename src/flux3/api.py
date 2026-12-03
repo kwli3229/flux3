@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from PIL import Image
+from PIL import Image, ImageOps
 
 from flux3.access_log import AccessLogBuffer
 from flux3.captions import list_caption_formats, load_caption_format
@@ -270,7 +270,39 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
 
         return MayaChatResponse(url, payload, context=stack.context, backend_guard=keep_backend())
 
+    async def completed_image(response: JSONResponse) -> JSONResponse:
+        job_id = json.loads(response.body)["id"]
+        job = store.get(job_id)
+        assert job is not None
+        try:
+            async with asyncio.timeout(1800):
+                while job.status in {"queued", "running"}:
+                    await asyncio.sleep(0.1)
+        except TimeoutError:
+            raise ServerError(f"timed out waiting for job {job_id}", status_code=504)
+        if job.status != "succeeded":
+            return JSONResponse({"error": job.error or error_body(ServerError("job cancelled"))["error"]}, status_code=500)
+        return JSONResponse({"created": job.result["created"], "data": job.result["data"]})
+
+    def check_openai_options(values):
+        supported = {"prompt", "model", "n", "size", "response_format", "user",
+                     "seed", "steps", "lora", "negative_prompt", "strength",
+                     "image", "image[]", "mask", "inpainting_mask_invert"}
+        for key in values:
+            if key not in supported:
+                raise InvalidRequestError(f"{key} is not supported", param=key)
+
     @app.post("/v1/images/generations")
+    async def openai_generations(payload: dict) -> JSONResponse:
+        check_openai_options(payload)
+        return await completed_image(await generations(payload))
+
+    @app.post("/v1/images/edits")
+    async def openai_edits(request: Request) -> JSONResponse:
+        check_openai_options(await request.form())
+        return await completed_image(await edits(request))
+
+    @app.post("/v1/jobs/images/generations")
     async def generations(payload: dict) -> JSONResponse:
         stack = _render_stack(engine, payload.get("model"))
         limits = stack.limits
@@ -303,7 +335,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         )
         return _job_response(store, job, status_code=202)
 
-    @app.post("/v1/images/edits")
+    @app.post("/v1/jobs/images/edits")
     async def edits(request: Request) -> JSONResponse:
         form = await request.form()
         stack = _render_stack(engine, form.get("model"))
@@ -329,7 +361,11 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                 raise InvalidRequestError("at most one mask is allowed", param="mask")
             raw = await mask_items[0].read()
             try:
-                mask_image = Image.open(BytesIO(raw)).convert("RGB")
+                decoded = Image.open(BytesIO(raw))
+                if "A" in decoded.getbands() or "transparency" in decoded.info:
+                    mask_image = ImageOps.invert(decoded.convert("RGBA").getchannel("A")).convert("RGB")
+                else:
+                    mask_image = decoded.convert("RGB")
             except (OSError, Image.UnidentifiedImageError) as exc:
                 raise InvalidRequestError(
                     "mask must be a readable image file",
@@ -355,6 +391,8 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                     "image must be a readable image file",
                     param="image",
                 ) from exc
+        if mask_image is not None and mask_image.size != images[0].size:
+            raise InvalidRequestError("mask dimensions must match the first image", param="mask")
         payload = {
             "prompt": form.get("prompt"),
             "model": form.get("model"),
@@ -557,6 +595,47 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             "data": [store.to_list_item(job) for job in store.list_jobs()],
         }
 
+    @app.post('/v1/jobs/{job_id}/extend/references')
+    async def extension_references(job_id: str, request: Request):
+        parent_job = store.get(job_id)
+        record = store.to_dict(parent_job) if parent_job else read_record(job_id)
+        if record is None:
+            raise ServerError('job not found', status_code=404)
+        result = record.get('result') or {}
+        if record.get('status') != 'succeeded' or record.get('stack') != '10eros-max-turbo-beta7' or not result.get('source_id'):
+            raise ServerError('expected a completed 10Eros clip', status_code=409)
+        body, uploads = await parse_extension(request)
+
+        def preview():
+            import tempfile
+            from flux3.longtake import Segments
+            from flux3.longtake_refs import select_stills
+            sources = SourceStore()
+            segments = Segments()
+            parent = segments.from_source(result['source_id'])
+            manifest = sources.load(result['source_id'])
+            with tempfile.TemporaryDirectory() as directory:
+                paths = []
+                for index, raw in enumerate(uploads):
+                    path = Path(directory) / f'{index}.png'
+                    path.write_bytes(raw)
+                    paths.append(path)
+                selected = select_stills(segments, sources, parent, manifest, paths,
+                                         body.preserve_parent_stills, body.ancestor_depth, excluded=body.excluded_references)
+            data = []
+            for index, (raw, origin) in enumerate(selected, 1):
+                with Image.open(BytesIO(raw)) as image:
+                    image.thumbnail((256, 256))
+                    buffer = BytesIO()
+                    image.convert('RGB').save(buffer, format='JPEG', quality=85)
+                data.append({'number': index, 'origin': origin,
+                             'thumbnail': 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()})
+            return {'data': data}
+        try:
+            return await asyncio.to_thread(preview)
+        except (OSError, ValueError, KeyError) as exc:
+            raise ServerError(f'reference preview unavailable: {exc}', status_code=409) from exc
+
     @app.post('/v1/jobs/{job_id}/extend', status_code=202)
     async def extend_job(job_id: str, request: Request):
         parent = store.get(job_id)
@@ -572,7 +651,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         body, stills = await parse_extension(request)
         if result['frame_count'] < body.overlap_frames:
             raise InvalidRequestError('parent shorter than overlap', param='overlap_frames')
-        options = body.model_dump(exclude={'prompt','video_frames','seed'})
+        options = body.model_dump(exclude={'prompt','video_frames','seed','include_parent_prompt'})
         if options['refiner_steps'] is None:
             options['refiner_steps'] = target.comfy.refiner_steps
         # Keep the selected clip's prompt, not the prompt of its earliest ancestor.
@@ -583,8 +662,13 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             parent_prompt = meta.get('longtake', {}).get('extension_prompt') or meta['prompt']
         except (FileNotFoundError, KeyError, ValueError) as exc:
             raise ServerError('parent source prompt unavailable', status_code=409) from exc
-        effective_prompt = (f"Previous shot (already happened): {parent_prompt.strip()}\n\n"
-                            f"Continue from its final moment, without a cut. What happens next: {body.prompt.strip()}")
+        effective_prompt = (
+            f"Previous shot (already happened): {parent_prompt.strip()}\n\n"
+            f"Continue from its final moment, without a cut. What happens next: {body.prompt.strip()}"
+            if body.include_parent_prompt else
+            f"Continue directly from the supplied video tail, without a cut or restarting the action. "
+            f"What happens next: {body.prompt.strip()}"
+        )
         job = store.enqueue(kind='video', prompt=effective_prompt, frames=body.video_frames, seed=body.seed,
                             steps=0,width=None,height=None,stack=stack,parent_job_id=job_id,
                             extension=dict(parent_source_id=result['source_id'],still_bytes=stills,
@@ -596,9 +680,20 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         job = store.get(job_id)
         if job is None:
             record = read_record(job_id)
-            if record: return JSONResponse(record)
-            raise ServerError("job not found", status_code=404)
-        return _job_response(store, job)
+            if not record:
+                raise ServerError("job not found", status_code=404)
+        else:
+            record = json.loads(_job_response(store, job).body)
+        source_id = (record.get('result') or {}).get('source_id')
+        if record.get('parent_job_id') and source_id:
+            try:
+                manifest = await asyncio.to_thread(SourceStore().load, source_id)
+                instruction = manifest['metadata'].get('longtake', {}).get('extension_prompt')
+                if isinstance(instruction, str):
+                    record['continuation_prompt'] = instruction
+            except (OSError, ValueError, KeyError):
+                pass
+        return JSONResponse(record)
 
     @app.get("/v1/checkpoints/{checkpoint_id}")
     async def get_checkpoint(checkpoint_id: str) -> JSONResponse:
@@ -679,6 +774,32 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             raise
         return FileResponse(dest, media_type='video/mp4', filename=name,
                             background=BackgroundTask(tmp.cleanup))
+
+    @app.get('/v1/jobs/{job_id}/frame/{position}')
+    async def get_video_frame(job_id: str, position: int) -> Response:
+        if position not in (0, 1, 2, 3):
+            raise ServerError('frame position must be 0, 1, 2 or 3', status_code=400)
+        job = store.get(job_id)
+        record = store.to_dict(job) if job else read_record(job_id)
+        if record is None:
+            raise ServerError('job not found', status_code=404)
+        result = record.get('result') or {}
+        if record.get('kind') != 'video' or record.get('status') != 'succeeded':
+            raise ServerError('job has no completed video', status_code=409)
+        frames = result.get('frame_count')
+        if not isinstance(frames, int) or frames < 1:
+            raise ServerError('video frame count unavailable', status_code=409)
+        frame_index = round((frames - 1) * position / 3)
+        if result.get('source_id'):
+            jpeg = await asyncio.to_thread(source_poster, result['source_id'], frame_index)
+        else:
+            from flux3.video import mp4_first_frame_jpeg
+            try:
+                video = base64.b64decode(result['data'][0]['b64_json'])
+            except (KeyError, IndexError, TypeError, ValueError) as exc:
+                raise ServerError('video unavailable', status_code=404) from exc
+            jpeg = await asyncio.to_thread(mp4_first_frame_jpeg, video, frame_index=frame_index)
+        return Response(jpeg, media_type='image/jpeg')
 
     @app.get("/v1/jobs/{job_id}/video")
     async def get_job_video(job_id: str) -> Response:

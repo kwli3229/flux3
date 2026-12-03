@@ -48,8 +48,8 @@ POST /v1/stacks/load         → {"id":"<stack>"} recycle GPU children (health 5
 
 FLUX3_STACK selects the stack at start (default flux-3-klein). ./start.sh start leaves it in the environment for exec flux3 serve.
 
-POST /v1/images/generations  → 202 job (queue cap 8 waiting, then 429 Retry-After: 30)
-POST /v1/images/edits        → 202 job
+POST /v1/jobs/images/generations  → 202 job (queue cap 8 waiting, then 429 Retry-After: 30)
+POST /v1/jobs/images/edits        → 202 job
 POST /v1/images/captions     → 200 {text, model} (multipart image, optional prompt)
 GET  /v1/jobs/{id}           → poll until succeeded (JPEG in result.data[0].b64_json)
 GET  /v1/jobs/{id}/jpeg      → JPEG sidecar (quality 85)
@@ -57,7 +57,7 @@ GET  /v1/jobs/{id}/png       → lossless PNG file
 DELETE /v1/jobs/{id}         → cancel if still queued
 GET  /v1/jobs                → list jobs (metadata; no PNG). Newest first.
 
-  JOB=\$(curl -s -D - http://${ts}:${PORT}/v1/images/generations \\
+  JOB=\$(curl -s -D - http://${ts}:${PORT}/v1/jobs/images/generations \\
     -H 'Content-Type: application/json' \\
     -d '{"model":"flux-3-klein","prompt":"a red fox in snow","size":"1024x1024"}' \\
     | awk 'BEGIN{IGNORECASE=1} /^location:/{print \$2}' | tr -d '\\r')
@@ -72,7 +72,7 @@ GET  /v1/jobs                → list jobs (metadata; no PNG). Newest first.
   printf '%s' "\$body" | jq -r '.result.data[0].b64_json' | base64 -d > fox.jpg
   curl -o fox.png "http://${ts}:${PORT}\${JOB}/png"
 
-  JOB=\$(curl -s -D - http://${ts}:${PORT}/v1/images/edits \\
+  JOB=\$(curl -s -D - http://${ts}:${PORT}/v1/jobs/images/edits \\
     -F 'prompt=make it night' \\
     -F 'image=@fox.png' \\
     | awk 'BEGIN{IGNORECASE=1} /^location:/{print \$2}' | tr -d '\\r')
@@ -91,7 +91,7 @@ GET  /v1/jobs                → list jobs (metadata; no PNG). Newest first.
     -F 'prompt=what is in this image' | jq -r .text
 
 OpenAI SDKs: base_url=http://${ts}:${PORT}/v1 with any dummy API key (ignored) for models/health.
-Generate/edit POSTs return 202 and need a job poller; images.generate does not return the PNG directly. Captions is 200, no poll.
+Standard /v1/images/generations and /v1/images/edits return 200 with completed PNG data[].b64_json. The /v1/jobs/images/* routes return 202 for polling. Captions is 200, no poll.
 EOF
 }
 

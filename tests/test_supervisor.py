@@ -246,8 +246,15 @@ def test_start_children_uses_stack_llama_and_sd_fields():
     children.stop()
 
 
-def test_h3_start_uses_trio_offload_and_sigmas():
-    stack = load_stack("minimax-h3-image-ad-q4")
+@pytest.mark.parametrize("cpu_helper", [False, True], ids=["gpu-helper", "cpu-helper"])
+def test_h3_start_uses_trio_offload_and_sigmas(cpu_helper):
+    from dataclasses import replace
+
+    stack = load_stack("minimax-h3-image-heretic-q4")
+    if cpu_helper:
+        stack = replace(stack, llama=replace(stack.llama, ngl=0, mmproj_offload=False))
+    assert stack.weights.te_file == "Qwen3-VL-32B-Ultra-Heretic-H3-L0-49-Q4_K_M.gguf"
+    assert stack.weights.te_vision_file == "Qwen3-VL-32B-Ultra-Heretic-H3-mmproj-f16.gguf"
     pops = []
 
     def fake_popen(argv, **kwargs):
@@ -277,13 +284,17 @@ def test_h3_start_uses_trio_offload_and_sigmas():
             side_effect=lambda *args, **kwargs: real_client(transport=httpx.MockTransport(handler)),
         ),
     ):
-        children = start_children(stack, WEIGHTS, ready_timeout_s=1.0, poll_s=0.01)
+        children = start_children(stack, replace(WEIGHTS, te_vision="/w/h3-vision.gguf"), ready_timeout_s=1.0, poll_s=0.01)
     llama_argv, sd_argv = pops
+    assert sd_argv[sd_argv.index("--llm_vision") + 1] == "/w/h3-vision.gguf"
     assert "--diffusion-model" in sd_argv and "/w/dit.gguf" in sd_argv
     assert "--llm" in sd_argv and "/w/te.gguf" in sd_argv
     assert "--vae" in sd_argv and "/w/ae.safetensors" in sd_argv
     assert "--offload-to-cpu" in sd_argv
     assert "--max-vram" in sd_argv and sd_argv[sd_argv.index("--max-vram") + 1] == "12"
+    assert "--diffusion-fa" in sd_argv
+    assert llama_argv[llama_argv.index("-ngl") + 1] == ("0" if cpu_helper else "99")
+    assert ("--no-mmproj-offload" in llama_argv) is cpu_helper
     assert "--sigmas" in sd_argv and sd_argv[sd_argv.index("--sigmas") + 1] == "minimax-h3-image"
     assert "--vae-tiling" not in sd_argv
     assert "--force-sdxl-vae-conv-scale" not in sd_argv

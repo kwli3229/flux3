@@ -141,7 +141,7 @@ def private_worker(paths, overlap_frames=OVERLAP):
 
 def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
            stills=(), preserve_parent_stills=True, ancestor_depth=None, overlap_frames=OVERLAP,
-           extension_prompt=None, refiner=None, refiner_steps=None, resident_client=None):
+           extension_prompt=None, refiner=None, refiner_steps=None, resident_client=None, excluded_references=()):
     if overlap_frames not in (22, 39, 56) or frames <= overlap_frames:
         raise ValueError('choose 22, 39 or 56 overlap frames and a longer child')
     if not prompt.strip() or not (39 <= frames <= 362 and (frames-5) % 17 == 0):
@@ -149,7 +149,7 @@ def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
     parent = store.get(parent_id); sources = SourceStore(); m = sources.load(parent['source_id'])
     if m['metadata']['frames'] < overlap_frames: raise ValueError('parent shorter than overlap')
     if seed is None: seed = secrets.randbits(53)
-    selected = select_stills(store, sources, parent, m, stills, preserve_parent_stills, ancestor_depth, ref, frame)
+    selected = select_stills(store, sources, parent, m, stills, preserve_parent_stills, ancestor_depth, ref, frame, excluded=excluded_references)
     reference = next(({'segment_id': r['segment_id'], 'frame': r['frame']} for _, r in selected
                       if ref and r['kind'] == 'ancestor'), None)
     paths = stage_paths(parent['checkpoint_id'])
@@ -193,7 +193,8 @@ def append(store, parent_id, prompt, frames=73, seed=None, ref=None, frame=0, *,
                 g['163']['inputs']['parent_tail'] = ['tail', 0]
         lineage={'parent_segment_id':parent_id,'parent_checkpoint_id':parent['checkpoint_id'],
                  'overlap_frames':overlap_frames,'cut_frames':overlap_frames//2,'reference':reference,
-                 'preserve_parent_stills':preserve_parent_stills,'ancestor_depth':ancestor_depth,'stills':origins}
+                 'preserve_parent_stills':preserve_parent_stills,'ancestor_depth':ancestor_depth,'stills':origins,
+                                  'excluded_references':list(excluded_references)}
         if extension_prompt is not None:
             lineage.update(parent_source_id=parent['source_id'], extension_prompt=extension_prompt)
         client._render_graph(g,inputs,prompt,seed,frames,path,source_metadata={'longtake':lineage})

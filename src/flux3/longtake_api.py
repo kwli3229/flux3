@@ -19,6 +19,15 @@ class Continuation(BaseModel):
     overlap_frames: Literal[22, 39, 56] = DEFAULT_LONGTAKE_OVERLAP
     refiner: Literal['mmh3', 'synctile'] | None = None
     refiner_steps: int | None = Field(default=None, ge=1, le=12)
+    include_parent_prompt: bool = True
+    excluded_references: list[str] = Field(default_factory=list, max_length=128)
+
+    @model_validator(mode='after')
+    def valid_exclusions(self):
+        import re
+        if any(not re.fullmatch(r'[0-9a-f]{64}', value) for value in self.excluded_references):
+            raise ValueError('excluded_references must contain SHA-256 hashes')
+        return self
     preserve_parent_stills: bool = True
     ancestor_depth: Literal[1, 2, 'all'] | None = 'all'
 
@@ -52,9 +61,10 @@ async def parse_extension(request: Request):
                         stills.append(raw)
                     else:
                         if not isinstance(value,str) or key in data: raise ValueError('invalid or duplicate form field')
-                        if key in ('video_frames','overlap_frames','seed','refiner_steps'): value=int(value)
+                        if key == 'excluded_references': value=json.loads(value)
+                        elif key in ('video_frames','overlap_frames','seed','refiner_steps'): value=int(value)
                         elif key=='ancestor_depth' and value!='all': value=None if value=='null' else int(value)
-                        elif key=='preserve_parent_stills':
+                        elif key in ('preserve_parent_stills', 'include_parent_prompt'):
                             if value not in ('true','false'): raise ValueError('expected true or false')
                             value=value=='true'
                         data[key]=value

@@ -73,6 +73,7 @@ class StackWeights:
 class StackLlama:
     ngl: int
     ctx: int
+    mmproj_offload: bool = True
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,7 @@ class StackPup:
     presence_penalty: float
     i2i_scaffold: str
     caption_format: str = "default"
+    auto_expand: bool = False
 
 
 @dataclass(frozen=True)
@@ -556,6 +558,8 @@ def _stack_from_data(data: dict) -> Stack | MayaStack:
         llama=StackLlama(
             ngl=_need(llama, "ngl", int, param="llama.ngl"),
             ctx=_need(llama, "ctx", int, param="llama.ctx"),
+            mmproj_offload=(_optional_bool(llama, "mmproj_offload", param="llama.mmproj_offload")
+                                        if "mmproj_offload" in llama else True),
         ),
         sd=StackSd(
             cfg_scale=float(_need(sd, "cfg_scale", (int, float), param="sd.cfg_scale")),
@@ -589,6 +593,7 @@ def _stack_from_data(data: dict) -> Stack | MayaStack:
             ),
             i2i_scaffold=_need(pup, "i2i_scaffold", str, param="pup.i2i_scaffold"),
             caption_format=_parse_caption_format(pup),
+            auto_expand=_optional_bool(pup, "auto_expand", param="pup.auto_expand"),
         ),
         always_loras=always_loras,
         embeddings=embeddings,

@@ -74,8 +74,8 @@ def test_api_manual_contains_routes():
     assert result.returncode == 0, result.stderr
     text = result.stdout
     assert "/health" in text
-    assert "/v1/images/generations" in text
-    assert "/v1/images/edits" in text
+    assert "/v1/jobs/images/generations" in text
+    assert "/v1/jobs/images/edits" in text
     assert "/v1/images/captions" in text
     assert "/v1/jobs/" in text
     assert "/jpeg" in text

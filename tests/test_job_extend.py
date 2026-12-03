@@ -1,4 +1,6 @@
 import time
+
+import pytest
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -9,7 +11,8 @@ from flux3.video_job_records import save_record
 from tests.fake_engine import FakeEngine, tiny_png_bytes
 
 
-def test_extend_uses_parent_prompt_then_instruction_and_survives_restart(monkeypatch, tmp_path):
+@pytest.mark.parametrize("include_parent", [True, False])
+def test_extend_uses_parent_prompt_then_instruction_and_survives_restart(monkeypatch, tmp_path, include_parent):
     monkeypatch.setenv('FLUX3_SOURCE_DIR', str(tmp_path))
     engine = FakeEngine(); engine.stack_id = '10eros-max-turbo-beta7'
     sources = SourceStore(); seen = []
@@ -40,9 +43,9 @@ def test_extend_uses_parent_prompt_then_instruction_and_survives_restart(monkeyp
             if i:
                 assert client.get(f'/v1/jobs/{parent_id}/jpeg').content == b'poster:raw clip'
             if i==0:
-                res=client.post(url,json={'prompt':instruction,'refiner_steps':3})
+                res=client.post(url,json={'prompt':instruction,'refiner_steps':3,'include_parent_prompt':include_parent})
             else:
-                res=client.post(url,data={'prompt':instruction,'ancestor_depth':'null','refiner':'synctile','refiner_steps':'4'},
+                res=client.post(url,data={'prompt':instruction,'ancestor_depth':'null','refiner':'synctile','refiner_steps':'4','include_parent_prompt':str(include_parent).lower()},
                                 files={'ref_image':('bird.png',tiny_png_bytes(),'image/png')})
             assert res.status_code==202, res.text
             location=res.headers['Location']
@@ -54,6 +57,11 @@ def test_extend_uses_parent_prompt_then_instruction_and_survives_restart(monkeyp
             assert job['parent_job_id']==parent_id
             expected = (f'Previous shot (already happened): {previous}\n\n'
                         f'Continue from its final moment, without a cut. What happens next: {instruction}')
+            if not include_parent:
+                expected = ('Continue directly from the supplied video tail, without a cut or restarting the action. '
+                            f'What happens next: {instruction}')
+                assert previous not in expected
+            assert 'include_parent_prompt' not in seen[-1]
             previous = instruction
             assert seen[-1]['prompt']==expected and seen[-1]['extension_prompt']==instruction
             assert seen[-1]['ancestor_depth']==('all' if i==0 else None)

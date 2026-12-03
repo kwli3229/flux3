@@ -122,7 +122,7 @@ def test_requested_video_stack_defaults_are_captured_while_another_is_loaded():
             assert job.refiner == "mmh3"
             assert job.width == 1920 and job.height == 1088
             assert engine.stack_id == KLEIN
-            wrong_family = client.post("/v1/images/generations", json={"prompt": "fox", "model": VIDEO})
+            wrong_family = client.post("/v1/jobs/images/generations", json={"prompt": "fox", "model": VIDEO})
             assert wrong_family.status_code == 400
         wait_done(job)
         assert job.status == "succeeded"
@@ -134,7 +134,7 @@ def test_requested_video_stack_defaults_are_captured_while_another_is_loaded():
 def test_invalid_target_is_rejected_before_queueing(model):
     engine = FakeEngine()
     with TestClient(create_app(engine)) as client:
-        response = client.post("/v1/images/generations", json={"prompt": "fox", "model": model})
+        response = client.post("/v1/jobs/images/generations", json={"prompt": "fox", "model": model})
         assert response.status_code == 400
         assert response.json()["error"]["param"] == "model"
         assert engine.switch_calls == []

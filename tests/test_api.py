@@ -258,7 +258,7 @@ def test_generate_model_selects_requested_stack():
     engine.switch("cyberrealistic-xl-v10-dmd2")
     with TestClient(create_app(engine)) as client:
         response = client.post(
-            "/v1/images/generations",
+            "/v1/jobs/images/generations",
             json={"prompt": "x", "model": "flux-3-klein"},
         )
         assert response.status_code == 202
@@ -410,8 +410,8 @@ def test_root_serves_html_ui():
     assert 'id="mask-canvas"' in body
     assert 'id="mask-invert"' in body
     assert 'id="mask-size"' in body
-    assert 'max="128"' in body
-    assert 'id="mask-hardness"' in body
+    assert 'max="256"' in body
+    assert 'id="mask-opacity"' in body
     assert 'data-mask-tool="brush"' in body
     assert 'data-mask-tool="erase"' in body
     assert 'data-mask-color="#000000"' in body
@@ -508,7 +508,7 @@ def test_generate_returns_b64_png_and_revised_prompt():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
     response = client.post(
-        "/v1/images/generations",
+        "/v1/jobs/images/generations",
         json={"prompt": "a red fox", "seed": 3},
     )
     assert response.status_code == 202
@@ -534,7 +534,7 @@ def test_generate_returns_b64_png_and_revised_prompt():
 def test_klein_rejects_negative_prompt():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
-        "/v1/images/generations",
+        "/v1/jobs/images/generations",
         json={"prompt": "x", "negative_prompt": "blurry"},
     )
     assert response.status_code == 400
@@ -544,7 +544,7 @@ def test_klein_rejects_negative_prompt():
 def test_generate_rejects_strength():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
-        "/v1/images/generations",
+        "/v1/jobs/images/generations",
         json={"prompt": "x", "strength": 0.4},
     )
     assert response.status_code == 400
@@ -554,7 +554,7 @@ def test_generate_rejects_strength():
 def test_generate_rejects_n_greater_than_one():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
-        "/v1/images/generations",
+        "/v1/jobs/images/generations",
         json={"prompt": "x", "n": 2},
     )
     assert response.status_code == 400
@@ -565,7 +565,7 @@ def test_generate_rejects_n_greater_than_one():
 def test_generate_503_while_loading():
     client = TestClient(create_app(LoadingEngine()))
     response = client.post(
-        "/v1/images/generations",
+        "/v1/jobs/images/generations",
         json={"prompt": "x"},
     )
     assert response.status_code == 503
@@ -574,7 +574,7 @@ def test_generate_503_while_loading():
 
 def test_generate_job_fails_on_pipeline_crash():
     client = TestClient(create_app(BoomEngine()))
-    response = client.post("/v1/images/generations", json={"prompt": "x"})
+    response = client.post("/v1/jobs/images/generations", json={"prompt": "x"})
     assert response.status_code == 202
     done = _wait_job(client, response.json()["id"])
     assert done["status"] == "failed"
@@ -605,7 +605,7 @@ def test_edit_accepts_multipart_image():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "make it night"},
         files=[("image", ("a.png", _png_bytes(), "image/png"))],
     )
@@ -620,7 +620,7 @@ def test_edit_accepts_image_bracket_name_and_two_files():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "combine"},
         files=[
             ("image[]", ("a.png", _png_bytes(), "image/png")),
@@ -637,7 +637,7 @@ def test_sdxl_edit_rejects_two_images():
     engine.switch("cyberrealistic-xl-v10-dmd2")
     client = TestClient(create_app(engine))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "combine"},
         files=[
             ("image[]", ("a.png", _png_bytes(), "image/png")),
@@ -651,7 +651,7 @@ def test_sdxl_edit_rejects_two_images():
 def test_klein_edit_rejects_strength():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "x", "strength": "0.4"},
         files=[("image", ("a.png", _png_bytes(), "image/png"))],
     )
@@ -664,7 +664,7 @@ def test_sdxl_edit_passes_negative_prompt_and_strength():
     engine.switch("cyberrealistic-xl-v10-dmd2")
     client = TestClient(create_app(engine))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "x", "negative_prompt": "blurry", "strength": "0.4"},
         files=[("image", ("a.png", _png_bytes(), "image/png"))],
     )
@@ -678,7 +678,7 @@ def test_edit_rejects_more_than_ten_images():
     client = TestClient(create_app(FakeEngine()))
     files = [("image", (f"{i}.png", _png_bytes(), "image/png")) for i in range(11)]
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "x"},
         files=files,
     )
@@ -690,7 +690,7 @@ def test_edit_accepts_mask_and_invert():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "x", "inpainting_mask_invert": "true"},
         files=[
             ("image", ("a.png", _png_bytes(), "image/png")),
@@ -707,7 +707,7 @@ def test_edit_accepts_mask_and_invert():
 def test_edit_rejects_unreadable_mask():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "x"},
         files=[
             ("image", ("a.png", _png_bytes(), "image/png")),
@@ -722,7 +722,7 @@ def test_edit_rejects_unreadable_mask():
 def test_edit_mask_without_image_is_400():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "x"},
         files=[("mask", ("m.png", _png_bytes(), "image/png"))],
     )
@@ -733,7 +733,7 @@ def test_edit_mask_without_image_is_400():
 def test_edit_rejects_two_masks():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "x"},
         files=[
             ("image", ("a.png", _png_bytes(), "image/png")),
@@ -748,7 +748,7 @@ def test_edit_rejects_two_masks():
 def test_generate_rejects_mask():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
-        "/v1/images/generations",
+        "/v1/jobs/images/generations",
         json={"prompt": "x", "mask": "nope"},
     )
     assert response.status_code == 400
@@ -757,7 +757,7 @@ def test_generate_rejects_mask():
 
 def test_edit_requires_image():
     client = TestClient(create_app(FakeEngine()))
-    response = client.post("/v1/images/edits", data={"prompt": "x"})
+    response = client.post("/v1/jobs/images/edits", data={"prompt": "x"})
     assert response.status_code == 400
     assert response.json()["error"]["param"] == "image"
 
@@ -919,7 +919,7 @@ def test_caption_unknown_format_is_400():
 def test_edit_rejects_unreadable_image():
     client = TestClient(create_app(FakeEngine()))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "x"},
         files=[("image", ("a.png", b"not-an-image", "image/png"))],
     )
@@ -932,7 +932,7 @@ def test_generate_passes_lora_to_engine():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
     response = client.post(
-        "/v1/images/generations",
+        "/v1/jobs/images/generations",
         json={"prompt": "a fox", "lora": ["film:0.6"]},
     )
     assert response.status_code == 202
@@ -944,7 +944,7 @@ def test_edit_form_passes_lora():
     engine = FakeEngine()
     client = TestClient(create_app(engine))
     response = client.post(
-        "/v1/images/edits",
+        "/v1/jobs/images/edits",
         data={"prompt": "x", "lora": "film:0.6"},
         files=[("image", ("a.png", _png_bytes(), "image/png"))],
     )
@@ -964,10 +964,10 @@ def test_get_queued_queue_position():
     engine = BlockingEngine()
     client = TestClient(create_app(engine))
     try:
-        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        first = client.post("/v1/jobs/images/generations", json={"prompt": "run"})
         assert first.status_code == 202
         assert engine.entered.wait(2)
-        second = client.post("/v1/images/generations", json={"prompt": "wait"})
+        second = client.post("/v1/jobs/images/generations", json={"prompt": "wait"})
         assert second.status_code == 202
         body = client.get(f"/v1/jobs/{second.json()['id']}").json()
         assert body["status"] == "queued"
@@ -983,12 +983,12 @@ def test_queue_full_returns_429():
     engine = BlockingEngine()
     client = TestClient(create_app(engine))
     try:
-        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        first = client.post("/v1/jobs/images/generations", json={"prompt": "run"})
         assert engine.entered.wait(2)
         for i in range(8):
-            r = client.post("/v1/images/generations", json={"prompt": f"q{i}"})
+            r = client.post("/v1/jobs/images/generations", json={"prompt": f"q{i}"})
             assert r.status_code == 202, r.text
-        r = client.post("/v1/images/generations", json={"prompt": "overflow"})
+        r = client.post("/v1/jobs/images/generations", json={"prompt": "overflow"})
         assert r.status_code == 429
         assert r.headers["retry-after"] == "30"
         assert r.json()["error"]["type"] == "rate_limit_error"
@@ -1002,9 +1002,9 @@ def test_delete_queued_cancels():
     engine = BlockingEngine()
     client = TestClient(create_app(engine))
     try:
-        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        first = client.post("/v1/jobs/images/generations", json={"prompt": "run"})
         assert engine.entered.wait(2)
-        second = client.post("/v1/images/generations", json={"prompt": "nope"})
+        second = client.post("/v1/jobs/images/generations", json={"prompt": "nope"})
         job_id = second.json()["id"]
         deleted = client.delete(f"/v1/jobs/{job_id}")
         assert deleted.status_code == 200
@@ -1021,7 +1021,7 @@ def test_delete_running_conflict():
     engine = BlockingEngine()
     client = TestClient(create_app(engine))
     try:
-        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        first = client.post("/v1/jobs/images/generations", json={"prompt": "run"})
         job_id = first.json()["id"]
         assert engine.entered.wait(2)
         response = client.delete(f"/v1/jobs/{job_id}")
@@ -1040,7 +1040,7 @@ def test_expired_job_get_404():
 
     store = JobStore(ttl_s=10, time_fn=lambda: now[0], id_factory=lambda: "job_ttl")
     client = TestClient(create_app(FakeEngine(), jobs=store))
-    response = client.post("/v1/images/generations", json={"prompt": "x"})
+    response = client.post("/v1/jobs/images/generations", json={"prompt": "x"})
     # worker may complete; force terminal + expire
     job_id = response.json()["id"]
     _wait_job(client, job_id)
@@ -1270,8 +1270,8 @@ def test_studio_mask_popup_js():
     assert "inpainting_mask_invert" in js
     assert "data-mask-color" in js
     assert "mask-size" in js
-    assert "Math.min(128" in js
-    assert "mask-hardness" in js
+    assert "Math.min(256" in js
+    assert "mask-opacity" in js
     assert "flux3.studio.mask-brush.v1" in js
     assert "blitStroke" in js
     assert "createRadialGradient" not in js
@@ -1304,10 +1304,10 @@ def test_list_jobs_metadata_newest_first():
 
     store = JobStore(id_factory=ids, time_fn=lambda: now[0])
     client = TestClient(create_app(FakeEngine(), jobs=store))
-    first = client.post("/v1/images/generations", json={"prompt": "old"})
+    first = client.post("/v1/jobs/images/generations", json={"prompt": "old"})
     assert first.status_code == 202
     now[0] = 1001.0
-    second = client.post("/v1/images/generations", json={"prompt": "new"})
+    second = client.post("/v1/jobs/images/generations", json={"prompt": "new"})
     assert second.status_code == 202
     _wait_job(client, first.json()["id"])
     _wait_job(client, second.json()["id"])
@@ -1332,9 +1332,9 @@ def test_list_jobs_includes_queued():
     engine = BlockingEngine()
     client = TestClient(create_app(engine))
     try:
-        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        first = client.post("/v1/jobs/images/generations", json={"prompt": "run"})
         assert engine.entered.wait(2)
-        second = client.post("/v1/images/generations", json={"prompt": "wait"})
+        second = client.post("/v1/jobs/images/generations", json={"prompt": "wait"})
         body = client.get("/v1/jobs").json()
         statuses = {item["id"]: item["status"] for item in body["data"]}
         assert statuses[first.json()["id"]] == "running"
@@ -1347,7 +1347,7 @@ def test_list_jobs_includes_queued():
 
 def test_list_jobs_failed_revised_prompt_null():
     client = TestClient(create_app(BoomEngine()))
-    posted = client.post("/v1/images/generations", json={"prompt": "x"})
+    posted = client.post("/v1/jobs/images/generations", json={"prompt": "x"})
     assert posted.status_code == 202
     done = _wait_job(client, posted.json()["id"])
     assert done["status"] == "failed"
@@ -1360,7 +1360,7 @@ def test_list_jobs_failed_revised_prompt_null():
 
 def test_job_jpeg_and_png_file_routes():
     client = TestClient(create_app(FakeEngine()))
-    posted = client.post("/v1/images/generations", json={"prompt": "fox"})
+    posted = client.post("/v1/jobs/images/generations", json={"prompt": "fox"})
     job_id = posted.json()["id"]
     done = _wait_job(client, job_id)
     stem = done["filename_stem"]
@@ -1415,9 +1415,9 @@ def test_job_jpeg_queued_409():
     engine = BlockingEngine()
     client = TestClient(create_app(engine))
     try:
-        first = client.post("/v1/images/generations", json={"prompt": "run"})
+        first = client.post("/v1/jobs/images/generations", json={"prompt": "run"})
         assert engine.entered.wait(2)
-        second = client.post("/v1/images/generations", json={"prompt": "wait"})
+        second = client.post("/v1/jobs/images/generations", json={"prompt": "wait"})
         queued_id = second.json()["id"]
         jpeg = client.get(f"/v1/jobs/{queued_id}/jpeg")
         assert jpeg.status_code == 409
@@ -1434,7 +1434,7 @@ def test_job_jpeg_queued_409():
 
 def test_job_jpeg_failed_409():
     client = TestClient(create_app(BoomEngine()))
-    posted = client.post("/v1/images/generations", json={"prompt": "x"})
+    posted = client.post("/v1/jobs/images/generations", json={"prompt": "x"})
     job_id = posted.json()["id"]
     done = _wait_job(client, job_id)
     assert done["status"] == "failed"
@@ -1676,7 +1676,7 @@ def test_image_generate_on_comfy_is_400():
     engine = FakeEngine()
     engine.switch("10eros-max-turbo-beta7")
     client = TestClient(create_app(engine))
-    response = client.post("/v1/images/generations", json={"prompt": "fox"})
+    response = client.post("/v1/jobs/images/generations", json={"prompt": "fox"})
     assert response.status_code == 400
     assert response.json()["error"]["param"] == "family"
 
@@ -1686,7 +1686,7 @@ def test_image_generate_on_h3v_is_400():
     engine.switch("hyperflow-h3-flash-fl2va")
     client = TestClient(create_app(engine))
     response = client.post(
-        "/v1/images/generations",
+        "/v1/jobs/images/generations",
         json={"prompt": "fox"},
     )
     assert response.status_code == 400

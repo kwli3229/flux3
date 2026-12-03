@@ -16,7 +16,7 @@ def frame_png(sources, segment, frame):
         f'select=eq(n\\,{frame})', '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-threads', '1', '-'])
 
 
-def select_stills(store, sources, parent, manifest, new=(), preserve=True, depth=None, pinned=None, frame=0):
+def select_stills(store, sources, parent, manifest, new=(), preserve=True, depth=None, pinned=None, frame=0, excluded=()):
     if depth not in (None, 1, 2, 'all') or isinstance(depth, bool):
         raise ValueError('ancestor depth must be null, 1, 2, or all')
     if pinned and depth is not None:
@@ -27,7 +27,7 @@ def select_stills(store, sources, parent, manifest, new=(), preserve=True, depth
         with Image.open(BytesIO(raw)) as im:
             buf = BytesIO(); im.convert('RGB').save(buf, format='PNG')
         png = buf.getvalue(); digest = sha256(png).hexdigest()
-        if digest not in seen:
+        if digest not in seen and digest not in excluded:
             selected.append((png, {**origin, 'sha256': digest})); seen.add(digest)
 
     for path in new:
