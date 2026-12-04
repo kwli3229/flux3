@@ -775,6 +775,30 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
         return FileResponse(dest, media_type='video/mp4', filename=name,
                             background=BackgroundTask(tmp.cleanup))
 
+    @app.get('/v1/jobs/{job_id}/ancestors')
+    async def get_video_ancestors(job_id: str):
+        def collect():
+            rows = []
+            seen = set()
+            current = job_id
+            while current:
+                if current in seen:
+                    raise ServerError('invalid job ancestry', status_code=409)
+                seen.add(current)
+                job = store.get(current)
+                record = store.to_dict(job) if job else read_record(current)
+                if record is None:
+                    if not rows:
+                        raise ServerError('job not found', status_code=404)
+                    return {'data': rows, 'missing_parent': current}
+                if record.get('kind') != 'video' or record.get('status') != 'succeeded':
+                    raise ServerError('expected completed video ancestry', status_code=409)
+                rows.append({'id': current, 'parent_job_id': record.get('parent_job_id'),
+                             'frame_count': (record.get('result') or {}).get('frame_count')})
+                current = record.get('parent_job_id')
+            return {'data': rows, 'missing_parent': None}
+        return await asyncio.to_thread(collect)
+
     @app.get('/v1/jobs/{job_id}/frame/{position}')
     async def get_video_frame(job_id: str, position: int) -> Response:
         if position not in (0, 1, 2, 3):

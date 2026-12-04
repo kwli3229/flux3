@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>flux3</title>
-  <link rel="stylesheet" href="/static/style.css?v=video-four-frames-1">
+  <link rel="stylesheet" href="/static/style.css?v=result-layout-3">
   <link rel="stylesheet" href="/static/quick-ask.css?v=4">
 </head>
 <body>
@@ -150,14 +150,16 @@
         <h2>Jobs</h2>
         <figure id="result" hidden>
           <img id="result-img" alt="result" hidden>
-          <div id="video-frame-strip" hidden aria-label="Video frames"></div>
           <figcaption id="revised"></figcaption>
-          <a id="download-jpeg" aria-label="Download JPG">jpg</a>
-          <a id="download-png">png</a>
-          <a id="download-mp4" hidden>mp4</a>
-          <a id="extend-video" href="#extend-dialog" aria-haspopup="dialog" hidden>extend</a>
-          <a id="reextend-video" href="#extend-dialog" aria-haspopup="dialog" title="Retry this continuation from its original parent" hidden>re-extend</a>
-          <div class="chain-download-row"><a id="download-chain" title="Download available ancestors and this clip" hidden>chain</a></div>
+          <div class="result-downloads">
+            <a id="download-mp4" hidden>mp4</a>
+            <a id="download-jpeg" aria-label="Download JPG">jpg</a>
+            <a id="download-png">png</a>
+            <a id="extend-video" href="#extend-dialog" aria-haspopup="dialog" hidden>extend</a>
+            <a id="reextend-video" href="#extend-dialog" aria-haspopup="dialog" title="Retry this continuation from its original parent" hidden>re-extend</a>
+          </div>
+          <div id="video-frame-strip" hidden aria-label="Video frames"></div>
+          <a id="download-chain" title="Download available ancestors and this clip" hidden>chain</a>
         </figure>
       </section>
       <section id="col-recent">
@@ -292,7 +294,7 @@
       </div>
     </form>
   </dialog>
-  <script src="/static/app.js?v=video-four-frames-1"></script>
+  <script src="/static/app.js?v=result-layout-3"></script>
   <script src="/static/quick-ask.js?v=2"></script>
 </body>
 </html>

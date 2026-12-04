@@ -1871,7 +1871,10 @@ function showPreview(job) {
   chain.hidden = !(job.kind === 'video' && job.result.source_id);
   chain.href = `/v1/jobs/${job.id}/chain`;
   extendVideo.dataset.parent = job.id;
-  if (job.kind === "video") showVideo(job.id, job.result, job.filename_stem);
+  if (job.kind === "video") {
+    showVideo(job.id, job.result, job.filename_stem);
+    revised.textContent = job.continuation_prompt || job.prompt || job.result?.data?.[0]?.revised_prompt || '';
+  }
   else showImage(job.id, job.result, job.filename_stem);
 }
 
@@ -1899,20 +1902,60 @@ function showImage(jobId, json, filenameStem) {
   resultEl.hidden = false;
 }
 
-function showVideo(jobId, json, filenameStem) {
+async function showVideoAncestry(jobId) {
   const strip = document.getElementById('video-frame-strip');
-  strip.replaceChildren();
+  strip.dataset.job = jobId;
+  strip.textContent = 'Loading clip history…';
   strip.hidden = false;
-  ['Start', '33%', '67%', 'End'].forEach((label, index) => {
-    const frame = document.createElement('figure');
-    const image = document.createElement('img');
-    image.src = `/v1/jobs/${jobId}/frame/${index}`;
-    image.alt = `${label} frame`; image.loading = 'lazy';
-    const caption = document.createElement('figcaption');
-    caption.textContent = label;
-    image.onerror = () => { image.hidden = true; caption.textContent = `${label} · unavailable`; };
-    frame.append(image, caption); strip.append(frame);
-  });
+  try {
+    const response = await fetch(`/v1/jobs/${jobId}/ancestors`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || response.statusText);
+    if (strip.dataset.job !== jobId || strip.hidden) return;
+    strip.replaceChildren();
+    data.data.forEach((clip, depth) => {
+      const row = document.createElement('section');
+      const heading = document.createElement('div');
+      heading.className = 'video-chain-label';
+      const relation = depth === 0 ? 'Selected clip' : !clip.parent_job_id ? 'Root' : depth === 1 ? 'Parent' : `Ancestor ${depth}`;
+      heading.textContent = clip.id;
+      heading.title = `${relation} · ${clip.id}`;
+      const frames = document.createElement('div'); frames.className = 'video-chain-frames';
+      ['Start', '33%', '67%', 'End'].forEach((label, index) => {
+        const frame = document.createElement('figure');
+        const image = document.createElement('img');
+        image.src = `/v1/jobs/${clip.id}/frame/${index}`;
+        image.alt = `${relation}: ${label} frame`; image.loading = 'lazy';
+        image.title = `${relation} · ${label}`;
+        if (depth === 0) {
+          image.classList.add('playable');
+          image.tabIndex = 0;
+          image.setAttribute('role', 'button');
+          image.setAttribute('aria-label', `Play selected clip from preview: ${label}`);
+          image.onclick = openVideoPlayer;
+          image.onkeydown = event => {
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openVideoPlayer(); }
+          };
+        }
+        const unavailable = document.createElement('span');
+        unavailable.className = 'video-frame-unavailable';
+        unavailable.textContent = `${label} · unavailable`;
+        unavailable.hidden = true;
+        image.onerror = () => { image.hidden = true; unavailable.hidden = false; };
+        frame.append(image, unavailable); frames.append(frame);
+      });
+      row.append(frames, heading); strip.append(row);
+    });
+    if (data.missing_parent) {
+      const note = document.createElement('p'); note.textContent = 'Earlier ancestor record unavailable.'; strip.append(note);
+    }
+  } catch (error) {
+    if (strip.dataset.job === jobId && !strip.hidden) strip.textContent = error.message;
+  }
+}
+
+function showVideo(jobId, json, filenameStem) {
+  showVideoAncestry(jobId);
   if (resultUrl) {
     URL.revokeObjectURL(resultUrl);
     resultUrl = null;
