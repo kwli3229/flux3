@@ -58,14 +58,15 @@ def test_models_lists_every_stack_with_loaded_flag():
         assert row["owned_by"] == "flux3"
         assert row["loaded"] is (row["id"] == engine.stack_id)
         form = row["form"]
-        if row["family"] == "text-maya":
+        if row["family"] in {"text-maya", "text-llama"}:
             assert row["id"] in {
                 "inkling-2-mini-ud-q4-xl-maya",
+                "qwen4-35b-a3b-uncensored-q4-llama",
                 "inkling-2-mini-abliterated-ud-q4-xl-maya",
             }
             assert row["input_modalities"] == ["text", "image"]
             assert row["output_modalities"] == ["text"]
-            assert form == {"family": "text-maya", "context_length": 262144}
+            assert form == {"family": row["family"], "context_length": 262144}
             continue
         assert row["family"] in {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen"}
         extra_fields = {"video_loras"} if row["id"] == "10eros-max-turbo-beta7" else set()
@@ -310,25 +311,31 @@ def test_root_serves_html_ui():
     assert 'id="caption-list"' in body
     assert 'id="settings-rail"' in body
     assert 'id="settings-btn"' in body
-    assert 'id="captioner-btn"' in body
-    assert 'id="captioner-dialog"' in body
-    captioner = body.split('id="captioner-dialog"', 1)[1].split('</dialog>', 1)[0]
+    assert 'id="captioner-btn"' not in body
+    assert 'id="captioner-dialog"' not in body
+    ask = body.split('id="quick-ask-dialog"', 1)[1].split('</dialog>', 1)[0]
+    assert 'id="quick-ask-title">ASK<' in ask
+    chat_pos = ask.index('<section id="quick-ask-chat"')
+    chat_end = ask.index('</section>', chat_pos)
+    assert 'id="quick-ask-form"' in ask[chat_pos:chat_end]
+    assert 'id="quick-ask-upsampler"' not in ask
+    upsampler_pos = ask.index('<aside id="captioner-panel" aria-label="Upsampler photo drop area">')
+    assert chat_end < upsampler_pos
+    captioner = ask[upsampler_pos:ask.index('</aside>', upsampler_pos)]
     assert 'id="extend-dialog"' in body
-    assert 'id="captioner-close"' in captioner
-    assert 'id="captioner-modifier"' in captioner
-    assert captioner.find('id="captioner-thumbs"') < captioner.find('id="captioner-modifier"') < captioner.find('id="captioner-drop"')
-    assert ">Drop photos<" in captioner
-    assert 'id="captioner-form"' not in captioner
-    assert 'method="dialog"' not in captioner
-    assert 'id="captioner-formats"' in captioner
+    assert captioner.index('id="captioner-formats"') < captioner.index('id="captioner-modifier"') < captioner.index('id="captioner-thumbs"')
+    assert 'aria-label="Modifier" placeholder="Modifier (e.g. soften the light…)"' in captioner
+    assert 'class="tab active" data-caption-format="yaml" aria-pressed="true">yaml</button>' in captioner
+    assert 'id="upsampler-title"' not in captioner
+    assert 'id="captioner-drop"' not in captioner
     assert 'id="settings-popover"' in body
     assert 'id="settings-dialog"' not in body
     assert 'id="caption-format-presets"' not in body
     assert 'id="theme-presets"' in body
     assert 'data-theme="night"' in body
     assert 'data-theme="unit-01"' in body
-    assert 'title="Caption"' in body
-    assert 'title="Captioner"' in body
+    assert 'title="Prompts"' in body
+    assert 'title="Ask"' in body
     assert 'title="Settings"' in body
     assert 'id="col-refs"' in body
     assert 'id="ref-view"' in body
@@ -355,10 +362,10 @@ def test_root_serves_html_ui():
     rails = body[body.find('id="studio-rails"') : body.find('id="studio-cols"')]
     assert rails.find('id="rail"') < rails.find('id="settings-rail"')
     rail = rails[rails.find('id="rail"') : rails.find('id="settings-rail"')]
-    assert rail.find('title="Caption"') < rail.find('title="Refs"') < rail.find('title="Edit"') < rail.find('title="Jobs"') < rail.find('title="Recent"') < rail.find('title="Queue"')
+    assert rail.find('title="Prompts"') < rail.find('title="Refs"') < rail.find('title="Edit"') < rail.find('title="Jobs"') < rail.find('title="Recent"') < rail.find('title="Queue"')
     assert rail.count('aria-pressed="true"') == 5
     settings = rails[rails.find('id="settings-rail"') :]
-    assert settings.find('id="captioner-btn"') < settings.find('id="settings-btn"')
+    assert settings.index('id="quick-ask-btn"') < settings.index('id="settings-btn"')
     assert 'id="settings-btn"' in settings
     assert 'id="settings-popover"' in settings
     assert "data-caption-format" not in settings
@@ -395,8 +402,8 @@ def test_root_serves_html_ui():
     assert seed_block.find("omit") < seed_block.find("random") < seed_block.find("fixed") < seed_block.find('id="seed"')
     assert 'id="stack"' in body
     assert "<select" in body
-    header = body[body.find("<header>") : body.find("</header>")]
-    assert header.find('id="stack"') < header.find('id="health"')
+    header = body[body.find('<header class="studio-header">') : body.find("</header>")]
+    assert 0 <= header.find('id="health"') < header.find('id="stack"')
     assert 'id="negative-wrap"' in body
     assert 'id="negative"' in body
     assert 'id="strength-wrap"' in body
@@ -442,10 +449,9 @@ def test_studio_css_background():
     assert "flex-direction: column" in css.split(".studio-rails")[1].split("}")[0]
     assert ".settings-rail" in css
     assert ".settings-popover" in css
-    assert "#captioner-dialog" in css
     assert ".captioner-cols" not in css
     assert "#captioner-thumbs" in css
-    assert ".captioner-bar" in css
+    assert ".captioner-bar" not in css
     assert "#settings-dialog" not in css
     assert 'data-theme="night"' in css or "html[data-theme=\"night\"]" in css
     assert "html[data-theme=\"unit-01\"]" in css
@@ -1117,8 +1123,8 @@ def test_studio_caption_helper_js():
     assert "/v1/images/captions" in js
     assert 'textContent = "show"' in js or "textContent = 'show'" in js
     assert "captionCache" in js
-    assert 'data.append("format", format)' in js
-    assert 'data.append("prompt", modifier)' in js
+    assert "encodeURIComponent(format)" in js
+    assert "text: modifier ||" in js
     assert "/v1/captions/formats" in js
     assert "setCaptionerFormat" in js
     assert "renderCaptionerFormats" in js
@@ -1129,10 +1135,10 @@ def test_studio_caption_helper_js():
     assert "settings-popover" in js
     assert "openSettingsPopover" in js
     assert "closeSettingsPopover" in js
-    assert "openCaptioner" in js
     assert "addCaptionerFiles" in js
     assert "captionerCaption" in js
-    assert "captioner-dialog" in js
+    assert "captioner-panel" in js
+    assert "window.studioAsk.ensureModel()" in js
     assert "settings-dialog" not in js
     assert "captioner-formats" in js
     assert "formatYamlCaption" in js

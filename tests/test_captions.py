@@ -10,23 +10,17 @@ def test_default_is_atomicchat_i2i():
     assert "image-editing model" in text
 
 
-def test_yaml_has_seven_keys():
+def test_yaml_has_eight_keys_with_intent_first():
     text = load_caption_format("yaml")
-    for key in (
-        "subject:",
-        "cinematography:",
-        "lighting:",
-        "setting:",
-        "style:",
-        "text_in_image:",
-        "unchanged:",
-    ):
-        assert key in text
-    assert "subject:\n....\n\ncinematography:" in text
-    assert "key: |" not in text
-    assert "user request names a modification" in text
-    assert "standalone scene" in text
-    assert "Never write" in text
+    import yaml
+
+    template = text.split("\n\n", 3)[-1]
+    fields = yaml.safe_load(template)
+    assert list(fields) == [
+        "intent", "subject", "cinematography", "lighting", "setting", "style",
+        "text_in_image", "unchanged",
+    ]
+    assert all(isinstance(value, str) and value.strip() for value in fields.values())
 
 
 def test_format_yaml_caption_inserts_blank_after_headings():

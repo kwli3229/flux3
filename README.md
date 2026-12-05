@@ -192,13 +192,15 @@ curl -s http://$TS:3333/v1/images/captions \
   -F 'image=@fox.png' \
   -F 'prompt=what is in this image' | jq -r .text
 
-# structured YAML (subject / cinematography / lighting / ...)
+# structured YAML (intent / subject / cinematography / lighting / ...)
 curl -s http://$TS:3333/v1/images/captions \
   -F 'image=@fox.png' \
   -F 'format=yaml' | jq -r .text
 ```
 
-Prompt is optional. Up to 10 images (`image` or `image[]`). Captioning uses the loaded stack and returns 409 while the engine or render queue is busy. Omitted `format` uses the loaded stack `[pup] caption_format` (`default` on shipped stacks: Klein i2i prose). `format=yaml` is the seven-key YAML recipe. `format=character` is the 16:9 adult character-archive board (简体中文 info panel). Studio settings rail has Captioner (thumbs on top; header picks one recipe from `/v1/captions/formats`, every `captions/*.md` except `default`; modifier and Drop photos on one row at the bottom; a typed modifier is sent as `prompt`; results land in the Caption column, which lists every cached format) and a gear popover with theme night | unit-01. Thumb **show** captions are `default`. Recipes live in `captions/*.md`.
+Prompt is optional. Up to 10 images (`image` or `image[]`). Captioning uses the loaded stack and returns 409 while the engine or render queue is busy. Omitted `format` uses the loaded stack `[pup] caption_format` (`default` on shipped stacks: Klein i2i prose). `format=yaml` is the eight-key, intent-first YAML recipe. Recipes live in `prompt-recipes/*.md`.
+
+Studio's **Upsampler** uses Qwen4 to refine image prompts with the selected recipe and optional modifier. It checks the loaded stack and switches to Qwen4 only when needed. Recipe buttons list every recipe except `default`; the selected file's instructions are sent as the chat system prompt. Results appear in the **Prompts** column. `GET /v1/captions/formats/{name}` returns a recipe's instructions; existing caption API names remain compatible. Thumbnail **show** captions still use the existing `default` caption workflow.
 
 OpenAI SDKs can list models and hit health with `base_url` `http://<tailscale-ip>:3333/v1` and any dummy API key (ignored). Standard `/v1/images/generations` and `/v1/images/edits` wait for completion and return PNG `data[].b64_json`. Studio and CLI use `/v1/jobs/images/generations` and `/v1/jobs/images/edits`, which return 202 for polling. Captions is 200, no poll.
 

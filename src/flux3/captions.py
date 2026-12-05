@@ -13,7 +13,7 @@ _YAML_HEADING = re.compile(
 
 
 def captions_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "captions"
+    return Path(__file__).resolve().parents[2] / "prompt-recipes"
 
 
 def list_caption_formats(*, include_default: bool = False) -> list[str]:

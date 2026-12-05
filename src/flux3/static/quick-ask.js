@@ -1,9 +1,42 @@
 (() => {
   const el = id => document.getElementById(`quick-ask-${id}`);
   const dialog = el('dialog');
-  let model = null, busy = false, ready = false;
+  const model = 'qwen4-35b-a3b-uncensored-q4-llama';
+  let busy = false, ready = false, modelCheck = null;
   const history = [];
+  const historyKey = 'flux3.ask.history.v1';
+  const contextExchanges = 8;
+  const contextCharacters = 24_000;
   let photos = [], reading = false;
+
+  function recentContext() {
+    let start = history.length;
+    let remaining = contextCharacters;
+    while (start >= 2 && history.length - start < contextExchanges * 2) {
+      const size = history[start - 2].content.length + history[start - 1].content.length;
+      if (size > remaining) break;
+      start -= 2;
+      remaining -= size;
+    }
+    return history.slice(start);
+  }
+
+  function saveConversation() {
+    try {
+      if (history.length) sessionStorage.setItem(historyKey, JSON.stringify(history.slice(-100)));
+      else sessionStorage.removeItem(historyKey);
+    } catch { /* The open page still keeps the conversation in memory. */ }
+  }
+
+  function restoreConversation() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(historyKey));
+      if (!Array.isArray(saved) || saved.length % 2 !== 0) return;
+      if (!saved.every((turn, index) => turn?.role === (index % 2 ? 'assistant' : 'user') &&
+        typeof turn.content === 'string')) return;
+      history.push(...saved.slice(-100));
+    } catch { /* An unavailable or invalid session starts with an empty conversation. */ }
+  }
   function renderPhotos() {
     el('photos').replaceChildren();
     photos.forEach((photo, index) => {
@@ -46,26 +79,99 @@
   };
   el('files').onclick = event => event.stopPropagation();
   el('files').onchange = () => { addPhotos([...el('files').files]); el('files').value = ''; };
-  dialog.addEventListener('dragover', event => { event.preventDefault(); event.stopPropagation(); });
-  dialog.addEventListener('drop', event => {
+  el('chat').addEventListener('dragover', event => { event.preventDefault(); event.stopPropagation(); });
+  el('chat').addEventListener('drop', event => {
     event.preventDefault(); event.stopPropagation();
     addPhotos([...event.dataTransfer.files]);
   });
   async function api(path, body) {
-    const response = await fetch(path, body === undefined ? {} : {
+    const response = await fetch(path, body === undefined ? {cache: 'no-store'} : {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error?.message || data.detail || response.statusText);
+    if (!response.ok) {
+      const error = new Error(data.error?.message || data.detail || response.statusText);
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
-  async function ensureQwenLoaded() {
-    const health = await api('/health');
-    if (health.status !== 'ok' || health.model !== model) {
+  function ensureQwenLoaded() {
+    if (modelCheck) return modelCheck;
+    modelCheck = (async () => {
+      if (!ready) el('status').textContent = 'Checking…';
+      try {
+        await waitForQwen();
+        ready = true;
+        el('retry').hidden = true;
+        el('status').textContent = 'Ready';
+        return model;
+      } catch (error) {
+        ready = false;
+        el('retry').hidden = false;
+        el('status').textContent = error.message;
+        throw error;
+      } finally {
+        modelCheck = null;
+        controls();
+      }
+    })();
+    return modelCheck;
+  }
+  async function waitForQwen() {
+    while (true) {
+      const health = await api('/health').catch(error => {
+        if (error.status !== 503) throw error;
+        return {status: 'loading'};
+      });
+      if (health.status === 'ok' && health.model === model) return;
+      if (!dialog.open) throw new Error('Open Ask to load Qwen4.');
+      ready = false;
+      controls();
       el('status').textContent = 'Loading…';
-      await api('/v1/stacks/load', {id: model});
+      try {
+        await api('/v1/stacks/load', {id: model});
+        return;
+      } catch (error) {
+        // Flux3 reserves the engine atomically and returns 409 until renders drain.
+        if (error.status !== 409) throw error;
+        el('status').textContent = 'Waiting for GPU queue…';
+        await new Promise(resolve => setTimeout(resolve, 2500));
+        if (!dialog.open) throw new Error('Open Ask to load Qwen4.');
+      }
     }
   }
+
+  const askTasks = [];
+  const upsamplerTasks = [];
+  let runningTask = false;
+
+  function runTask(run, priority = false) {
+    return new Promise((resolve, reject) => {
+      const queue = priority ? askTasks : upsamplerTasks;
+      queue.push({run, resolve, reject});
+      drainTasks();
+    });
+  }
+
+  async function drainTasks() {
+    if (runningTask) return;
+    runningTask = true;
+    try {
+      while (askTasks.length || upsamplerTasks.length) {
+        const task = askTasks.shift() || upsamplerTasks.shift();
+        try {
+          task.resolve(await task.run());
+        } catch (error) {
+          task.reject(error);
+        }
+      }
+    } finally {
+      runningTask = false;
+    }
+  }
+
+  window.studioAsk = {ensureModel: ensureQwenLoaded, runTask};
   function controls() {
     el('send').disabled = busy || reading || !ready;
     el('clear').disabled = busy || reading;
@@ -127,19 +233,9 @@
     el('retry').hidden = true;
     el('status').textContent = 'Checking…';
     controls();
-    try {
-      if (!model) {
-        const models = (await api('/v1/models')).data;
-        model = models.find(m => m.id === 'qwen4-35b-a3b-uncensored-q4-llama')?.id;
-        if (!model) throw new Error('The Qwen4 uncensored Q4 stack is unavailable.');
-      }
-      await ensureQwenLoaded();
-      ready = true;
-      el('status').textContent = 'Ready';
-    } catch (error) {
-      el('status').textContent = error.message;
-      el('retry').hidden = false;
-    } finally { busy = false; controls(); }
+    try { await ensureQwenLoaded(); }
+    catch { /* The shared model status displays the error. */ }
+    finally { busy = false; controls(); }
   }
   el('btn').onclick = () => {
     if (!dialog.open) dialog.showModal();
@@ -148,13 +244,29 @@
   };
   el('close').onclick = () => dialog.close();
   el('retry').onclick = load;
-  function resetConversation() {
-    history.length = 0; photos = []; renderPhotos(); el('history').replaceChildren();
+  setInterval(() => {
+    if (dialog.open && !busy && !runningTask && !modelCheck && el('retry').hidden) {
+      ensureQwenLoaded().catch(() => { /* The shared status displays the error. */ });
+    }
+  }, 2500);
+  function showGreeting() {
     const greeting = message('assistant', 'What would you like to generate?');
     greeting.querySelector('.quick-ask-role').remove();
   }
-  el('clear').onclick = resetConversation;
-  resetConversation();
+  el('clear').onclick = () => {
+    history.length = 0;
+    photos = [];
+    renderPhotos();
+    el('history').replaceChildren();
+    saveConversation();
+    showGreeting();
+  };
+  restoreConversation();
+  if (history.length) {
+    for (const turn of history) message(turn.role, turn.content);
+  } else {
+    showGreeting();
+  }
   el('input').onkeydown = event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -173,7 +285,7 @@
     el('input').value = '';
     photos = [];
     busy = true; controls();
-    el('status').textContent = 'Thinking…';
+    el('status').textContent = 'Queued…';
     const userItem = message('user', text);
     const sentPhotos = attached.map(photo => {
       const image = document.createElement('img'); image.src = photo.url; image.alt = photo.name;
@@ -183,27 +295,31 @@
     const answerItem = message('assistant', '…');
     const answerText = answerItem.lastChild;
     try {
-      // The render queue may have switched stacks since the popup opened.
-      await ensureQwenLoaded();
-      const answer = await streamAnswer({
-        model, max_tokens: 2048, temperature: 0.5, reasoning_effort: 'none',
-        messages: [{role: 'system', content: `You are Quick Ask, a concise creative assistant for image and video generation in Studio. Help users brainstorm, write, and refine ready-to-use prompts for diffusion transformers (DiT) and Stable Diffusion (SD/SDXL), while also answering ordinary questions naturally.
+      const answer = await runTask(async () => {
+        // The render queue may have switched stacks while Ask waited.
+        await ensureQwenLoaded();
+        el('status').textContent = 'Thinking…';
+        return streamAnswer({
+          model, max_tokens: 2048, temperature: 0.5, reasoning_effort: 'none',
+          messages: [{role: 'system', content: `You are Quick Ask, a concise creative assistant for image and video generation in Studio. Help users brainstorm, write, and refine ready-to-use prompts for diffusion transformers (DiT) and Stable Diffusion (SD/SDXL), while also answering ordinary questions naturally.
 For image prompts, describe the subject, action or pose, composition, environment, lighting, camera perspective, materials, and visual style as relevant. Prefer concrete visual details over generic quality buzzwords. Preserve the user's intent and requested constraints.
 For video prompts, describe the initial scene, subject motion, camera movement, timing, and final state. Keep actions physically coherent and feasible for a short clip. For continuations, focus on what happens next while preserving identity, setting, and continuity; avoid restarting the scene unless requested.
 Adapt to the named model: use clear natural-language descriptions for DiT models, and concise descriptive phrases or tags for SD when appropriate. Architecture alone does not determine prompt syntax; do not invent model-specific weights, negative-prompt support, or settings. Provide a separate negative prompt only when requested or known to be supported. Distinguish prompt text from optional generation settings.
 When images are attached, ground suggestions in visible details and distinguish observations from proposed changes. Do not claim to see images from earlier turns that are no longer attached.
 If the request is clear, provide a usable prompt directly without unnecessary questions. Ask one short clarifying question only when a missing detail materially changes the result. Put the final prompt in a clean copyable block, with minimal explanation. Offer alternatives only when useful or requested. Do not claim to generate media or dispatch jobs; you help prepare the prompts.`},
-          ...history, {role: 'user', content}],
-      }, text => {
-        const pane = el('history');
-        const atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 60;
-        window.quickAskMarkdown(answerText, text);
-        if (atBottom) pane.scrollTop = pane.scrollHeight;
-      });
+            ...recentContext(), {role: 'user', content}],
+        }, text => {
+          const pane = el('history');
+          const atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 60;
+          window.quickAskMarkdown(answerText, text);
+          if (atBottom) pane.scrollTop = pane.scrollHeight;
+        });
+      }, true);
       if (typeof answer !== 'string' || !answer.trim()) throw new Error('Qwen4 returned an empty answer.');
       // Keep photo payloads out of subsequent turns to bound request size.
       const remembered = text + (attached.length ? `\n[${attached.length} photos were attached to this question; reattach to inspect again.]` : '');
       history.push({role: 'user', content: remembered}, {role: 'assistant', content: answer});
+      saveConversation();
       el('status').textContent = 'Ready';
     } catch (error) {
       userItem.remove(); sentPhotos.forEach(image => image.remove()); answerItem.remove();

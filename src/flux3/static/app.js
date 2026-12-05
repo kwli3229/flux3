@@ -341,26 +341,25 @@ function captionEntries(file) {
 function setCaptionerFormat(value) {
   if (captionerFormatList.indexOf(value) >= 0) captionerFormat = value;
   else captionerFormat = captionerFormatList[0] || "yaml";
-  Array.from(captionerFormats.querySelectorAll("[data-caption-format]")).forEach((btn) => {
-    const on = btn.getAttribute("data-caption-format") === captionerFormat;
-    btn.classList.toggle("on", on);
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-  });
+  for (const button of captionerFormats.querySelectorAll("[data-caption-format]")) {
+    const active = button.dataset.captionFormat === captionerFormat;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
 }
 
 function renderCaptionerFormats(names) {
   captionerFormatList = (names || []).filter((name) => name && name !== "default");
   if (!captionerFormatList.length) captionerFormatList = ["yaml"];
-  captionerFormats.innerHTML = "";
-  captionerFormatList.forEach((name) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "size-btn";
-    btn.setAttribute("data-caption-format", name);
-    btn.setAttribute("aria-pressed", "false");
-    btn.textContent = name;
-    captionerFormats.appendChild(btn);
+  const buttons = captionerFormatList.map((name) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tab";
+    button.dataset.captionFormat = name;
+    button.textContent = name;
+    return button;
   });
+  captionerFormats.replaceChildren(...buttons);
   setCaptionerFormat(captionerFormat);
 }
 
@@ -500,14 +499,14 @@ let stackForm = {
 const settingsRail = document.getElementById("settings-rail");
 const settingsBtn = document.getElementById("settings-btn");
 const settingsPopover = document.getElementById("settings-popover");
-const captionerBtn = document.getElementById("captioner-btn");
-const captionerDialog = document.getElementById("captioner-dialog");
-const captionerDrop = document.getElementById("captioner-drop");
-const captionerFiles = document.getElementById("captioner-files");
+const askDialog = document.getElementById("quick-ask-dialog");
+const captionerPanel = document.getElementById("captioner-panel");
+const upsamplerError = document.getElementById("upsampler-error");
 const captionerThumbs = document.getElementById("captioner-thumbs");
 const captionerModifier = document.getElementById("captioner-modifier");
 const captionerFormats = document.getElementById("captioner-formats");
-let captionerQueue = [];
+const captionerQueue = [];
+let captionerRunning = false;
 let captionerFormat = "yaml";
 let captionerFormatList = ["yaml"];
 const themePresets = document.getElementById("theme-presets");
@@ -717,23 +716,6 @@ function closeSettingsPopover() {
   settingsBtn.classList.remove("on");
 }
 
-function captionerOpen() {
-  return captionerDialog && captionerDialog.open;
-}
-
-function openCaptioner() {
-  closeSettingsPopover();
-  captionerBtn.setAttribute("aria-expanded", "true");
-  captionerBtn.classList.add("on");
-  if (typeof captionerDialog.showModal === "function") captionerDialog.showModal();
-  renderCaptioner();
-}
-
-function closeCaptioner() {
-  captionerBtn.setAttribute("aria-expanded", "false");
-  captionerBtn.classList.remove("on");
-}
-
 function themeButtons() {
   return Array.from(themePresets.querySelectorAll("[data-theme]"));
 }
@@ -822,14 +804,7 @@ settingsBtn.addEventListener("click", (event) => {
   if (settingsPopoverOpen()) closeSettingsPopover();
   else openSettingsPopover();
 });
-captionerBtn.addEventListener("click", (event) => {
-  event.stopPropagation();
-  closeSettingsPopover();
-  if (captionerOpen()) captionerDialog.close();
-  else openCaptioner();
-});
-captionerDialog.addEventListener("close", closeCaptioner);
-document.getElementById("captioner-close").addEventListener("click", () => captionerDialog.close());
+document.getElementById("quick-ask-btn").addEventListener("click", closeSettingsPopover);
 document.addEventListener("click", (event) => {
   if (!settingsPopoverOpen()) return;
   if (settingsRail.contains(event.target)) return;
@@ -1434,78 +1409,134 @@ function expandButton(expanded, onToggle) {
 
 function renderCaptioner() {
   captionerThumbs.innerHTML = "";
-  captionerQueue.forEach((file, index) => {
+  for (const job of captionerQueue) {
     const li = document.createElement("li");
     const img = document.createElement("img");
-    img.alt = "captioner " + (index + 1);
-    img.src = URL.createObjectURL(file);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = "×";
-    btn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      captionerQueue.splice(index, 1);
-      renderCaptioner();
-    });
-    if (captionBusy.has(file)) li.classList.add("busy");
-    li.appendChild(img);
-    li.appendChild(btn);
+    img.alt = job.file.name;
+    img.src = job.preview;
+    const status = document.createElement("span");
+    status.className = "thumb-label";
+    status.textContent = job.status;
+    li.append(img, status);
+    if (job.status !== "Running") {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Remove ${job.file.name}`);
+      remove.onclick = () => {
+        removeCaptionerJob(job);
+        renderCaptioner();
+      };
+      li.appendChild(remove);
+    }
     captionerThumbs.appendChild(li);
-  });
+  }
+}
+
+function removeCaptionerJob(job) {
+  captionerQueue.splice(captionerQueue.indexOf(job), 1);
+  URL.revokeObjectURL(job.preview);
 }
 
 function addCaptionerFiles(list) {
   const incoming = Array.from(list || []).filter(isImageFile);
   if (!incoming.length) return;
-  incoming.forEach((file) => {
-    if (captionerQueue.indexOf(file) < 0) captionerQueue.push(file);
-  });
-  renderCaptioner();
-  incoming.forEach((file) => captionerCaption(file));
-}
-
-async function captionerCaption(file) {
-  hideError();
   const modifier = captionerModifier.value.trim();
   const format = captionerFormat;
+  upsamplerError.hidden = true;
+  for (const file of incoming) {
+    captionerQueue.push({file, modifier, format, preview: URL.createObjectURL(file), status: "Queued"});
+  }
+  renderCaptioner();
+  drainCaptionerQueue();
+}
+
+async function drainCaptionerQueue() {
+  if (captionerRunning) return;
+  captionerRunning = true;
+  try {
+    let job;
+    while ((job = captionerQueue.find((entry) => entry.status === "Queued"))) {
+      const nextJob = job;
+      try {
+        await window.studioAsk.runTask(async () => {
+          if (!captionerQueue.includes(nextJob)) return;
+          nextJob.status = "Running";
+          renderCaptioner();
+          await captionerCaption(nextJob);
+          removeCaptionerJob(nextJob);
+        });
+      } catch (error) {
+        job.status = "Failed";
+        upsamplerError.textContent = `${job.file.name}: ${error.message || String(error)}`;
+        upsamplerError.hidden = false;
+      }
+      renderCaptioner();
+    }
+  } finally {
+    captionerRunning = false;
+  }
+}
+
+function upsamplerFinalAnswer(content) {
+  if (typeof content !== 'string') return '';
+  // Some templates omit the opening tag but still emit a closing tag.
+  const closing = /<\/think\s*>/gi;
+  let match, end = 0;
+  while ((match = closing.exec(content))) end = closing.lastIndex;
+  if (end) content = content.slice(end);
+  // An unfinished reasoning block is not a final answer.
+  const opening = content.search(/<think(?:\s[^>]*)?>/i);
+  if (opening >= 0) content = content.slice(0, opening);
+  return content.trim();
+}
+
+async function captionerCaption({file, modifier, format}) {
   if (!modifier && captionText(file, format) !== undefined) {
     pinLibrary(file);
     renderCaptionList();
-    renderCaptioner();
     revealCaptionCol();
     return;
   }
-  if (captionBusy.has(file)) return;
+  if (captionBusy.has(file)) throw new Error("This image is already being captioned.");
   captionBusy.add(file);
-  renderCaptioner();
   try {
-    const data = new FormData();
-    data.append("image", file);
-    data.append("format", format);
-    if (modifier) data.append("prompt", modifier);
-    const res = await fetch("/v1/images/captions", { method: "POST", body: data });
-    if (res.status === 503) {
-      showError("model is still loading");
-      return;
-    }
+    const model = await window.studioAsk.ensureModel();
+    const templateResponse = await fetch('/v1/captions/formats/' + encodeURIComponent(format));
+    const template = await templateResponse.json();
+    if (!templateResponse.ok) throw new Error(template.error?.message || 'Could not load prompt format.');
+    const image = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Could not read image.'));
+      reader.readAsDataURL(file);
+    });
+    const res = await fetch('/v1/chat/completions', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        model, stream: false, max_tokens: 4096,
+        temperature: 0.5, reasoning_effort: 'none',
+        messages: [
+          {role: 'system', content: template.instructions},
+          {role: 'user', content: [
+            {type: 'text', text: modifier || 'Describe this image using the requested format.'},
+            {type: 'image_url', image_url: {url: image}},
+          ]},
+        ],
+      }),
+    });
     const json = await res.json().catch(() => null);
-    if (!res.ok) {
-      const msg = json && json.error && json.error.message ? json.error.message : res.statusText;
-      showError(msg);
-      return;
-    }
-    const text = json && json.text ? json.text : "";
+    if (!res.ok) throw new Error(json?.error?.message || res.statusText || 'Prompt refinement failed.');
+    const text = upsamplerFinalAnswer(json?.choices?.[0]?.message?.content);
+    if (!text) throw new Error('Qwen4 returned no final prompt. Please retry.');
     const prev = captionCache.get(file) || {};
     prev[format] = text;
     captionCache.set(file, prev);
     pinLibrary(file);
     renderCaptionList();
     revealCaptionCol();
-  } catch (err) {
-    showError(String(err && err.message ? err.message : err));
   } finally {
     captionBusy.delete(file);
-    renderCaptioner();
     renderThumbs();
   }
 }
@@ -1706,7 +1737,6 @@ function applyForm(form) {
   }
   if (isVideoStack()) setTab("generate");
   settingsRail.hidden = false;
-  if (captionerOpen()) captionerDialog.close();
 }
 
 async function fetchCaptionFormats() {
@@ -1772,37 +1802,37 @@ fileInput.addEventListener("change", () => {
   addFiles(fileInput.files);
   fileInput.value = "";
 });
-captionerDrop.addEventListener("click", () => captionerFiles.click());
-captionerFiles.addEventListener("change", () => {
-  addCaptionerFiles(captionerFiles.files);
-  captionerFiles.value = "";
-});
 captionerFormats.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-caption-format]");
+  if (button) setCaptionerFormat(button.dataset.captionFormat);
+});
+captionerPanel.addEventListener("dragover", (event) => {
+  if (!event.dataTransfer.types.includes("Files")) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "copy";
+  captionerPanel.classList.add("drag");
+});
+captionerPanel.addEventListener("dragleave", (event) => {
+  if (!captionerPanel.contains(event.relatedTarget)) captionerPanel.classList.remove("drag");
+});
+captionerPanel.addEventListener("drop", (event) => {
+  captionerPanel.classList.remove("drag");
+  if (!event.dataTransfer.files.length) return;
   event.preventDefault();
   event.stopPropagation();
-  const btn = event.target.closest("[data-caption-format]");
-  if (!btn) return;
-  setCaptionerFormat(btn.getAttribute("data-caption-format"));
+  addCaptionerFiles(event.dataTransfer.files);
 });
 document.addEventListener("dragover", (event) => {
   event.preventDefault();
-  if (extendDialog.open) return;
-  if (captionerOpen()) {
-    captionerDrop.classList.add("drag");
-    return;
-  }
+  if (extendDialog.open || askDialog.open) return;
   if (mode === "edit" || mode === "reference" || (isComfyVideo() && mode === "generate")) drop.classList.add("drag");
 });
 document.addEventListener("drop", (event) => {
   event.preventDefault();
   drop.classList.remove("drag");
-  captionerDrop.classList.remove("drag");
+  if (askDialog.open) return;
   if (extendDialog.open) {
     addExtensionPhotos([...event.dataTransfer.files]);
-    return;
-  }
-  if (captionerOpen()) {
-    addCaptionerFiles(event.dataTransfer.files);
     return;
   }
   if (mode !== "edit" && mode !== "reference" && !(isComfyVideo() && mode === "generate")) return;

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>flux3</title>
-  <link rel="stylesheet" href="/static/style.css?v=studio-unified-1">
-  <link rel="stylesheet" href="/static/quick-ask.css?v=14">
+  <link rel="stylesheet" href="/static/style.css?v=ask-7">
+  <link rel="stylesheet" href="/static/quick-ask.css?v=ask-11">
 </head>
 <body>
   <header class="studio-header">
@@ -25,7 +25,7 @@
   <main class="studio">
     <div id="studio-rails" class="studio-rails">
       <nav id="rail" class="rail" aria-label="columns">
-        <button type="button" data-col="caption" title="Caption" aria-label="Caption" aria-pressed="false">
+        <button type="button" data-col="caption" title="Prompts" aria-label="Prompts" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         </button>
         <button type="button" data-col="refs" title="Refs" aria-label="Refs" class="on" aria-pressed="true">
@@ -48,11 +48,8 @@
         </button>
       </nav>
       <nav id="settings-rail" class="rail settings-rail" aria-label="settings">
-        <button type="button" id="quick-ask-btn" title="Quick Ask · Qwen4" aria-label="Quick Ask" aria-haspopup="dialog" aria-controls="quick-ask-dialog">
+        <button type="button" id="quick-ask-btn" title="Ask" aria-label="Ask" aria-haspopup="dialog" aria-controls="quick-ask-dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg>
-        </button>
-        <button type="button" id="captioner-btn" title="Captioner" aria-label="Captioner" aria-haspopup="dialog" aria-controls="captioner-dialog" aria-expanded="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="14" rx="1"/></svg>
         </button>
         <button type="button" id="settings-btn" title="Settings" aria-label="Settings" aria-haspopup="true" aria-controls="settings-popover" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -69,7 +66,7 @@
     </div>
     <div id="studio-cols" class="studio-cols">
       <section id="col-caption" hidden>
-        <h2>Caption</h2>
+        <h2>Prompts</h2>
         <ul id="caption-list" class="caption-list"></ul>
       </section>
       <section id="col-refs">
@@ -183,21 +180,6 @@
       </section>
     </div>
   </main>
-  <dialog id="captioner-dialog">
-    <header>
-      <span>Captioner · loaded stack</span>
-      <div id="captioner-formats" class="size-row"></div>
-      <button type="button" id="captioner-close" aria-label="close">✕</button>
-    </header>
-    <ul id="captioner-thumbs" class="thumbs"></ul>
-    <div class="captioner-bar">
-      <label class="captioner-modifier">Modifier
-        <input id="captioner-modifier" type="text" placeholder="manga to live action, high angle to low…">
-      </label>
-      <button type="button" id="captioner-drop">Drop photos</button>
-      <input id="captioner-files" type="file" accept="image/*" multiple hidden>
-    </div>
-  </dialog>
   <dialog id="extend-dialog" aria-labelledby="extend-title">
     <form method="dialog" id="extend-form">
       <header>
@@ -285,22 +267,41 @@
     </form>
   </dialog>
   <dialog id="quick-ask-dialog" aria-labelledby="quick-ask-title">
-    <header><div><h2 id="quick-ask-title">QUICK ASK</h2><div class="quick-ask-model"><span>Qwen4 Q4</span><span aria-hidden="true"> · </span><span id="quick-ask-status" role="status">Checking…</span></div></div><div><button id="quick-ask-clear" type="button" title="Clear conversation">Clear</button><button type="button" id="quick-ask-close" aria-label="Close">✕</button></div></header>
-    <button type="button" id="quick-ask-retry" hidden>Retry loading Qwen4</button>
-    <div id="quick-ask-history" role="log" aria-live="polite"></div>
-    <form id="quick-ask-form">
-      <div id="quick-ask-photos" aria-label="Attached photos"></div>
-      <div class="quick-ask-composer">
-        <button id="quick-ask-drop" type="button" aria-label="Attach images" title="Attach images"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg></button>
-        <input id="quick-ask-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
-        <label for="quick-ask-input" class="quick-ask-sr-only">Your question</label>
-        <input id="quick-ask-input" type="text" maxlength="16000" required placeholder="Ask Qwen4…" autocomplete="off">
-        <button id="quick-ask-send" type="submit" disabled aria-label="Send" title="Send (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v8a3 3 0 0 1-3 3H5m5-5-5 5 5 5"/></svg></button>
+    <section id="quick-ask-chat" aria-labelledby="quick-ask-title">
+      <header>
+        <div><h2 id="quick-ask-title">ASK</h2><div class="quick-ask-model"><span>Qwen4 Q4</span><span aria-hidden="true"> · </span><span id="quick-ask-status" role="status">Checking…</span></div></div>
+        <div class="ask-actions">
+          <button id="quick-ask-clear" type="button" title="Clear conversation">Clear</button>
+          <button type="button" id="quick-ask-close" aria-label="Close">✕</button>
+        </div>
+      </header>
+      <button type="button" id="quick-ask-retry" hidden>Retry loading Qwen4</button>
+      <div id="quick-ask-history" role="log" aria-live="polite"></div>
+      <form id="quick-ask-form">
+        <div id="quick-ask-photos" aria-label="Attached photos"></div>
+        <div class="quick-ask-composer">
+          <button id="quick-ask-drop" type="button" aria-label="Attach images" title="Attach images"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg></button>
+          <input id="quick-ask-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+          <label for="quick-ask-input" class="quick-ask-sr-only">Your question</label>
+          <input id="quick-ask-input" type="text" maxlength="16000" required placeholder="Ask Qwen4…" autocomplete="off">
+          <button id="quick-ask-send" type="submit" disabled aria-label="Send" title="Send (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v8a3 3 0 0 1-3 3H5m5-5-5 5 5 5"/></svg></button>
+        </div>
+      </form>
+    </section>
+    <aside id="captioner-panel" aria-label="Upsampler photo drop area">
+      <div id="captioner-formats" class="size-row" role="group" aria-label="Recipe">
+        <button type="button" class="tab active" data-caption-format="yaml" aria-pressed="true">yaml</button>
       </div>
-    </form>
+      <input id="captioner-modifier" type="text" aria-label="Modifier" placeholder="Modifier (e.g. soften the light…)">
+      <div id="upsampler-error" role="status" hidden></div>
+      <div class="ask-photo-area">
+        <ul id="captioner-thumbs" class="thumbs" aria-label="Reference photos"></ul>
+        <p class="ask-photo-hint" aria-hidden="true">pup</p>
+      </div>
+    </aside>
   </dialog>
-  <script src="/static/app.js?v=result-layout-3"></script>
+  <script src="/static/app.js?v=ask-13"></script>
   <script src="/static/quick-ask-markdown.js?v=1"></script>
-  <script src="/static/quick-ask.js?v=qwen4-header-2"></script>
+  <script src="/static/quick-ask.js?v=ask-15"></script>
 </body>
 </html>
