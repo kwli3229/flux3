@@ -1,0 +1,16 @@
+{
+  "goal": "Reduce visible differences between the low-polygon character and the original image.",
+  "constraints": ["Use the original as the likeness target; generated angles are supporting guides only.", "Measure before and after at matched camera angle and figure height.", "Stay within the run's triangle budget, validate geometry and preserve grounded support."],
+  "cycles": [
+    {"key": "support_views", "steps": [
+      {"key": "choose_angles", "role": "reviewer"},
+      {"key": "generate_view", "role": "worker", "for_each": "angles"},
+      {"key": "judge_views", "role": "reviewer"}
+    ]},
+    {"key": "refine_polygon", "steps": [
+      {"key": "measure_gap", "role": "reviewer"},
+      {"key": "edit_model", "role": "worker"},
+      {"key": "judge_result", "role": "reviewer"}
+    ]}
+  ]
+}

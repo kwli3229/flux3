@@ -206,7 +206,10 @@ def build_app(
     wait_s: float = HEALTH_WAIT_SEC,
     poll_s: float = HEALTH_POLL_SEC,
 ) -> typer.Typer:
+    from flux3.loop_cli import app as loop_app
+
     cli = typer.Typer(no_args_is_help=True, add_completion=False)
+    cli.add_typer(loop_app, name="loop")
 
     def resolve(*, require_ready: bool = True) -> tuple[httpx.Client | None, str | None, Engine | None]:
         # None factory → production httpx.Client (refuse → ServerError).
