@@ -85,7 +85,7 @@ def _transcribe(data):
             raise invalid("audio could not be decoded") from exc
         if _model is None:
             try:
-                _model = WhisperModel(os.environ.get("FLUX3_AUDIO_MODEL", str(models_dir() / "whisper-small")), device="cpu",
+                _model = WhisperModel(os.environ.get("FLUX3_AUDIO_MODEL", str(models_dir() / "whisper-large-v3")), device="cpu",
                                       compute_type="int8", cpu_threads=4)
             except Exception as exc:
                 raise ServerError("could not load speech transcription model", status_code=503) from exc

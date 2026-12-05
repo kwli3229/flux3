@@ -6,14 +6,15 @@ import threading
 import uvicorn
 
 from flux3.api import create_app
-from flux3.constants import MODEL_ID
 from flux3.engine import GGUFEngine
 from flux3.tailscale import tailscale_ipv4
+
+DEFAULT_STACK = "qwen4-35b-a3b-uncensored-nvfp4-basalt"
 
 
 def run_serve(*, port: int, engine=None, stack: str | None = None) -> None:
     host = tailscale_ipv4()
-    stack_id = stack or os.environ.get("FLUX3_STACK") or MODEL_ID
+    stack_id = stack or os.environ.get("FLUX3_STACK") or DEFAULT_STACK
     engine = engine or GGUFEngine()
     app = create_app(engine)
     loading = app.state.jobs.reserve_engine()
