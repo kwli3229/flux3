@@ -197,12 +197,12 @@ def test_unsupported_operations_and_switch_cleanup(maya, monkeypatch):
     assert client.post("/v1/stacks/load", json={"id": "flux-3-klein"}).status_code == 200
     maya_children.stop.assert_called_once()
     assert engine.stack == load_stack("flux-3-klein")
-    assert client.post(CHAT, json=PAYLOAD).status_code == 400
+    assert client.post(CHAT, json={"messages": PAYLOAD["messages"]}).status_code == 400
 
 
 def test_chat_requires_a_maya_stack():
     with TestClient(create_app(FakeEngine())) as client:
-        assert client.post(CHAT, json=PAYLOAD).status_code == 400
+        assert client.post(CHAT, json={"messages": PAYLOAD["messages"]}).status_code == 400
 
 
 @pytest.mark.parametrize(("upstream_status", "expected"), [(400, 400), (500, 502), (None, 504)])

@@ -4,7 +4,7 @@ import asyncio
 import base64
 import json
 import logging
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager
 from io import BytesIO
 from pathlib import Path
 
@@ -28,7 +28,7 @@ from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
 from flux3 import prop3d
 from flux3.schemas import _as_bool, parse_image_request, parse_video_request
-from flux3.maya_chat import MayaChatResponse, read_chat, relay_until_disconnect
+from flux3.maya_chat import MayaChatResponse, read_chat_body, validate_chat, relay_until_disconnect
 from flux3.stack import MayaStack, Stack, list_stacks, load_stack, stack_form
 
 
@@ -264,21 +264,33 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request) -> Response:
-        _require_ready(engine)
-        if not isinstance(engine.stack, MayaStack):
-            raise InvalidRequestError("chat completions require loading a text-maya stack", param="model")
-        stack, url = engine.chat_backend()
-        payload = await read_chat(request, stack)
-        if engine.chat_backend() != (stack, url):
-            raise ServerError("active stack changed", status_code=409)
-        @contextmanager
-        def keep_backend():
-            with store.reserve_chat(request.headers.get('x-flux3-ask-batch')):
-                if engine.chat_backend() != (stack, url):
-                    raise ServerError("active stack changed", status_code=409)
-                yield
+        payload = await read_chat_body(request)
+        explicit_model = "model" in payload
+        if explicit_model:
+            model = payload["model"]
+            if not isinstance(model, str) or not model.strip():
+                raise InvalidRequestError("model must be a known text stack", param="model")
+            try:
+                stack = load_stack(model)
+            except InvalidRequestError as exc:
+                raise InvalidRequestError(exc.message, param="model") from exc
+        else:
+            _require_ready(engine)
+            stack = engine.stack
+        if not isinstance(stack, MayaStack):
+            raise InvalidRequestError("chat completions require a text-maya stack", param="model")
+        payload = validate_chat(payload, stack)
 
-        return MayaChatResponse(url, payload, context=stack.context, backend_guard=keep_backend())
+        @asynccontextmanager
+        async def keep_backend():
+            async with store.reserve_chat_backend(
+                stack.id, request.headers.get("x-flux3-ask-batch"), allow_switch=explicit_model
+            ) as (active_stack, url):
+                if active_stack != stack:
+                    raise ServerError("active stack changed", status_code=409)
+                yield url
+
+        return MayaChatResponse("", payload, context=stack.context, backend_guard=keep_backend())
 
     @app.post('/v1/studio/ask/next')
     async def ask_next(request: Request) -> Response:

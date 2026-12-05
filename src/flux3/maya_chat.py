@@ -5,7 +5,7 @@ import base64
 import json
 import re
 
-from contextlib import nullcontext
+from contextlib import AsyncExitStack, nullcontext
 import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
@@ -80,7 +80,7 @@ def _add_tool_calls(calls: object, pending: set[str]) -> None:
         pending.add(call_id)
 
 
-async def read_chat(request: Request, stack: MayaStack) -> dict:
+async def read_chat_body(request: Request) -> dict:
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw) + len(chunk) > _MAX_BODY:
@@ -92,6 +92,10 @@ async def read_chat(request: Request, stack: MayaStack) -> dict:
         raise _invalid("body", "chat body must be a JSON object") from exc
     if not isinstance(payload, dict):
         raise _invalid("body", "chat body must be a JSON object")
+    return payload
+
+
+def validate_chat(payload: dict, stack: MayaStack) -> dict:
     for key in payload.keys() - _OPTIONS:
         raise _invalid(key, f"{key} is not supported")
     if payload.get("model", stack.id) != stack.id:
@@ -202,7 +206,11 @@ class MayaChatResponse(Response):
 
     async def __call__(self, scope, receive, send):
         try:
-            with self.backend_guard:
+            async with AsyncExitStack() as guards:
+                if hasattr(self.backend_guard, "__aenter__"):
+                    self.url = await guards.enter_async_context(self.backend_guard)
+                else:
+                    guards.enter_context(self.backend_guard)
                 await self._respond(scope, receive, send)
         except Flux3Error as exc:
             await JSONResponse(error_body(exc), status_code=exc.status_code)(scope, receive, send)

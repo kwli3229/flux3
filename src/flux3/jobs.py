@@ -158,9 +158,16 @@ class JobStore:
                 self._cv.notify_all()
 
     @contextmanager
-    def reserve_chat(self, next_token: str | None = None):
+    def reserve_chat(self, next_token: str | None = None, *, stack_id: str | None = None, allow_switch: bool = True):
         """Share the loaded chat backend, keeping it resident for all admitted requests."""
         with self._cv:
+            switching = stack_id is not None and (
+                self._engine.stack_id != stack_id or not self._engine.is_ready()
+            )
+            if switching and not allow_switch:
+                raise ServerError("active stack changed", status_code=409)
+            if switching and (self._chat_requests or self._next_chat):
+                raise ServerError("engine is busy; wait until idle", status_code=409)
             if self._chat_requests >= 8:
                 raise RateLimitError("at most 8 chat requests may be outstanding")
             if next_token is not None:
@@ -171,12 +178,38 @@ class JobStore:
             ):
                 raise ServerError("engine is busy; wait until idle", status_code=409)
             self._chat_requests += 1
+            if switching:
+                self._engine_reserved = True
         try:
-            yield
+            yield switching
         finally:
             with self._cv:
+                if switching:
+                    self._engine_reserved = False
                 self._chat_requests -= 1
                 self._cv.notify_all()
+
+    @asynccontextmanager
+    async def reserve_chat_backend(self, stack_id: str, next_token: str | None = None, *, allow_switch: bool = True):
+        """Admit atomically, switching only while idle, and pin through response cleanup."""
+        with self.reserve_chat(next_token, stack_id=stack_id, allow_switch=allow_switch) as switching:
+            engine = self._engine
+            assert engine is not None
+            if switching:
+                task = asyncio.create_task(asyncio.to_thread(engine.switch, stack_id))
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    # A cancelled await cannot stop the loader thread.
+                    await asyncio.gather(task, return_exceptions=True)
+                    raise
+                except Flux3Error:
+                    raise
+                except Exception as exc:
+                    raise ServerError(str(exc), status_code=503) from exc
+                with self._cv:
+                    self._engine_reserved = False
+            yield engine.chat_backend()
 
     @contextmanager
     def reserve_engine(self):
