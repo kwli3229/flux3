@@ -7,6 +7,7 @@ import threading
 from dataclasses import dataclass
 from typing import Protocol
 
+import httpx
 from PIL import Image
 
 from flux3.captions import format_yaml_caption, load_caption_format
@@ -49,6 +50,8 @@ class Engine(Protocol):
     def chat_backend(self) -> tuple[MayaStack, str]: ...
 
     def is_ready(self) -> bool: ...
+
+    def is_loaded(self) -> bool: ...
 
     def continue_shot(self, **options) -> dict: ...
 
@@ -135,6 +138,24 @@ class GGUFEngine:
     def is_ready(self) -> bool:
         children = self._children
         return self._ready and children is not None and children.alive()
+
+    def is_loaded(self) -> bool:
+        """Report weight residency separately from readiness to accept requests."""
+        children, stack = self._children, self._stack
+        if not self.is_ready():
+            return False
+        if not isinstance(stack, MayaStack) or stack.engine != "basalt":
+            return True
+        if children is None or not children.maya_url:
+            return False
+        try:
+            response = httpx.get(f"{children.maya_url}/health", timeout=1.0, trust_env=False)
+            response.raise_for_status()
+            health = response.json()
+        except (httpx.HTTPError, ValueError):
+            return False
+        return (isinstance(health, dict) and health.get("loaded") is True
+                and self._children is children and self._stack is stack and self.is_ready())
 
     def load(self, stack_id: str | None = None) -> None:
         name = stack_id or os.environ.get("FLUX3_STACK") or MODEL_ID

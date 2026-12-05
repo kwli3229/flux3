@@ -43,5 +43,6 @@ def test_basalt_supervisor_waits_for_loaded_health(tmp_path, monkeypatch):
     config = json.loads((root / '.flux3-logs/flux3-basalt.json').read_text())
     assert config['models'][0]['alias'] == MODEL
     assert config['models'][0]['max-context'] == 786432
+    assert config['models'][0]['idle-unload'] == 300
     assert config['server']['host'] == '127.0.0.1'
     assert calls[0][1]['start_new_session'] is True

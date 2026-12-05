@@ -42,6 +42,9 @@ class FakeEngine:
     def is_ready(self) -> bool:
         return True
 
+    def is_loaded(self) -> bool:
+        return self.is_ready()
+
     def generate(
         self,
         prompt: str,

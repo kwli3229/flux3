@@ -311,7 +311,7 @@ def start_basalt(stack: MayaStack, *, ready_timeout_s=90, poll_s=0.25) -> ChildS
     config.write_text(json.dumps({
         "version": 2,
         "models": [{"model": str(model), "alias": stack.id, "gpu": "0", "max-context": stack.context,
-                    "kv": "int8", "vision": "cpu"}],
+                    "kv": "int8", "vision": "cpu", "idle-unload": 300}],
         "engine": {"resident-experts": True, "vram-reserve-mib": 1024,
                    "expert-profile": str(profile), "ple-io": "ram"},
         "server": {"host": "127.0.0.1", "port": port},

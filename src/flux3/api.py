@@ -216,7 +216,9 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
 
     @app.get("/v1/models")
     async def models() -> dict:
-        loaded = _stack_id(engine) if engine.is_ready() else None
+        selected = _stack_id(engine)
+        resident = await asyncio.to_thread(engine.is_loaded)
+        loaded = selected if resident and _stack_id(engine) == selected else None
         return {
             "object": "list",
             "data": [
