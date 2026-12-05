@@ -250,6 +250,8 @@ def start_children(
 
 
 def start_maya(stack: MayaStack, *, ready_timeout_s: float = 90, poll_s: float = 0.25) -> ChildServers:
+    if stack.engine == "llama":
+        return start_llama_chat(stack, ready_timeout_s=ready_timeout_s, poll_s=poll_s)
     root = Path(os.environ.get("FLUX3_MAYA_ROOT") or repo_root() / "vendor/maya-inkling-mini").resolve()
     model = (models_dir() / stack.model).resolve()
     mmproj = (models_dir() / stack.mmproj).resolve()
@@ -285,6 +287,34 @@ def start_maya(stack: MayaStack, *, ready_timeout_s: float = 90, poll_s: float =
     try:
         _wait_http(f"{url}/health", lambda r: r.status_code == 200 and r.json().get("model") == stack.id,
                    timeout_s=ready_timeout_s, poll_s=poll_s, name="Maya", procs=(("Maya", proc),))
+    except BaseException:
+        children.stop()
+        raise
+    return children
+
+
+def start_llama_chat(stack: MayaStack, *, ready_timeout_s=90, poll_s=0.25) -> ChildServers:
+    root = Path(repo_root() / "vendor/llama.cpp").resolve()
+    binary = Path(os.environ.get("FLUX3_CHAT_LLAMA_BIN") or root / "build/bin/llama-server").resolve()
+    model = (models_dir() / stack.model).resolve()
+    vision = (models_dir() / stack.mmproj).resolve()
+    for path in (binary, model, vision):
+        if not path.is_file():
+            raise ServerError(f"llama.cpp asset missing at {path}; see docs/qwen4.md", status_code=503)
+    port = free_localhost_port()
+    proc = subprocess.Popen(
+        [str(binary), "--model", str(model), "--mmproj", str(vision),
+         "--alias", stack.id, "--load-mode", "mmap", "--lazy-mode", "on",
+         "--n-gpu-layers", "99", "--no-mmproj-offload", "--parallel", "1",
+         "--cache-type-k", "q4_0", "--cache-type-v", "q4_0", "--flash-attn", "on",
+         "--ctx-size", str(stack.context), "--host", "127.0.0.1", "--port", str(port)],
+        cwd=root, start_new_session=True,
+    )
+    url = f"http://127.0.0.1:{port}"
+    children = ChildServers(None, None, "", "", maya=proc, maya_url=url)
+    try:
+        _wait_http(f"{url}/health", lambda r: r.status_code == 200,
+                   timeout_s=max(ready_timeout_s, 300), poll_s=poll_s, name="llama.cpp", procs=(("llama.cpp", proc),))
     except BaseException:
         children.stop()
         raise

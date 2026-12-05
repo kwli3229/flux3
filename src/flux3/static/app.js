@@ -1732,7 +1732,7 @@ async function fetchModels() {
 }
 
 function fillStacks(rows) {
-  modelRows = rows.filter(row => row.family !== "text-maya" && row.form);
+  modelRows = rows.filter(row => !row.family.startsWith("text-") && row.form);
   stackEl.innerHTML = "";
   modelRows.forEach((row) => {
     const opt = document.createElement("option");

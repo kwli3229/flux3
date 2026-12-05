@@ -4,16 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>flux3</title>
-  <link rel="stylesheet" href="/static/style.css?v=result-layout-3">
-  <link rel="stylesheet" href="/static/quick-ask.css?v=4">
+  <link rel="stylesheet" href="/static/style.css?v=studio-unified-1">
+  <link rel="stylesheet" href="/static/quick-ask.css?v=14">
 </head>
 <body>
-  <header>
-    <h1>flux3</h1>
+  <header class="studio-header">
+    <div class="studio-heading">
+      <h1>FLUX3 STUDIO</h1>
+      <div class="studio-status">
+        <span id="loaded-stack" class="loaded-stack" aria-live="polite">Checking loaded stack…</span>
+        <span aria-hidden="true">·</span>
+        <span id="health" class="health down">down</span>
+      </div>
+    </div>
     <div class="header-right">
+      <label class="studio-stack-label" for="stack">Next render</label>
       <select id="stack" aria-label="Stack for next render" title="Stack for next render; loads when the job reaches the front"></select>
-      <span id="loaded-stack" class="loaded-stack" aria-live="polite">Checking loaded stack…</span>
-      <span id="health" class="health down">down</span>
     </div>
   </header>
   <main class="studio">
@@ -42,7 +48,7 @@
         </button>
       </nav>
       <nav id="settings-rail" class="rail settings-rail" aria-label="settings">
-        <button type="button" id="quick-ask-btn" title="Quick Ask · load Maya" aria-label="Quick Ask" aria-haspopup="dialog" aria-controls="quick-ask-dialog">
+        <button type="button" id="quick-ask-btn" title="Quick Ask · Qwen4" aria-label="Quick Ask" aria-haspopup="dialog" aria-controls="quick-ask-dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg>
         </button>
         <button type="button" id="captioner-btn" title="Captioner" aria-label="Captioner" aria-haspopup="dialog" aria-controls="captioner-dialog" aria-expanded="false">
@@ -279,9 +285,8 @@
     </form>
   </dialog>
   <dialog id="quick-ask-dialog" aria-labelledby="quick-ask-title">
-    <header><div><h2 id="quick-ask-title">Quick Ask</h2><span class="quick-ask-model" title="Opening switches to Maya. Closing leaves Maya loaded.">Maya · Abliterated</span></div><div><button id="quick-ask-clear" type="button" title="Clear conversation">Clear</button><button type="button" id="quick-ask-close" aria-label="Close">✕</button></div></header>
-    <p id="quick-ask-status" role="status"></p>
-    <button type="button" id="quick-ask-retry" hidden>Retry loading Maya</button>
+    <header><div><h2 id="quick-ask-title">QUICK ASK</h2><div class="quick-ask-model"><span>Qwen4 Q4</span><span aria-hidden="true"> · </span><span id="quick-ask-status" role="status">Checking…</span></div></div><div><button id="quick-ask-clear" type="button" title="Clear conversation">Clear</button><button type="button" id="quick-ask-close" aria-label="Close">✕</button></div></header>
+    <button type="button" id="quick-ask-retry" hidden>Retry loading Qwen4</button>
     <div id="quick-ask-history" role="log" aria-live="polite"></div>
     <form id="quick-ask-form">
       <div id="quick-ask-photos" aria-label="Attached photos"></div>
@@ -289,12 +294,13 @@
         <button id="quick-ask-drop" type="button" aria-label="Attach images" title="Attach images"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg></button>
         <input id="quick-ask-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
         <label for="quick-ask-input" class="quick-ask-sr-only">Your question</label>
-        <input id="quick-ask-input" type="text" maxlength="16000" required placeholder="Ask Maya…" autocomplete="off">
-        <button id="quick-ask-send" type="submit" disabled aria-label="Send" title="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 5v14"/></svg></button>
+        <input id="quick-ask-input" type="text" maxlength="16000" required placeholder="Ask Qwen4…" autocomplete="off">
+        <button id="quick-ask-send" type="submit" disabled aria-label="Send" title="Send (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v8a3 3 0 0 1-3 3H5m5-5-5 5 5 5"/></svg></button>
       </div>
     </form>
   </dialog>
   <script src="/static/app.js?v=result-layout-3"></script>
-  <script src="/static/quick-ask.js?v=2"></script>
+  <script src="/static/quick-ask-markdown.js?v=1"></script>
+  <script src="/static/quick-ask.js?v=qwen4-header-2"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@ from flux3.errors import InvalidRequestError
 from flux3.sizes import SizeError, parse_size
 from flux3.video import parse_video_size
 
-_FAMILIES = {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen", "text-maya"}
+_FAMILIES = {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen", "text-maya", "text-llama"}
 _KLEIN_MIX_WEIGHTS = ("checkpoint_repo", "checkpoint_file")
 _SDXL_MIX_WEIGHTS = ("te_repo", "te_file", "dit_repo", "dit_file", "vae_repo", "vae_file")
 _H3_MIX_WEIGHTS = _KLEIN_MIX_WEIGHTS
@@ -174,6 +174,7 @@ class MayaStack:
     model: str
     mmproj: str
     context: int
+    engine: str = "maya"
 
 
 def stack_form(stack: Stack | MayaStack) -> dict:
@@ -423,8 +424,8 @@ def _stack_from_data(data: dict) -> Stack | MayaStack:
             f"family must be one of {', '.join(sorted(_FAMILIES))}",
             param="family",
         )
-    if family == "text-maya":
-        maya = _table(data, "maya")
+    if family in {"text-maya", "text-llama"}:
+        maya = _table(data, "llama" if family == "text-llama" else "maya")
         context = _need(maya, "context", int, param="maya.context")
         if type(context) is not int or not 1024 <= context <= 262144:
             raise InvalidRequestError("maya.context must be between 1024 and 262144", param="maya.context")
@@ -432,6 +433,7 @@ def _stack_from_data(data: dict) -> Stack | MayaStack:
             id=_need(data, "id", str, param="id"), family=family,
             model=_need(maya, "model", str, param="maya.model"),
             mmproj=_need(maya, "mmproj", str, param="maya.mmproj"), context=context,
+            engine="llama" if family == "text-llama" else "maya",
         )
     weights = _table(data, "weights")
     limits = _table(data, "limits")
