@@ -20,6 +20,31 @@
   --backdrop: rgba(12, 13, 16, 0.8);
   --chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%239aa0a8' d='M1 1l5 5 5-5'/></svg>");
 }
+html[data-theme="rx-78"] {
+  color-scheme: light;
+  --bg: #eef0f4;
+  --fg: #191c22;
+  --muted: #5b616b;
+  --panel: #ffffff;
+  --raised: #e3e6ec;
+  --line: #c9ced8;
+  --field-line: #c9ced8;
+  --accent: #f5c400;
+  --accent-ink: #191c22;
+  --rail-on: #2b4bd0;
+  --ok: #1f8a4c;
+  --warn: #e8a013;
+  --loading: #2b4bd0;
+  --err: #c3272f;
+  --dash: #9aa1ad;
+  --disabled: #a6acb8;
+  --thumb-x: #ffffff;
+  --backdrop: rgba(238, 240, 244, 0.8);
+  --chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%235b616b' d='M1 1l5 5 5-5'/></svg>");
+}
+html[data-theme="rx-78"] a {
+  color: #8a6a00;
+}
 html[data-theme="unit-01"] {
   color-scheme: dark;
   --bg: #000000;

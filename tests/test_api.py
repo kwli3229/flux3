@@ -307,6 +307,9 @@ def test_root_serves_html_ui():
     png_idx = body.find('id="download-png"')
     assert 0 <= jpeg_idx < png_idx
     assert 'id="caption-card"' not in body
+    assert 'rel="icon"' in body
+    assert 'href="/static/favicon.png"' in body
+    assert 'rel="apple-touch-icon"' in body
     assert 'id="col-caption"' in body
     assert 'id="caption-list"' in body
     assert 'id="settings-rail"' in body
@@ -334,6 +337,7 @@ def test_root_serves_html_ui():
     assert 'id="theme-presets"' in body
     assert 'data-theme="night"' in body
     assert 'data-theme="unit-01"' in body
+    assert 'data-theme="rx-78"' in body
     assert 'title="Prompts"' in body
     assert 'title="Ask"' in body
     assert 'title="Settings"' in body
@@ -369,9 +373,10 @@ def test_root_serves_html_ui():
     assert 'id="settings-btn"' in settings
     assert 'id="settings-popover"' in settings
     assert "data-caption-format" not in settings
-    assert settings.find('data-theme="night"') < settings.find('data-theme="unit-01"')
+    assert settings.find('data-theme="night"') < settings.find('data-theme="unit-01"') < settings.find('data-theme="rx-78"')
     assert ">night<" in settings
     assert ">unit-01<" in settings
+    assert ">rx-78<" in settings
     cols = body[body.find('id="studio-cols"') : body.find("</main>")]
     assert cols.find('id="col-caption"') < cols.find('id="col-refs"') < cols.find('id="col-edit"') < cols.find('id="col-live"') < cols.find('id="col-recent"') < cols.find('id="col-queue"')
     edit_idx = body.find('id="tab-edit"')
@@ -433,6 +438,22 @@ def test_static_css_served():
     assert response.status_code == 200
 
 
+def test_static_favicon_png_served():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.get("/static/favicon.png")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/png")
+    assert response.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_favicon_ico_served_at_root():
+    client = TestClient(create_app(FakeEngine()))
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert response.headers["content-type"] in {"image/x-icon", "image/vnd.microsoft.icon"}
+    assert len(response.content) > 16
+
+
 def test_studio_css_background():
     css = (Path(__file__).resolve().parents[1] / "src/flux3/static/style.css").read_text()
     assert "#0c0d10" in css
@@ -455,6 +476,7 @@ def test_studio_css_background():
     assert "#settings-dialog" not in css
     assert 'data-theme="night"' in css or "html[data-theme=\"night\"]" in css
     assert "html[data-theme=\"unit-01\"]" in css
+    assert "html[data-theme=\"rx-78\"]" in css
     assert "#a4db59" in css
     assert "#592563" in css
     assert ".studio-cols" in css
@@ -1146,6 +1168,7 @@ def test_studio_caption_helper_js():
     assert "setTheme" in js
     assert "theme-presets" in js
     assert "unit-01" in js
+    assert "rx-78" in js
     assert "flux3.studio.theme.v1" in js
     assert "WeakMap" in js
     assert "selectionStart" in js

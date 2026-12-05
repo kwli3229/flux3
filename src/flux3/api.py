@@ -177,6 +177,10 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
     async def index() -> FileResponse:
         return FileResponse(static_dir / "index.html", media_type="text/html")
 
+    @app.get("/favicon.ico")
+    async def favicon() -> FileResponse:
+        return FileResponse(static_dir / "favicon.ico", media_type="image/x-icon")
+
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
     @app.exception_handler(Flux3Error)

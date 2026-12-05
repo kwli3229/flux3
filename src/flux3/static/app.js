@@ -511,6 +511,7 @@ let captionerFormat = "yaml";
 let captionerFormatList = ["yaml"];
 const themePresets = document.getElementById("theme-presets");
 const THEME_KEY = "flux3.studio.theme.v1";
+const THEME_NAMES = ["night", "unit-01", "rx-78"];
 let appliedStackId = "";
 const FORMS_KEY = "flux3.studio.forms.v1";
 let forms = loadForms();
@@ -723,14 +724,14 @@ function themeButtons() {
 function loadTheme() {
   try {
     const raw = localStorage.getItem(THEME_KEY);
-    return raw === "unit-01" ? "unit-01" : "night";
+    return THEME_NAMES.includes(raw) ? raw : "night";
   } catch {
     return "night";
   }
 }
 
 function setTheme(value) {
-  const theme = value === "unit-01" ? "unit-01" : "night";
+  const theme = THEME_NAMES.includes(value) ? value : "night";
   document.documentElement.setAttribute("data-theme", theme);
   themeButtons().forEach((btn) => {
     const on = btn.getAttribute("data-theme") === theme;
