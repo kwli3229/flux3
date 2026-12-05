@@ -15,7 +15,7 @@ from tests.test_stack_queue import enqueue, SDXL
 
 AsyncClient = httpx.AsyncClient
 MODEL = "inkling-2-mini-ud-q4-xl-maya"
-OTHER = "qwen4-35b-a3b-uncensored-q4-llama"
+OTHER = "qwen4-35b-a3b-uncensored-nvfp4-basalt"
 CHAT = "/v1/chat/completions"
 PAYLOAD = {"model": MODEL, "messages": [{"role": "user", "content": "Hello"}]}
 

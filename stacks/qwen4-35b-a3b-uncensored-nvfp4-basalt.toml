@@ -1,0 +1,7 @@
+# Basalt-RTX40-v0.3.2; Shockem Qwen4 NVFP4 pack with embedded vision.
+id = "qwen4-35b-a3b-uncensored-nvfp4-basalt"
+family = "text-basalt"
+
+[basalt]
+model = "qwen4-uncensored/Qwen4-35B-A3B-Uncensored-NVFP4.basalt"
+context = 786432

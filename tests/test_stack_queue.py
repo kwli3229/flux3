@@ -73,7 +73,7 @@ def test_fifo_reuses_stack_and_keeps_it_resident():
 
 
 def test_ask_batch_runs_between_renders(monkeypatch):
-    qwen = "qwen4-35b-a3b-uncensored-q4-llama"
+    qwen = "qwen4-35b-a3b-uncensored-nvfp4-basalt"
     entered = threading.Event()
     release = threading.Event()
     order = []

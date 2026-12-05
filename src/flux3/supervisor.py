@@ -250,6 +250,8 @@ def start_children(
 
 
 def start_maya(stack: MayaStack, *, ready_timeout_s: float = 90, poll_s: float = 0.25) -> ChildServers:
+    if stack.engine == "basalt":
+        return start_basalt(stack, ready_timeout_s=ready_timeout_s, poll_s=poll_s)
     if stack.engine == "llama":
         return start_llama_chat(stack, ready_timeout_s=ready_timeout_s, poll_s=poll_s)
     root = Path(os.environ.get("FLUX3_MAYA_ROOT") or repo_root() / "vendor/maya-inkling-mini").resolve()
@@ -287,6 +289,42 @@ def start_maya(stack: MayaStack, *, ready_timeout_s: float = 90, poll_s: float =
     try:
         _wait_http(f"{url}/health", lambda r: r.status_code == 200 and r.json().get("model") == stack.id,
                    timeout_s=ready_timeout_s, poll_s=poll_s, name="Maya", procs=(("Maya", proc),))
+    except BaseException:
+        children.stop()
+        raise
+    return children
+
+
+def start_basalt(stack: MayaStack, *, ready_timeout_s=90, poll_s=0.25) -> ChildServers:
+    root = Path(os.environ.get("FLUX3_BASALT_ROOT") or repo_root() / "vendor/basalt-rtx40").resolve()
+    dist = Path(os.environ.get("FLUX3_BASALT_DIST") or repo_root() / "vendor/basalt-rtx40-dist/basalt-rtx40-v0.3.2-linux-x64").resolve()
+    binary, python = dist / "bin/basalt", root / ".venv/bin/python"
+    model = (models_dir() / stack.model).resolve()
+    profile = dist / "data/profiles/qwen4exp-40x256.prof"
+    for path in (binary, python, model, profile, dist / "bin/basalt-vision"):
+        if not path.is_file():
+            raise ServerError(f"Basalt asset missing at {path}; see docs/basalt-stack.md", status_code=503)
+    state = root / ".flux3-logs"
+    state.mkdir(exist_ok=True)
+    port = free_localhost_port()
+    config = state / "flux3-basalt.json"
+    config.write_text(json.dumps({
+        "version": 2,
+        "models": [{"model": str(model), "alias": stack.id, "gpu": "0", "max-context": stack.context,
+                    "kv": "int8", "vision": "cpu"}],
+        "engine": {"resident-experts": True, "vram-reserve-mib": 1024,
+                   "expert-profile": str(profile), "ple-io": "ram"},
+        "server": {"host": "127.0.0.1", "port": port},
+    }))
+    proc = subprocess.Popen(
+        [str(binary), "serve", "--config", str(config), "--python", str(python)],
+        cwd=dist, start_new_session=True,
+    )
+    url = f"http://127.0.0.1:{port}"
+    children = ChildServers(None, None, "", "", maya=proc, maya_url=url)
+    try:
+        _wait_http(f"{url}/health", lambda r: r.status_code == 200 and r.json().get("loaded") is True,
+                   timeout_s=max(ready_timeout_s, 300), poll_s=poll_s, name="Basalt", procs=(("Basalt", proc),))
     except BaseException:
         children.stop()
         raise

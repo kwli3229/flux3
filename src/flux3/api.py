@@ -294,7 +294,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
 
     @app.post('/v1/studio/ask/next')
     async def ask_next(request: Request) -> Response:
-        stack = load_stack('qwen4-35b-a3b-uncensored-q4-llama')
+        stack = load_stack('qwen4-35b-a3b-uncensored-nvfp4-basalt')
         if not isinstance(stack, MayaStack):
             raise ServerError('Qwen4 chat stack is unavailable', status_code=503)
         class NextChatResponse(Response):

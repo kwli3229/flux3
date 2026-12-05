@@ -7,7 +7,7 @@
     if (status.textContent !== text) status.textContent = text;
     status.dataset.state = state;
   }
-  const model = 'qwen4-35b-a3b-uncensored-q4-llama';
+  const model = 'qwen4-35b-a3b-uncensored-nvfp4-basalt';
   let ready = false, modelCheck = null;
   let pendingMessages = 0;
   let nextRequested = false;

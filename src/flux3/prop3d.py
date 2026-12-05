@@ -17,7 +17,7 @@ from flux3.errors import ServerError
 from flux3.stack import repo_root
 
 STACK = "3d-prop"
-CHAT = "qwen4-35b-a3b-uncensored-q4-llama"
+CHAT = "qwen4-35b-a3b-uncensored-nvfp4-basalt"
 EDIT = "flux-3-klein"
 ARTIFACTS = {"reference.png", "support.png", "plan.json", "spec.json", "model.ts", "forge-blocked.json"}
 _SPEC_FIELDS = (
