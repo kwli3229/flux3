@@ -15,6 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+audio = ["faster-whisper>=1.2.1,<2", "av>=11,<19"]
 dev = ["pytest>=8.0.0"]
 
 [project.scripts]

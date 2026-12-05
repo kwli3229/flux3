@@ -42,7 +42,7 @@ def _require_ready(engine: Engine) -> None:
 
 
 def _maya_capabilities(stack: MayaStack) -> dict:
-    return {"input_modalities": ["text", "image"], "output_modalities": ["text"],
+    return {"input_modalities": ["text", "image", "video", "audio"] if stack.engine == "basalt" else ["text", "image"], "output_modalities": ["text"],
             "context_length": stack.context}
 
 
@@ -288,6 +288,8 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             ) as (active_stack, url):
                 if active_stack != stack:
                     raise ServerError("active stack changed", status_code=409)
+                from flux3.chat_media import prepare_audio
+                await prepare_audio(payload)
                 yield url
 
         return MayaChatResponse("", payload, context=stack.context, backend_guard=keep_backend())

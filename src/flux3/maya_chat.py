@@ -12,8 +12,9 @@ from fastapi.responses import JSONResponse, Response
 
 from flux3.errors import Flux3Error, InvalidRequestError, ServerError, error_body
 from flux3.stack import MayaStack
+from flux3.chat_media import validate_part
 
-_MAX_BODY = 16 * 1024 * 1024
+_MAX_BODY = 40 * 1024 * 1024
 _IMAGE_DATA = re.compile(r"data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", re.ASCII)
 _OPTIONS = {"model", "messages", "stream", "max_tokens", "max_completion_tokens", "temperature",
             "top_p", "reasoning_effort", "stream_options", "n", "tools", "tool_choice"}
@@ -84,7 +85,7 @@ async def read_chat_body(request: Request) -> dict:
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw) + len(chunk) > _MAX_BODY:
-            raise ServerError("chat request exceeds 16 MiB", status_code=413)
+            raise ServerError("chat request exceeds 40 MiB", status_code=413)
         raw.extend(chunk)
     try:
         payload = json.loads(raw)
@@ -131,6 +132,7 @@ def validate_chat(payload: dict, stack: MayaStack) -> dict:
         raise _invalid("messages", "messages must be a non-empty list")
     _validate_tools(payload)
     image_count = 0
+    media_count = 0
     pending: set[str] = set()
     for message in messages:
         if not isinstance(message, dict):
@@ -168,6 +170,11 @@ def validate_chat(payload: dict, stack: MayaStack) -> dict:
             if not isinstance(part, dict):
                 raise _invalid("messages", "invalid content part")
             if part.get("type") == "text" and part.keys() == {"type", "text"} and isinstance(part["text"], str):
+                continue
+            if validate_part(part, role, stack):
+                media_count += 1
+                if media_count > 4:
+                    raise _invalid("messages", "at most four video/audio parts are allowed")
                 continue
             if part.get("type") != "image_url" or part.keys() != {"type", "image_url"} or role != "user":
                 raise _invalid("messages", "only text and user image_url parts are supported")

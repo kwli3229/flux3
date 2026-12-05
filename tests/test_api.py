@@ -66,7 +66,7 @@ def test_models_lists_every_stack_with_loaded_flag():
                 "qwen4-35b-a3b-uncensored-nvfp4-basalt",
                 "inkling-2-mini-abliterated-ud-q4-xl-maya",
             }
-            assert row["input_modalities"] == ["text", "image"]
+            assert row["input_modalities"] == (["text", "image", "video", "audio"] if row["family"] == "text-basalt" else ["text", "image"])
             assert row["output_modalities"] == ["text"]
             assert form == {"family": row["family"], "context_length": 786432 if row["family"] == "text-basalt" else 262144}
             continue
