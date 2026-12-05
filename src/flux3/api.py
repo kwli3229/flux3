@@ -223,6 +223,7 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                 {
                     "id": stack.id,
                     "object": "model",
+                    "created": 0,  # Stack creation dates are not tracked.
                     "owned_by": "flux3",
                     "loaded": stack.id == loaded,
                     "family": stack.family,

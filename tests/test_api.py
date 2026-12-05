@@ -55,6 +55,8 @@ def test_models_lists_every_stack_with_loaded_flag():
     assert "flux-3-klein" in ids
     for row in body["data"]:
         assert row["object"] == "model"
+        assert type(row["created"]) is int
+        assert row["created"] == 0
         assert row["owned_by"] == "flux3"
         assert row["loaded"] is (row["id"] == engine.stack_id)
         form = row["form"]
