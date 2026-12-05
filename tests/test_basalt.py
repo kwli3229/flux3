@@ -26,7 +26,7 @@ def test_basalt_context_validation():
 
 @pytest.mark.parametrize(('model', 'context', 'profile', 'vision'), [
     (MODEL, 786432, 'qwen4exp-40x256.prof', 'cpu'),
-    (INKLING, 8192, 'inkling2-24x128.prof', 'dynamic'),
+    (INKLING, 262144, 'inkling2-24x128.prof', 'dynamic'),
 ])
 def test_basalt_supervisor_waits_for_loaded_health(tmp_path, monkeypatch, model, context, profile, vision):
     root, dist, models = tmp_path / 'engine', tmp_path / 'dist', tmp_path / 'models'

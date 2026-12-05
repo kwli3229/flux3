@@ -65,7 +65,7 @@ def test_models_lists_every_stack_with_loaded_flag():
                 "inkling-2-mini-ud-q4-xl-maya": (262144, []),
                 "inkling-2-mini-abliterated-ud-q4-xl-maya": (262144, []),
                 "qwen4-35b-a3b-uncensored-nvfp4-basalt": (786432, ["video", "audio"]),
-                "inkling-2-mini-uncensored-nvfp4-basalt": (8192, ["audio"]),
+                "inkling-2-mini-uncensored-nvfp4-basalt": (262144, ["audio"]),
             }[row["id"]]
             assert row["input_modalities"] == ["text", "image", *extra_modalities]
             assert row["output_modalities"] == ["text"]
