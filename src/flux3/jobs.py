@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import math
+import os
 import threading
 import time
 import uuid
@@ -98,11 +100,20 @@ class JobStore:
         *,
         max_queued: int = MAX_QUEUED_JOBS,
         ttl_s: float = JOB_TTL_SECONDS,
+        cancel_cooldown_s: float | None = None,
         id_factory: Callable[[], str] | None = None,
         time_fn: Callable[[], float] | None = None,
     ) -> None:
         self._max_queued = max_queued
         self._ttl_s = ttl_s
+        if cancel_cooldown_s is None:
+            try:
+                cancel_cooldown_s = float(os.environ.get("FLUX3_CANCEL_COOLDOWN_SECONDS", "1"))
+            except ValueError as exc:
+                raise ValueError("FLUX3_CANCEL_COOLDOWN_SECONDS must be a finite non-negative number") from exc
+        if not math.isfinite(cancel_cooldown_s) or cancel_cooldown_s < 0:
+            raise ValueError("FLUX3_CANCEL_COOLDOWN_SECONDS must be a finite non-negative number")
+        self._cancel_cooldown_s = cancel_cooldown_s
         self._id_factory = id_factory or (lambda: f"job_{uuid.uuid4().hex}")
         self._time = time_fn or time.time
         self._lock = threading.Lock()
@@ -351,7 +362,11 @@ class JobStore:
     def list_jobs(self) -> list[Job]:
         with self._cv:
             self._expire_locked()
-            jobs = list(self._jobs.values())
+            cutoff = self._time() - self._cancel_cooldown_s
+            jobs = [
+                job for job in self._jobs.values()
+                if job.status != "cancelled" or job.finished_at is None or job.finished_at > cutoff
+            ]
         jobs.sort(key=lambda job: job.created, reverse=True)
         return jobs
 

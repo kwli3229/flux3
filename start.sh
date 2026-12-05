@@ -47,6 +47,7 @@ POST /v1/stacks/load         → {"id":"<stack>"} recycle GPU children (health 5
     -d '{"id":"flux-3-klein"}'
 
 FLUX3_STACK selects the stack at start (default inkling-2-mini-uncensored-nvfp4-basalt). ./start.sh start leaves it in the environment for exec flux3 serve.
+FLUX3_CANCEL_COOLDOWN_SECONDS controls how long cancelled jobs appear in the job list (default 1, 0 hides them immediately).
 
 POST /v1/jobs/images/generations  → 202 job (queue cap 8 waiting, then 429 Retry-After: 30)
 POST /v1/jobs/images/edits        → 202 job

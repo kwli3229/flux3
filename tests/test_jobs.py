@@ -134,6 +134,26 @@ def test_cancel_queued_drops_images():
     assert exc.value.message == "job is not queued"
 
 
+@pytest.mark.parametrize(("setting", "seconds"), [(None, 1), ("2.5", 2.5), ("0", 0)])
+def test_cancelled_job_disappears_from_list_after_cooldown(monkeypatch, setting, seconds):
+    if setting is None:
+        monkeypatch.delenv("FLUX3_CANCEL_COOLDOWN_SECONDS", raising=False)
+    else:
+        monkeypatch.setenv("FLUX3_CANCEL_COOLDOWN_SECONDS", setting)
+    now = [1000.0]
+    store = _store(time_fn=lambda: now[0])
+    params = dict(kind="generate", prompt="x", width=64, height=64, seed=None, steps=16, loras=())
+    cancelled = store.enqueue(**params)
+    queued = store.enqueue(**params)
+    store.cancel(cancelled.id)
+    if seconds:
+        now[0] += seconds - 0.125
+        assert cancelled in store.list_jobs()
+    now[0] = 1000.0 + seconds
+    assert store.list_jobs() == [queued]
+    assert store.get(cancelled.id).status == "cancelled"
+
+
 def test_cancel_unknown_is_404():
     store = _store()
     with pytest.raises(ServerError) as exc:
