@@ -79,6 +79,8 @@
 #quick-ask-dialog button:disabled { opacity: .4; cursor: default; }
 #quick-ask-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 #quick-ask-status { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+#quick-ask-status[data-state="waiting"] { color: var(--warn); }
+#quick-ask-status[data-state="loading"] { color: var(--loading); }
 #quick-ask-history { flex: 1; min-height: 0; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 13px; }
 #quick-ask-dialog, #quick-ask-history { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #quick-ask-dialog:hover, #quick-ask-history:hover { scrollbar-color: var(--muted) transparent; }

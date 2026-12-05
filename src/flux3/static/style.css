@@ -12,6 +12,7 @@
   --rail-on: #1e2128;
   --ok: #8fd9a8;
   --warn: #e6c07b;
+  --loading: #99b9e8;
   --err: #f0a8a8;
   --dash: #3a3f48;
   --disabled: #5c6168;
@@ -33,6 +34,7 @@ html[data-theme="unit-01"] {
   --rail-on: #592563;
   --ok: #a4db59;
   --warn: #f8bb2c;
+  --loading: #b7a1e8;
   --err: #e07070;
   --dash: #615aaa;
   --disabled: #4a3560;
