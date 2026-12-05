@@ -7,7 +7,7 @@
     if (status.textContent !== text) status.textContent = text;
     status.dataset.state = state;
   }
-  const model = 'qwen4-35b-a3b-uncensored-nvfp4-basalt';
+  const model = 'inkling-2-mini-uncensored-nvfp4-basalt';
   let ready = false, modelCheck = null;
   let pendingMessages = 0;
   let nextRequested = false;
@@ -40,12 +40,9 @@
     } catch { /* The open page still keeps the conversation in memory. */ }
   }
 
-  function finalAnswer(content, streaming = false) {
-    // Qwen can emit a closing tag without an opening tag. Wait until the
-    // boundary is known before displaying any text from a streaming reply.
+  function finalAnswer(content) {
     const closingTags = Array.from(content.matchAll(/<\/think\s*>/gi));
     const closing = closingTags.at(-1);
-    if (streaming && !closing) return '';
     const answer = closing ? content.slice(closing.index + closing[0].length) : content;
     const opening = answer.search(/<think(?:\s[^>]*)?>/i);
     const visible = opening < 0 ? answer : answer.slice(0, opening);
@@ -129,12 +126,12 @@
     }
     return data;
   }
-  function ensureQwenLoaded() {
+  function ensureModelLoaded() {
     if (modelCheck) return modelCheck;
     modelCheck = (async () => {
       if (!ready) setStatus('Checking…');
       try {
-        await waitForQwen();
+        await waitForModel();
         ready = true;
         el('retry').hidden = true;
         setStatus('Ready');
@@ -152,14 +149,14 @@
     })();
     return modelCheck;
   }
-  async function waitForQwen() {
+  async function waitForModel() {
     while (true) {
       const health = await api('/health').catch(error => {
         if (error.status !== 503) throw error;
         return {status: 'loading'};
       });
       if (health.status === 'ok' && health.model === model) return;
-      if (!dialog.open && !pendingMessages) throw new Error('Open Ask to load Qwen4.');
+      if (!dialog.open && !pendingMessages) throw new Error('Open Ask to load Inkling 2 Mini.');
       ready = false;
       controls();
       setStatus('Loading…', 'loading');
@@ -177,7 +174,7 @@
         });
         wakeModelWait = undefined;
         if (pendingMessages && nextRequested) throw runNext;
-        if (!dialog.open && !pendingMessages) throw new Error('Open Ask to load Qwen4.');
+        if (!dialog.open && !pendingMessages) throw new Error('Open Ask to load Inkling 2 Mini.');
       }
     }
   }
@@ -220,7 +217,7 @@
     }
   }
 
-  window.studioAsk = {ensureModel: ensureQwenLoaded, runTask};
+  window.studioAsk = {ensureModel: ensureModelLoaded, runTask};
   function controls() {
     const full = pendingMessages >= maxPendingMessages;
     el('send').disabled = reading || full;
@@ -235,7 +232,7 @@
     const item = document.createElement('div');
     item.className = 'quick-ask-message';
     const label = document.createElement('strong');
-    label.textContent = role === 'user' ? 'You: ' : 'Qwen4: ';
+    label.textContent = role === 'user' ? 'You: ' : 'Inkling 2 Mini: ';
     label.className = 'quick-ask-role';
     const body = document.createElement('div');
     body.className = 'quick-ask-body';
@@ -298,7 +295,7 @@
           const text = data.choices?.[0]?.delta?.content;
           if (typeof text === 'string') {
             answer += text;
-            const visible = finalAnswer(answer, true);
+            const visible = finalAnswer(answer);
             if (visible) update(visible);
           }
         }
@@ -312,7 +309,7 @@
   async function load() {
     if (modelCheck || runningTask) return;
     el('retry').hidden = true;
-    const loading = ensureQwenLoaded();
+    const loading = ensureModelLoaded();
     controls();
     try { await loading; }
     catch { /* The shared model status displays the error. */ }
@@ -326,7 +323,7 @@
   el('retry').onclick = load;
   setInterval(() => {
     if (dialog.open && !runningTask && !modelCheck && el('retry').hidden) {
-      ensureQwenLoaded().catch(() => { /* The shared status displays the error. */ });
+      ensureModelLoaded().catch(() => { /* The shared status displays the error. */ });
     }
   }, 2500);
   function showGreeting() {
@@ -390,7 +387,7 @@
     try {
       await runTask(async () => {
         if (!nextRequested) {
-          try { await ensureQwenLoaded(); }
+          try { await ensureModelLoaded(); }
           catch (error) { if (error !== runNext) throw error; }
         }
         const next = nextRequested;
@@ -420,7 +417,7 @@ If the request is clear, provide a usable prompt directly without unnecessary qu
           window.quickAskMarkdown(answerText, text);
           if (atBottom) pane.scrollTop = pane.scrollHeight;
         }, askBatch?.token);
-        if (typeof answer !== 'string' || !answer.trim()) throw new Error('Qwen4 returned an empty answer.');
+        if (typeof answer !== 'string' || !answer.trim()) throw new Error('Inkling 2 Mini returned an empty answer.');
         // Save this exchange before the scheduler starts the next Ask turn.
         const remembered = text + (attached.length ? `\n[${attached.length} photos were attached to this question; reattach to inspect again.]` : '');
         history.push({role: 'user', content: remembered}, {role: 'assistant', content: answer});

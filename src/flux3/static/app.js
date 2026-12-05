@@ -1529,7 +1529,7 @@ async function captionerCaption({file, modifier, format}) {
     const json = await res.json().catch(() => null);
     if (!res.ok) throw new Error(json?.error?.message || res.statusText || 'Prompt refinement failed.');
     const text = upsamplerFinalAnswer(json?.choices?.[0]?.message?.content);
-    if (!text) throw new Error('Qwen4 returned no final prompt. Please retry.');
+    if (!text) throw new Error('Inkling 2 Mini returned no final prompt. Please retry.');
     const prev = captionCache.get(file) || {};
     prev[format] = text;
     captionCache.set(file, prev);

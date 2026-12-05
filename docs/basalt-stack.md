@@ -1,6 +1,6 @@
 # Qwen4 on Basalt RTX40
 
-The Qwen4 stack is now `qwen4-35b-a3b-uncensored-nvfp4-basalt` (`text-basalt`), replacing the old Q4 llama.cpp stack. Update API clients using the old model ID. Studio Ask and prop generation use the new ID.
+The Qwen4 stack is now `qwen4-35b-a3b-uncensored-nvfp4-basalt` (`text-basalt`), replacing the old Q4 llama.cpp stack. Update API clients using the old model ID. Prop generation uses this Qwen4 stack.
 
 It uses Basalt-RTX40-v0.3.2, the Shockem Qwen4-35B-A3B-Uncensored NVFP4 pack, INT8 KV, CPU vision and a 786,432-token context. The pack includes the vision projector. Flux3 supervises the backend on a private localhost port, waits for loaded health, and stops it when switching stacks. Explicit chat requests auto-switch when idle.
 
@@ -20,7 +20,7 @@ FLUX3_STACK=qwen4-35b-a3b-uncensored-nvfp4-basalt ./start.sh start
 
 ## Inkling 2 Mini
 
-Select `inkling-2-mini-uncensored-nvfp4-basalt` at startup or by model ID in `/v1/chat/completions`. It shares the bundled RTX40 binary with Qwen4 and uses a 262,144-token context, INT8 KV, five-minute idle unload, and the in-engine GPU vision encoder. Video input is unavailable. Speech audio uses Flux3's CPU transcription path.
+`inkling-2-mini-uncensored-nvfp4-basalt` is the startup default and the model used by Studio Ask and the Upsampler. It shares the bundled RTX40 binary with Qwen4 and uses a 262,144-token context, INT8 KV, five-minute idle unload, and the in-engine GPU vision encoder. Video input is unavailable. Speech audio uses Flux3's CPU transcription path.
 
 The stack expects `models/inkling-2-mini-abliterated/Inkling-2-Mini-Uncensored-NVFP4-MX8-DFlash2.basalt` from [ykarout/Inkling-2-Mini-Uncensored-Basalt](https://huggingface.co/ykarout/Inkling-2-Mini-Uncensored-Basalt) and `data/profiles/inkling2-24x128.prof` in the bundled runtime directory.
 

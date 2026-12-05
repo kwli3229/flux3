@@ -1,6 +1,6 @@
 # Video and audio in chat
 
-`POST /v1/chat/completions` accepts video and speech audio on `qwen4-35b-a3b-uncensored-nvfp4-basalt`. Both work with streaming or normal replies. `/health` and `/v1/models` advertise the modalities.
+`POST /v1/chat/completions` accepts video on `qwen4-35b-a3b-uncensored-nvfp4-basalt` and speech audio on both that stack and `inkling-2-mini-uncensored-nvfp4-basalt`. Both work with streaming or normal replies. `/health` and `/v1/models` advertise the modalities.
 
 User message content parts:
 
@@ -16,7 +16,7 @@ Combine either with `{"type":"text","text":"Describe this recording."}` in the m
 
 Video supports inline MP4, WebM and QuickTime. Optional `fps` is greater than zero and at most 10; `max_frames` is 4–768. Basalt samples frames and analyzes their visual content. Video soundtracks are not transcribed automatically; send audio separately when needed.
 
-Audio supports WAV, MP3, FLAC, OGG, M4A and WebM. Flux3 transcribes speech locally with faster-whisper large-v3 on CPU (INT8), then passes the transcript to Qwen4. This is speech understanding through text, not native acoustic/music understanding or audio generation. Recognition can make mistakes.
+Audio supports WAV, MP3, FLAC, OGG, M4A and WebM. Flux3 transcribes speech locally with faster-whisper large-v3 on CPU (INT8), then passes the transcript to the selected chat model. This is speech understanding through text, not native acoustic/music understanding or audio generation. Recognition can make mistakes.
 
 Limits: 40 MiB total JSON body, 24 MiB decoded per media part, at most four audio/video parts per request, and ten minutes per audio part. Only user messages accept these parts. Remote URLs and server filesystem paths are rejected.
 

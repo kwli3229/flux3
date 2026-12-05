@@ -7,9 +7,10 @@ import uvicorn
 
 from flux3.api import create_app
 from flux3.engine import GGUFEngine
+from flux3.stack import INKLING_BASALT_STACK
 from flux3.tailscale import tailscale_ipv4
 
-DEFAULT_STACK = "qwen4-35b-a3b-uncensored-nvfp4-basalt"
+DEFAULT_STACK = INKLING_BASALT_STACK
 
 
 def run_serve(*, port: int, engine=None, stack: str | None = None) -> None:

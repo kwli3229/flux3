@@ -29,7 +29,7 @@ from flux3.jobs import Job, JobStore
 from flux3 import prop3d
 from flux3.schemas import _as_bool, parse_image_request, parse_video_request
 from flux3.maya_chat import MayaChatResponse, read_chat_body, validate_chat, relay_until_disconnect
-from flux3.stack import MayaStack, Stack, list_stacks, load_stack, stack_form
+from flux3.stack import INKLING_BASALT_STACK, MayaStack, Stack, list_stacks, load_stack, stack_form
 
 
 def _stack_id(engine: Engine) -> str:
@@ -302,9 +302,9 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
 
     @app.post('/v1/studio/ask/next')
     async def ask_next(request: Request) -> Response:
-        stack = load_stack('qwen4-35b-a3b-uncensored-nvfp4-basalt')
+        stack = load_stack(INKLING_BASALT_STACK)
         if not isinstance(stack, MayaStack):
-            raise ServerError('Qwen4 chat stack is unavailable', status_code=503)
+            raise ServerError('Studio Ask chat stack is unavailable', status_code=503)
         class NextChatResponse(Response):
             async def __call__(self, scope, receive, send):
                 async def respond():

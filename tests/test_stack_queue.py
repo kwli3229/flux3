@@ -73,7 +73,7 @@ def test_fifo_reuses_stack_and_keeps_it_resident():
 
 
 def test_ask_batch_runs_between_renders(monkeypatch):
-    qwen = "qwen4-35b-a3b-uncensored-nvfp4-basalt"
+    inkling = "inkling-2-mini-uncensored-nvfp4-basalt"
     entered = threading.Event()
     release = threading.Event()
     order = []
@@ -87,7 +87,7 @@ def test_ask_batch_runs_between_renders(monkeypatch):
             return super().generate(prompt, **kwargs)
 
         def chat_backend(self):
-            assert self.stack_id == qwen
+            assert self.stack_id == inkling
             return self.stack, "http://localhost"
 
     async def reply(self, scope, receive, send):
@@ -135,7 +135,7 @@ def test_ask_batch_runs_between_renders(monkeypatch):
                 assert order == ["first"]
                 release.set()
                 assert token_ready.wait(2)
-                payload = {"model": qwen, "messages": [{"role": "user", "content": "hello"}]}
+                payload = {"model": inkling, "messages": [{"role": "user", "content": "hello"}]}
                 assert client.post("/v1/chat/completions", json=payload).status_code == 409
                 for _ in range(2):
                     response = client.post("/v1/chat/completions", json=payload,
@@ -150,7 +150,7 @@ def test_ask_batch_runs_between_renders(monkeypatch):
             release.set()
         wait_done(third)
         assert order == ["first", "Ask", "Ask", "second", "third"]
-        assert engine.switch_calls == [qwen, SDXL, KLEIN]
+        assert engine.switch_calls == [inkling, SDXL, KLEIN]
 
 
 def test_failed_stack_load_fails_only_its_job():

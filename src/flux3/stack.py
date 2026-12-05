@@ -9,6 +9,8 @@ from flux3.errors import InvalidRequestError
 from flux3.sizes import SizeError, parse_size
 from flux3.video import parse_video_size
 
+INKLING_BASALT_STACK = "inkling-2-mini-uncensored-nvfp4-basalt"
+
 _FAMILIES = {"klein", "sdxl", "h3", "h3v-sdcpp", "h3v-comfy", "qwen", "text-maya", "text-llama", "text-basalt"}
 _KLEIN_MIX_WEIGHTS = ("checkpoint_repo", "checkpoint_file")
 _SDXL_MIX_WEIGHTS = ("te_repo", "te_file", "dit_repo", "dit_file", "vae_repo", "vae_file")
