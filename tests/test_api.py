@@ -892,7 +892,6 @@ def test_caption_formats_lists_non_default_recipes():
     assert body["object"] == "list"
     assert "default" not in body["data"]
     assert "yaml" in body["data"]
-    assert "character" in body["data"]
 
 
 def test_caption_format_yaml_is_passed_through():

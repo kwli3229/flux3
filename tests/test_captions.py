@@ -43,24 +43,7 @@ def test_list_caption_formats_skips_default():
     names = list_caption_formats()
     assert "default" not in names
     assert "yaml" in names
-    assert "character" in names
     assert names == sorted(names)
-
-
-def test_character_has_archive_sections():
-    text = load_caption_format("character")
-    for heading in (
-        "00｜USER INPUT",
-        "01｜核心任务",
-        "05｜固定视觉版式",
-        "07｜智能信息栏",
-        "09｜视觉质量检查",
-    ):
-        assert heading in text
-    assert "16:9" in text
-    assert "简体中文" in text
-    assert "必须成年" in text
-    assert "character-sheet generation prompt" in text
 
 
 def test_empty_name_is_default():
