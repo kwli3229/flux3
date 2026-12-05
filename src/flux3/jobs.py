@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import threading
 import time
 import uuid
 from collections import deque
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 
 from PIL import Image
@@ -111,14 +112,59 @@ class JobStore:
         self._engine: Engine | None = None
         self._engine_reserved = False
         self._chat_requests = 0
+        self._next_chat = False
+        self._next_chat_token: str | None = None
+
+    @asynccontextmanager
+    async def reserve_next_chat(self, stack_id: str):
+        """Hold the GPU for an Ask batch at the next render boundary."""
+        with self._cv:
+            if self._next_chat:
+                raise ServerError("a chat request is already scheduled next", status_code=409)
+            self._next_chat = True
+        try:
+            while True:
+                with self._cv:
+                    idle = not self._engine_reserved and not self._chat_requests and not any(
+                        job.status == "running" for job in self._jobs.values()
+                    )
+                if idle:
+                    break
+                await asyncio.sleep(0.1)
+            engine = self._engine
+            assert engine is not None
+            if engine.stack_id != stack_id or not engine.is_ready():
+                switching = asyncio.create_task(asyncio.to_thread(engine.switch, stack_id))
+                try:
+                    await asyncio.shield(switching)
+                except asyncio.CancelledError:
+                    # Keep the GPU reserved until the switch thread has exited.
+                    await asyncio.gather(switching, return_exceptions=True)
+                    raise
+                except Flux3Error:
+                    raise
+                except Exception as exc:
+                    raise ServerError(str(exc), status_code=503) from exc
+            with self._cv:
+                self._next_chat_token = uuid.uuid4().hex
+                token = self._next_chat_token
+            yield token
+        finally:
+            with self._cv:
+                self._next_chat_token = None
+                self._next_chat = False
+                self._cv.notify_all()
 
     @contextmanager
-    def reserve_chat(self):
+    def reserve_chat(self, next_token: str | None = None):
         """Share the loaded chat backend, keeping it resident for all admitted requests."""
         with self._cv:
             if self._chat_requests >= 8:
                 raise RateLimitError("at most 8 chat requests may be outstanding")
-            if self._engine_reserved or self._queue or any(
+            if next_token is not None:
+                if next_token != self._next_chat_token or self._chat_requests:
+                    raise ServerError("Ask batch reservation is unavailable", status_code=409)
+            elif self._next_chat or self._engine_reserved or self._queue or any(
                 job.status == "running" for job in self._jobs.values()
             ):
                 raise ServerError("engine is busy; wait until idle", status_code=409)
@@ -134,7 +180,7 @@ class JobStore:
     def reserve_engine(self):
         """Keep direct API operations and queued renders from changing each other's stack."""
         with self._cv:
-            if self._engine_reserved or self._chat_requests or self._queue or any(
+            if self._next_chat or self._engine_reserved or self._chat_requests or self._queue or any(
                 job.status == "running" for job in self._jobs.values()
             ):
                 raise ServerError("engine is busy; queue a render with model or wait until idle", status_code=409)
@@ -321,7 +367,7 @@ class JobStore:
 
     def _take(self) -> Job | None:
         with self._cv:
-            while (not self._queue or self._engine_reserved or self._chat_requests) and not self._stop.is_set():
+            while (not self._queue or self._engine_reserved or self._chat_requests or self._next_chat) and not self._stop.is_set():
                 self._expire_locked()
                 self._cv.wait(timeout=60)
             self._expire_locked()

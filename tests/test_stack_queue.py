@@ -1,4 +1,5 @@
 """Stack selection must be serialized with rendering, including direct operations."""
+import asyncio
 import threading
 import time
 
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 from flux3.api import create_app
 from flux3.errors import ServerError
 from flux3.jobs import JobStore
+from flux3.maya_chat import MayaChatResponse
 from tests.fake_engine import FakeEngine
 
 KLEIN = "flux-3-klein"
@@ -68,6 +70,87 @@ def test_fifo_reuses_stack_and_keeps_it_resident():
     finally:
         engine.release.set()
         store.stop()
+
+
+def test_ask_batch_runs_between_renders(monkeypatch):
+    qwen = "qwen4-35b-a3b-uncensored-q4-llama"
+    entered = threading.Event()
+    release = threading.Event()
+    order = []
+
+    class Engine(FakeEngine):
+        def generate(self, prompt, **kwargs):
+            order.append(prompt)
+            if prompt == "first":
+                entered.set()
+                assert release.wait(5)
+            return super().generate(prompt, **kwargs)
+
+        def chat_backend(self):
+            assert self.stack_id == qwen
+            return self.stack, "http://localhost"
+
+    async def reply(self, scope, receive, send):
+        order.append("Ask")
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"answer"})
+
+    monkeypatch.setattr(MayaChatResponse, "_relay", reply)
+    engine = Engine()
+    store = JobStore()
+    app = create_app(engine, store)
+    token_ready = threading.Event()
+    tokens = []
+    disconnect = asyncio.Event()
+
+    async def hold_ask_batch():
+        async def receive():
+            await disconnect.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(event):
+            if event["type"] == "http.response.start":
+                assert event["status"] == 200
+            elif event.get("body"):
+                tokens.append(event["body"].decode().strip())
+                token_ready.set()
+
+        await app({
+            "type": "http", "method": "POST", "path": "/v1/studio/ask/next",
+            "headers": [], "query_string": b"", "scheme": "http", "root_path": "",
+        }, receive, send)
+
+    with TestClient(app) as client:
+        enqueue(store, KLEIN, "first")
+        try:
+            assert entered.wait(2)
+            second = enqueue(store, SDXL, "second")
+            third = enqueue(store, KLEIN, "third")
+            reservation = client.portal.start_task_soon(hold_ask_batch)
+            try:
+                deadline = time.monotonic() + 2
+                while not store._next_chat and time.monotonic() < deadline:
+                    time.sleep(0.005)
+                assert store._next_chat
+                assert order == ["first"]
+                release.set()
+                assert token_ready.wait(2)
+                payload = {"model": qwen, "messages": [{"role": "user", "content": "hello"}]}
+                assert client.post("/v1/chat/completions", json=payload).status_code == 409
+                for _ in range(2):
+                    response = client.post("/v1/chat/completions", json=payload,
+                                           headers={"X-Flux3-Ask-Batch": tokens[0]})
+                    assert response.status_code == 200
+                    assert response.text == "answer"
+                    assert second.status == third.status == "queued"
+            finally:
+                client.portal.call(disconnect.set)
+                reservation.result(timeout=3)
+        finally:
+            release.set()
+        wait_done(third)
+        assert order == ["first", "Ask", "Ask", "second", "third"]
+        assert engine.switch_calls == [qwen, SDXL, KLEIN]
 
 
 def test_failed_stack_load_fails_only_its_job():

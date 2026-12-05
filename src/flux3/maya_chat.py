@@ -5,7 +5,7 @@ import base64
 import json
 import re
 
-from contextlib import nullcontext, suppress
+from contextlib import nullcontext
 import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
@@ -208,24 +208,7 @@ class MayaChatResponse(Response):
             await JSONResponse(error_body(exc), status_code=exc.status_code)(scope, receive, send)
 
     async def _respond(self, scope, receive, send):
-        async def watch_disconnect():
-            while (await receive())["type"] != "http.disconnect":
-                pass
-
-        disconnect = asyncio.create_task(watch_disconnect())
-        relay = asyncio.create_task(self._relay(scope, receive, send))
-        try:
-            await asyncio.wait((relay, disconnect), return_when=asyncio.FIRST_COMPLETED)
-            if relay.done():
-                await relay
-            else:
-                await disconnect
-        finally:
-            for task in (relay, disconnect):
-                if not task.done():
-                    task.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await task
+        await relay_until_disconnect(self._relay(scope, receive, send), receive)
 
     async def _relay(self, scope, receive, send):
         started = False
@@ -279,6 +262,23 @@ class MayaChatResponse(Response):
             await send({"type": "http.response.body", "body": _sse(error_body(error))})
         else:
             await JSONResponse(error_body(error), status_code=error.status_code)(scope, receive, send)
+
+
+async def relay_until_disconnect(response, receive):
+    async def watch_disconnect():
+        while (await receive())["type"] != "http.disconnect":
+            pass
+
+    relay = asyncio.create_task(response)
+    disconnect = asyncio.create_task(watch_disconnect())
+    try:
+        await asyncio.wait((relay, disconnect), return_when=asyncio.FIRST_COMPLETED)
+        await (relay if relay.done() else disconnect)
+    finally:
+        for task in (relay, disconnect):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(relay, disconnect, return_exceptions=True)
 
 
 def _sse(data: dict) -> bytes:

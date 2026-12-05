@@ -27,7 +27,7 @@ from flux3.metadata import format_export_comment, stamp_jpeg_comment, stamp_mp4_
 from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
 from flux3.schemas import _as_bool, parse_image_request, parse_video_request
-from flux3.maya_chat import MayaChatResponse, read_chat
+from flux3.maya_chat import MayaChatResponse, read_chat, relay_until_disconnect
 from flux3.stack import MayaStack, Stack, list_stacks, load_stack, stack_form
 
 
@@ -267,12 +267,40 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
             raise ServerError("active stack changed", status_code=409)
         @contextmanager
         def keep_backend():
-            with store.reserve_chat():
+            with store.reserve_chat(request.headers.get('x-flux3-ask-batch')):
                 if engine.chat_backend() != (stack, url):
                     raise ServerError("active stack changed", status_code=409)
                 yield
 
         return MayaChatResponse(url, payload, context=stack.context, backend_guard=keep_backend())
+
+    @app.post('/v1/studio/ask/next')
+    async def ask_next(request: Request) -> Response:
+        stack = load_stack('qwen4-35b-a3b-uncensored-q4-llama')
+        if not isinstance(stack, MayaStack):
+            raise ServerError('Qwen4 chat stack is unavailable', status_code=503)
+        class NextChatResponse(Response):
+            async def __call__(self, scope, receive, send):
+                async def respond():
+                    try:
+                        async with store.reserve_next_chat(stack.id) as token:
+                            await send({
+                                'type': 'http.response.start', 'status': 200,
+                                'headers': [(b'content-type', b'text/plain'),
+                                            (b'cache-control', b'no-store'),
+                                            (b'x-accel-buffering', b'no')],
+                            })
+                            await send({'type': 'http.response.body',
+                                        'body': (token + '\n').encode(), 'more_body': True})
+                            # The browser closes this stream when its Ask queue drains.
+                            await asyncio.sleep(3600)
+                            await send({'type': 'http.response.body', 'body': b''})
+                    except Flux3Error as exc:
+                        await JSONResponse(error_body(exc), status_code=exc.status_code)(scope, receive, send)
+
+                await relay_until_disconnect(respond(), receive)
+
+        return NextChatResponse()
 
     async def completed_image(response: JSONResponse) -> JSONResponse:
         job_id = json.loads(response.body)["id"]

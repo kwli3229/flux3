@@ -79,7 +79,8 @@
 #quick-ask-dialog button:disabled { opacity: .4; cursor: default; }
 #quick-ask-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 #quick-ask-status { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-#quick-ask-status[data-state="waiting"] { color: var(--warn); }
+#quick-ask-status[data-state="waiting"],
+#quick-ask-history .quick-ask-body[data-state="waiting"] { color: var(--warn); }
 #quick-ask-status[data-state="loading"] { color: var(--loading); }
 #quick-ask-history { flex: 1; min-height: 0; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 13px; }
 #quick-ask-dialog, #quick-ask-history { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
@@ -119,6 +120,7 @@
 #quick-ask-photos span { display: inline-flex; align-items: center; margin: 0; }
 .quick-ask-composer { display: flex; align-items: center; gap: 4px; }
 #quick-ask-dialog .quick-ask-composer button { display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; padding: 5px; }
+#quick-ask-dialog #quick-ask-next { display: block; flex: 0 0 auto; width: auto; font: inherit; }
 .quick-ask-composer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #quick-ask-dialog #quick-ask-send { background: transparent; color: var(--muted); }
 #quick-ask-dialog #quick-ask-send:hover:not(:disabled) { background: var(--raised); color: var(--fg); }

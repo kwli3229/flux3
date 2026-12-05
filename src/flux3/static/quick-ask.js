@@ -10,6 +10,10 @@
   const model = 'qwen4-35b-a3b-uncensored-q4-llama';
   let ready = false, modelCheck = null;
   let pendingMessages = 0;
+  let nextRequested = false;
+  let askBatch;
+  let wakeModelWait;
+  const runNext = Symbol('run Ask between renders');
   const maxPendingMessages = 8;
   const history = [];
   const historyKey = 'flux3.ask.history.v1';
@@ -136,6 +140,7 @@
         setStatus('Ready');
         return model;
       } catch (error) {
+        if (error === runNext) throw error;
         ready = false;
         el('retry').hidden = false;
         setStatus(error.message);
@@ -165,7 +170,13 @@
         // Flux3 reserves the engine atomically and returns 409 until renders drain.
         if (error.status !== 409) throw error;
         setStatus('Waiting for GPU queue…', 'waiting');
-        await new Promise(resolve => setTimeout(resolve, 2500));
+        if (pendingMessages && nextRequested) throw runNext;
+        await new Promise(resolve => {
+          const timer = setTimeout(resolve, 2500);
+          wakeModelWait = () => { clearTimeout(timer); resolve(); };
+        });
+        wakeModelWait = undefined;
+        if (pendingMessages && nextRequested) throw runNext;
         if (!dialog.open && !pendingMessages) throw new Error('Open Ask to load Qwen4.');
       }
     }
@@ -188,11 +199,20 @@
     runningTask = true;
     try {
       while (askTasks.length || upsamplerTasks.length) {
-        const task = askTasks.shift() || upsamplerTasks.shift();
+        const ask = askTasks.shift();
+        const task = ask || upsamplerTasks.shift();
         try {
           task.resolve(await task.run());
         } catch (error) {
-          task.reject(error);
+          if (!ask && error === runNext) upsamplerTasks.unshift(task);
+          else task.reject(error);
+        }
+        if (!askTasks.length && askBatch) {
+          const {reader} = askBatch;
+          askBatch = undefined;
+          nextRequested = false;
+          await reader.cancel().catch(() => {});
+          controls();
         }
       }
     } finally {
@@ -204,6 +224,7 @@
   function controls() {
     const full = pendingMessages >= maxPendingMessages;
     el('send').disabled = reading || full;
+    el('next').disabled = nextRequested || (!pendingMessages && reading);
     el('send').title = full ? 'Ask queue is full' : 'Send (Enter)';
     el('clear').disabled = pendingMessages > 0 || reading;
     el('files').disabled = reading;
@@ -225,9 +246,33 @@
     item.scrollIntoView({block: 'nearest'});
     return item;
   }
-  async function streamAnswer(payload, update) {
+  async function openAskBatch() {
+    const response = await fetch('/v1/studio/ask/next', {method: 'POST'});
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.error?.message || 'Could not cut in line.');
+    }
+    // Keep this stream open across replies. Closing it releases the render queue.
+    const reader = response.body.getReader();
+    try {
+      const decoder = new TextDecoder();
+      let token = '';
+      while (!token.includes('\n')) {
+        const {done, value} = await reader.read();
+        if (done) throw new Error('Ask reservation closed before it was ready.');
+        token += decoder.decode(value, {stream: true});
+      }
+      return {token: token.split('\n', 1)[0], reader};
+    } catch (error) {
+      await reader.cancel().catch(() => {});
+      throw error;
+    }
+  }
+  async function streamAnswer(payload, update, batchToken) {
+    const headers = {'Content-Type': 'application/json'};
+    if (batchToken) headers['X-Flux3-Ask-Batch'] = batchToken;
     const response = await fetch('/v1/chat/completions', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
+      method: 'POST', headers,
       body: JSON.stringify({...payload, stream: true}),
     });
     if (!response.ok) {
@@ -306,13 +351,24 @@
   el('input').onkeydown = event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      if (!el('send').disabled) el('form').requestSubmit();
+      if (!el('send').disabled) el('form').requestSubmit(el('send'));
     }
+  };
+  el('next').onclick = event => {
+    if (!pendingMessages) return;
+    event.preventDefault();
+    nextRequested = true;
+    wakeModelWait?.();
+    controls();
   };
   el('form').onsubmit = async event => {
     event.preventDefault();
     const text = el('input').value.trim();
     if (!text || reading || pendingMessages >= maxPendingMessages) return;
+    if (event.submitter === el('next')) {
+      nextRequested = true;
+      wakeModelWait?.();
+    }
     const attached = [...photos];
     const content = attached.length ? [
       {type: 'text', text},
@@ -328,14 +384,26 @@
       const image = document.createElement('img'); image.src = photo.url; image.alt = photo.name;
       image.className = 'quick-ask-sent-photo'; el('history').append(image);
     }
-    const answerItem = message('assistant', 'Queued…');
+    const answerItem = message('assistant', nextRequested ? 'Cutting in line…' : 'Queued…');
     const answerText = answerItem.lastChild;
+    answerText.dataset.state = 'waiting';
     try {
       await runTask(async () => {
-        // The render queue may have switched stacks while Ask waited.
-        await ensureQwenLoaded();
+        if (!nextRequested) {
+          try { await ensureQwenLoaded(); }
+          catch (error) { if (error !== runNext) throw error; }
+        }
+        const next = nextRequested;
+        if (next) {
+          if (!askBatch) {
+            setStatus('Cutting in line…', 'waiting');
+            answerText.textContent = 'Cutting in line…';
+            askBatch = await openAskBatch();
+          }
+        }
         setStatus('Thinking…');
         answerText.textContent = 'Thinking…';
+        delete answerText.dataset.state;
         const answer = await streamAnswer({
           model, max_tokens: 2048, temperature: 0.5, reasoning_effort: 'none',
           messages: [{role: 'system', content: `You are Quick Ask, a concise creative assistant for image and video generation in Studio. Help users brainstorm, write, and refine ready-to-use prompts for diffusion transformers (DiT) and Stable Diffusion (SD/SDXL), while also answering ordinary questions naturally.
@@ -346,11 +414,12 @@ When images are attached, ground suggestions in visible details and distinguish 
 If the request is clear, provide a usable prompt directly without unnecessary questions. Ask one short clarifying question only when a missing detail materially changes the result. Put the final prompt in a clean copyable block, with minimal explanation. Offer alternatives only when useful or requested. Do not claim to generate media or dispatch jobs; you help prepare the prompts.`},
             ...recentContext(), {role: 'user', content}],
         }, text => {
+          delete answerText.dataset.state;
           const pane = el('history');
           const atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 60;
           window.quickAskMarkdown(answerText, text);
           if (atBottom) pane.scrollTop = pane.scrollHeight;
-        });
+        }, askBatch?.token);
         if (typeof answer !== 'string' || !answer.trim()) throw new Error('Qwen4 returned an empty answer.');
         // Save this exchange before the scheduler starts the next Ask turn.
         const remembered = text + (attached.length ? `\n[${attached.length} photos were attached to this question; reattach to inspect again.]` : '');
@@ -359,9 +428,12 @@ If the request is clear, provide a usable prompt directly without unnecessary qu
         setStatus('Ready');
       }, true);
     } catch (error) {
+      delete answerText.dataset.state;
       answerText.textContent = error.message || String(error);
+      setStatus(answerText.textContent);
     } finally {
       pendingMessages--;
+      if (!pendingMessages) nextRequested = false;
       controls();
     }
   };

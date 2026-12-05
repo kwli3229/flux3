@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>flux3</title>
   <link rel="stylesheet" href="/static/style.css?v=ask-17">
-  <link rel="stylesheet" href="/static/quick-ask.css?v=ask-17">
+  <link rel="stylesheet" href="/static/quick-ask.css?v=ask-20">
 </head>
 <body>
   <header class="studio-header">
@@ -284,6 +284,7 @@
           <input id="quick-ask-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
           <label for="quick-ask-input" class="quick-ask-sr-only">Your question</label>
           <input id="quick-ask-input" type="text" maxlength="16000" required placeholder="Ask Qwen4…" autocomplete="off">
+          <button id="quick-ask-next" type="submit" disabled title="Run the Ask queue after the current render">Cut in line</button>
           <button id="quick-ask-send" type="submit" disabled aria-label="Send" title="Send (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v8a3 3 0 0 1-3 3H5m5-5-5 5 5 5"/></svg></button>
         </div>
       </form>
@@ -302,6 +303,6 @@
   </dialog>
   <script src="/static/app.js?v=ask-13"></script>
   <script src="/static/quick-ask-markdown.js?v=1"></script>
-  <script src="/static/quick-ask.js?v=ask-19"></script>
+  <script src="/static/quick-ask.js?v=ask-21"></script>
 </body>
 </html>
