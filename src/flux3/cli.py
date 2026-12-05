@@ -4,6 +4,7 @@ import base64
 import os
 import time
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import httpx
@@ -336,6 +337,75 @@ def build_app(
                 _verbose(result, req.seed)
         except Flux3Error as exc:
             _exit_for(exc)
+
+    @cli.command("prop")
+    def prop_cmd(
+        image: Path | None = typer.Argument(None, exists=True, dir_okay=False, readable=True),
+        prompt: str = typer.Option("", "--prompt", "-p"),
+        resume: str | None = typer.Option(None, "--resume"),
+        output: Path = typer.Option(Path("props"), "--output", "-o"),
+    ) -> None:
+        """Build a Three.js prop from an image or resume a saved turnaround."""
+        from flux3.prop3d import ARTIFACTS, valid_job_id
+
+        if (image is None) == (resume is None) or (resume is not None and prompt):
+            _exit_for(InvalidRequestError("provide an image and optional prompt, or --resume JOB_ID"))
+        if resume is not None and not valid_job_id(resume):
+            _exit_for(InvalidRequestError("invalid prop job ID"))
+        try:
+            client, base, _engine = resolve(require_ready=False)
+            if client is None or base is None:
+                raise ServerError("3D Prop requires flux3 serve")
+            with closing(client):
+                if image is not None:
+                    with image.open("rb") as reference:
+                        response = client.post(f"{base}/v1/jobs/props", files={"image": (image.name, reference)},
+                                               data={"prompt": prompt})
+                else:
+                    response = client.post(f"{base}/v1/jobs/{resume}/prop/resume")
+                if response.is_error:
+                    _result_from_http(response)
+                job = response.json()
+                job_id = job["id"]
+                if not valid_job_id(job_id):
+                    raise ServerError("server returned an invalid prop job ID")
+                job_path = f"/v1/jobs/{job_id}"
+                deadline = time.monotonic() + JOB_WAIT_SECONDS
+                last = None
+                while True:
+                    line = _job_status_line(job)
+                    if job.get("stage"):
+                        line += f" · {job['stage']}"
+                    if line != last:
+                        typer.echo(line, err=True)
+                        last = line
+                    if job['status'] == 'failed':
+                        raise _error_from_job_error(job.get('error') or {})
+                    if job['status'] == 'cancelled':
+                        raise ServerError("job was cancelled")
+                    if job['status'] == 'succeeded':
+                        break
+                    if time.monotonic() >= deadline:
+                        raise ServerError(f"timed out waiting for {job['id']}", status_code=504)
+                    time.sleep(JOB_POLL_INTERVAL_S)
+                    response = client.get(base + job_path)
+                    if response.is_error:
+                        _result_from_http(response)
+                    job = response.json()
+                destination = output / job_id
+                destination.mkdir(parents=True, exist_ok=True)
+                for name in sorted(ARTIFACTS):
+                    artifact = f"{job_path}/prop/{name}"
+                    if artifact in job['result']['artifacts']:
+                        response = client.get(base + artifact, timeout=30.0)
+                        if response.is_error:
+                            _result_from_http(response)
+                        (destination / name).write_bytes(response.content)
+                typer.echo(str(destination / "model.ts"))
+        except Flux3Error as exc:
+            _exit_for(exc)
+        except (OSError, httpx.HTTPError) as exc:
+            _exit_for(ServerError(str(exc)))
 
     @cli.command()
     def serve(

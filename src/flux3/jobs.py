@@ -88,6 +88,8 @@ class Job:
     source_id: str | None = None
     extension: dict | None = None
     parent_job_id: str | None = None
+    stage: str | None = None
+    prop_resume_from: str | None = None
 
 
 class JobStore:
@@ -224,6 +226,7 @@ class JobStore:
         stack: str = "",
         extension: dict | None = None,
         parent_job_id: str | None = None,
+        prop_resume_from: str | None = None,
     ) -> Job:
         with self._cv:
             self._expire_locked()
@@ -254,6 +257,7 @@ class JobStore:
                 refiner_steps=refiner_steps,
                 stack=stack,
                 extension=extension, parent_job_id=parent_job_id,
+                prop_resume_from=prop_resume_from,
             )
             self._jobs[job.id] = job
             self._queue.append(job.id)
@@ -306,6 +310,7 @@ class JobStore:
                 "seed": job.seed,
                 "status": job.status,
                 "queue_position": position,
+                **({"stage": job.stage} if job.stage else {}),
                 "result": job.result,
                 "error": job.error,
             }
@@ -395,9 +400,21 @@ class JobStore:
         job.last_frame = None
         job.ref_images = None
         try:
-            if job.stack and (engine.stack_id != job.stack or not engine.is_ready()):
+            if job.kind != "prop3d" and job.stack and (engine.stack_id != job.stack or not engine.is_ready()):
                 engine.switch(job.stack)
-            if job.extension is not None:
+            if job.kind == "prop3d":
+                from flux3.prop3d import build_prop
+
+                assert images and len(images) == 1
+
+                def stage(value: str) -> None:
+                    with self._cv:
+                        job.stage = value
+
+                payload = build_prop(engine, job.id, images[0], job.prompt,
+                                     steps=job.steps, seed=job.seed, stage=stage,
+                                     resume_from=job.prop_resume_from)
+            elif job.extension is not None:
                 options, job.extension = job.extension, None
                 payload = engine.continue_shot(prompt=job.prompt, frames=job.frames,
                                                seed=job.seed, **options)

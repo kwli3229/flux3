@@ -108,6 +108,21 @@ flux3 edit "put a red bandana on the dog" --image dog.png -o out.png
 
 `--lora name` or `--lora name[:strength]` is repeatable (strength 0–2, default 1.0). If `flux3 serve` is healthy, the CLI uses it.
 
+## 3D Prop prototype
+
+Set `FLUX3_PROP_FORGE` in the `flux3 serve` environment to the root of an [img2threejs checkout](https://github.com/img2threejs/img2threejs). The default is `vendor/img2threejs`. The server needs the Qwen4 and Flux.3 Klein stacks installed.
+
+```bash
+flux3 prop lamp.png --prompt 'Preserve the curved stem and brass finish' -o props
+flux3 prop --resume "$PROP_JOB_ID" -o props
+```
+
+Submit one multipart `image` and an optional `prompt` to `POST /v1/jobs/props`. Poll `GET /v1/jobs/{id}` for `status` and `stage`. A single queue job holds the shared advisory GPU lock through the Qwen4 analysis, Klein edit, Qwen4 spec, and Forge build. The original image takes precedence when the generated view disagrees with it.
+
+The CLI prints the job ID and downloads successful artifacts to `props/<job-id>/` by default. Read individual checkpoints via `GET /v1/jobs/{id}/prop/{name}`. Artifacts include `reference.png`, `plan.json`, `support.png`, `spec.json`, and `model.ts` as each stage finishes. A successful result is an unreviewed Three.js blockout. Forge validation failures can include `forge-blocked.json`.
+
+`POST /v1/jobs/{id}/prop/resume` returns a new job ID and reuses completed checkpoints from the earlier attempt. If Forge rejected the spec, Qwen4 gets the validation findings for one revision per resumed job. Checkpoints persist under `FLUX3_PROP_DIR`, which defaults to `~/.cache/flux3/props`, and can be resumed by ID after a server restart.
+
 ## API
 
 POST `/v1/jobs/images/generations` and `/v1/jobs/images/edits` return **202** with a job id. Poll `GET /v1/jobs/{id}` until `status` is `succeeded`; `result.data[0].b64_json` is JPEG (`output_format: jpeg`). `GET /v1/jobs/{id}/jpeg` is the same JPEG as a file; `GET /v1/jobs/{id}/png` is the lossless master. `DELETE /v1/jobs/{id}` cancels a job that is still queued. Eight waiting jobs max; the next POST is 429 with `Retry-After: 30`. `GET /v1/models` lists stacks with `family` (`klein`, `sdxl`, `h3`, `h3v-sdcpp`, `h3v-comfy`, or `qwen`), `loaded`, and `form`.

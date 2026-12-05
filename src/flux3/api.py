@@ -26,6 +26,7 @@ from flux3.filenames import filename_stem
 from flux3.metadata import format_export_comment, stamp_jpeg_comment, stamp_mp4_comment, stamp_png_comment
 from flux3.jpeg import png_to_jpeg
 from flux3.jobs import Job, JobStore
+from flux3 import prop3d
 from flux3.schemas import _as_bool, parse_image_request, parse_video_request
 from flux3.maya_chat import MayaChatResponse, read_chat, relay_until_disconnect
 from flux3.stack import MayaStack, Stack, list_stacks, load_stack, stack_form
@@ -69,7 +70,7 @@ def _render_stack(engine: Engine, model: object) -> Stack:
 
 
 def _png_from_job(job: Job) -> bytes:
-    if job.kind == "video" or job.status != "succeeded":
+    if job.kind in ("video", "prop3d") or job.status != "succeeded":
         raise ServerError("job has no image", status_code=409)
     try:
         b64 = job.result["data"][0]["b64_json"]
@@ -110,7 +111,7 @@ def _job_response(store: JobStore, job, *, status_code: int = 200) -> JSONRespon
     if job.status == "succeeded" and job.result:
         if job.kind == "video":
             content["result"] = _slim_video_result(job.result)
-        else:
+        elif job.kind != "prop3d":
             try:
                 content["result"] = _jpeg_result(job.result)
             except (TypeError, KeyError, IndexError, ValueError, OSError) as trans:
@@ -706,6 +707,54 @@ def create_app(engine: Engine, jobs: JobStore | None = None) -> FastAPI:
                             extension=dict(parent_source_id=result['source_id'],still_bytes=stills,
                                            extension_prompt=body.prompt, **options))
         return _job_response(store,job,status_code=202)
+
+    @app.post("/v1/jobs/props")
+    async def create_prop(request: Request) -> JSONResponse:
+        async with request.form(max_files=1, max_fields=2) as form:
+            file = form.get("image")
+            if not hasattr(file, "read"):
+                raise InvalidRequestError("one reference image is required", param="image")
+            prompt = form.get("prompt", "")
+            if not isinstance(prompt, str) or len(prompt) > 2000:
+                raise InvalidRequestError("prompt must be at most 2000 characters", param="prompt")
+            raw = await file.read(8 * 1024 * 1024 + 1)
+            if len(raw) > 8 * 1024 * 1024:
+                raise InvalidRequestError("image exceeds 8 MiB", param="image")
+            try:
+                with Image.open(BytesIO(raw)) as decoded:
+                    if decoded.width * decoded.height > 16_000_000:
+                        raise ValueError("image exceeds 16 megapixels")
+                    image = ImageOps.exif_transpose(decoded).convert("RGB")
+            except (OSError, ValueError, Image.DecompressionBombError) as exc:
+                raise InvalidRequestError("expected a readable image of at most 16 megapixels", param="image") from exc
+        prop3d.forge_root()
+        stack = _render_stack(engine, prop3d.EDIT)
+        job = store.enqueue(kind="prop3d", prompt=prompt.strip(), width=None, height=None,
+                            seed=None, steps=stack.limits.default_steps, images=[image], stack=prop3d.STACK)
+        return _job_response(store, job, status_code=202)
+
+    @app.post("/v1/jobs/{job_id}/prop/resume")
+    async def resume_prop(job_id: str) -> JSONResponse:
+        if not prop3d.valid_job_id(job_id):
+            raise ServerError("prop checkpoint not found", status_code=404)
+        previous = store.get(job_id)
+        if previous and previous.status in ("queued", "running"):
+            raise ServerError("prop job is still active", status_code=409)
+        image, options = await asyncio.to_thread(prop3d.read_checkpoint, job_id)
+        prop3d.forge_root()
+        job = store.enqueue(kind="prop3d", width=None, height=None, images=[image],
+                            stack=prop3d.STACK, prop_resume_from=job_id, **options)
+        return _job_response(store, job, status_code=202)
+
+    @app.get("/v1/jobs/{job_id}/prop/{name}")
+    async def prop_artifact(job_id: str, name: str) -> Response:
+        if not prop3d.valid_job_id(job_id) or name not in prop3d.ARTIFACTS:
+            raise ServerError("prop artifact not found", status_code=404)
+        path = prop3d.artifact_root() / job_id / name
+        if not path.is_file():
+            raise ServerError("prop artifact not found", status_code=404)
+        return FileResponse(path, filename=name, media_type="application/octet-stream",
+                            headers={"X-Content-Type-Options": "nosniff"})
 
     @app.get("/v1/jobs/{job_id}")
     async def get_job(job_id: str) -> JSONResponse:
