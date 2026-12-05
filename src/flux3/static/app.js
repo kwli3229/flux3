@@ -745,8 +745,8 @@ function setTheme(value) {
   }
 }
 
-function isVideoStack() {
-  return stackForm.family === "h3v-sdcpp" || stackForm.family === "h3v-comfy";
+function isVideoStack(family = stackForm.family) {
+  return family === "h3v-sdcpp" || family === "h3v-comfy";
 }
 
 function isComfyVideo() {
@@ -1763,15 +1763,19 @@ async function fetchModels() {
 }
 
 function fillStacks(rows) {
-  modelRows = rows.filter(row => !row.family.startsWith("text-") && row.form);
+  modelRows = rows.filter(row => !row.family.startsWith("text-") && row.form)
+    .sort((a, b) => Number(isVideoStack(b.family)) - Number(isVideoStack(a.family))
+      || a.family.localeCompare(b.family)
+      || a.id.localeCompare(b.id));
   stackEl.innerHTML = "";
   modelRows.forEach((row) => {
     const opt = document.createElement("option");
     opt.value = row.id;
-    opt.textContent = row.id;
+    opt.textContent = `${row.id}, ${row.family}`;
     stackEl.appendChild(opt);
   });
   const selected = modelRows.find(row => row.id === appliedStackId)
+    || modelRows.find(row => row.id === "flux-3-klein")
     || modelRows.find(row => row.loaded) || modelRows[0];
   if (selected) stackEl.value = selected.id;
   return selected;
