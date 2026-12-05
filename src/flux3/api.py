@@ -42,8 +42,12 @@ def _require_ready(engine: Engine) -> None:
 
 
 def _maya_capabilities(stack: MayaStack) -> dict:
-    return {"input_modalities": ["text", "image", "video", "audio"] if stack.engine == "basalt" else ["text", "image"], "output_modalities": ["text"],
-            "context_length": stack.context}
+    modalities = ["text", "image"]
+    if stack.engine == "basalt":
+        if stack.basalt.video:
+            modalities.append("video")
+        modalities.append("audio")
+    return {"input_modalities": modalities, "output_modalities": ["text"], "context_length": stack.context}
 
 
 def _require_generator(engine: Engine) -> None:

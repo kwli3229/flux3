@@ -43,6 +43,8 @@ def validate_part(part, role, stack):
         raise invalid(f"invalid {kind} content part")
     value = part[kind]
     if kind == "video_url":
+        if not stack.basalt.video:
+            raise invalid("video input is not supported by this stack")
         if value.keys() - {"url", "fps", "max_frames"}:
             raise invalid("unsupported video_url field")
         match = _VIDEO.fullmatch(value.get("url", "")) if isinstance(value.get("url"), str) else None

@@ -1,0 +1,11 @@
+id = "inkling-2-mini-uncensored-nvfp4-basalt"
+family = "text-basalt"
+
+[basalt]
+model = "inkling-2-mini-abliterated/Inkling-2-Mini-Uncensored-NVFP4-MX8-DFlash2.basalt"
+context = 8192
+expert_profile = "inkling2-24x128.prof"
+vision = "dynamic"
+resident_experts = false
+ple_io = "off"
+video = false

@@ -168,6 +168,15 @@ class Stack:
 
 
 @dataclass(frozen=True)
+class StackBasalt:
+    expert_profile: str = "qwen4exp-40x256.prof"
+    vision: str = "cpu"
+    resident_experts: bool = True
+    ple_io: str | None = "ram"
+    video: bool = True
+
+
+@dataclass(frozen=True)
 class MayaStack:
     id: str
     family: str
@@ -175,6 +184,7 @@ class MayaStack:
     mmproj: str
     context: int
     engine: str = "maya"
+    basalt: StackBasalt = field(default_factory=StackBasalt)
 
 
 def stack_form(stack: Stack | MayaStack) -> dict:
@@ -249,10 +259,8 @@ def _table(data: dict, key: str) -> dict:
     return value
 
 
-def _optional_bool(table: dict, key: str, *, param: str) -> bool:
-    if key not in table:
-        return False
-    value = table[key]
+def _optional_bool(table: dict, key: str, *, param: str, default: bool = False) -> bool:
+    value = table.get(key, default)
     if isinstance(value, bool):
         return value
     raise InvalidRequestError(f"{param} must be a boolean", param=param)
@@ -417,6 +425,26 @@ def _parse_embeddings(data: dict) -> tuple[StackEmbedding, ...]:
     return tuple(parsed)
 
 
+def _parse_basalt(table: dict) -> StackBasalt:
+    defaults = StackBasalt()
+    profile = table.get("expert_profile", defaults.expert_profile)
+    if not isinstance(profile, str) or Path(profile).name != profile or not profile.endswith(".prof"):
+        raise InvalidRequestError("basalt.expert_profile must be a profile filename", param="basalt.expert_profile")
+    vision = table.get("vision", defaults.vision)
+    if vision not in ("cpu", "dynamic"):
+        raise InvalidRequestError("basalt.vision must be cpu or dynamic", param="basalt.vision")
+    ple_io = table.get("ple_io", defaults.ple_io)
+    if ple_io not in ("ram", "direct", "off"):
+        raise InvalidRequestError("basalt.ple_io must be ram, direct or off", param="basalt.ple_io")
+    return StackBasalt(
+        expert_profile=profile, vision=vision,
+        resident_experts=_optional_bool(table, "resident_experts", param="basalt.resident_experts",
+                                        default=defaults.resident_experts),
+        ple_io=None if ple_io == "off" else ple_io,
+        video=_optional_bool(table, "video", param="basalt.video", default=defaults.video),
+    )
+
+
 def _stack_from_data(data: dict) -> Stack | MayaStack:
     family = _need(data, "family", str, param="family")
     if family not in _FAMILIES:
@@ -433,9 +461,9 @@ def _stack_from_data(data: dict) -> Stack | MayaStack:
             raise InvalidRequestError(f"{backend}.context must be between 1024 and {maximum}", param=f"{backend}.context")
         return MayaStack(
             id=_need(data, "id", str, param="id"), family=family,
-            model=_need(maya, "model", str, param="maya.model"),
+            model=_need(maya, "model", str, param=f"{backend}.model"),
             mmproj="" if backend == "basalt" else _need(maya, "mmproj", str, param="maya.mmproj"), context=context,
-            engine=backend,
+            engine=backend, basalt=_parse_basalt(maya) if backend == "basalt" else StackBasalt(),
         )
     weights = _table(data, "weights")
     limits = _table(data, "limits")

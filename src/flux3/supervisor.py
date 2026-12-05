@@ -300,20 +300,28 @@ def start_basalt(stack: MayaStack, *, ready_timeout_s=90, poll_s=0.25) -> ChildS
     dist = Path(os.environ.get("FLUX3_BASALT_DIST") or repo_root() / "vendor/basalt-rtx40-dist/basalt-rtx40-v0.3.2-linux-x64").resolve()
     binary, python = dist / "bin/basalt", root / ".venv/bin/python"
     model = (models_dir() / stack.model).resolve()
-    profile = dist / "data/profiles/qwen4exp-40x256.prof"
-    for path in (binary, python, model, profile, dist / "bin/basalt-vision"):
+    settings = stack.basalt
+    profile = dist / "data/profiles" / settings.expert_profile
+    assets = [binary, python, model, profile]
+    if settings.vision == "cpu":
+        assets.append(dist / "bin/basalt-vision")
+    for path in assets:
         if not path.is_file():
             raise ServerError(f"Basalt asset missing at {path}; see docs/basalt-stack.md", status_code=503)
     state = root / ".flux3-logs"
     state.mkdir(exist_ok=True)
     port = free_localhost_port()
     config = state / "flux3-basalt.json"
+    engine: dict[str, int | str | bool] = {"vram-reserve-mib": 1024, "expert-profile": str(profile)}
+    if settings.resident_experts:
+        engine["resident-experts"] = True
+    if settings.ple_io is not None:
+        engine["ple-io"] = settings.ple_io
     config.write_text(json.dumps({
         "version": 2,
         "models": [{"model": str(model), "alias": stack.id, "gpu": "0", "max-context": stack.context,
-                    "kv": "int8", "vision": "cpu", "idle-unload": 300}],
-        "engine": {"resident-experts": True, "vram-reserve-mib": 1024,
-                   "expert-profile": str(profile), "ple-io": "ram"},
+                    "kv": "int8", "vision": settings.vision, "idle-unload": 300}],
+        "engine": engine,
         "server": {"host": "127.0.0.1", "port": port},
     }))
     proc = subprocess.Popen(

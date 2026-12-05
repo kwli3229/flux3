@@ -18,4 +18,12 @@ Start with:
 FLUX3_STACK=qwen4-35b-a3b-uncensored-nvfp4-basalt ./start.sh start
 ```
 
+## Inkling 2 Mini
+
+Select `inkling-2-mini-uncensored-nvfp4-basalt` at startup or by model ID in `/v1/chat/completions`. It shares the bundled RTX40 binary with Qwen4 and uses an 8,192-token context, INT8 KV, five-minute idle unload, and the in-engine GPU vision encoder. Video input is unavailable. Speech audio uses Flux3's CPU transcription path.
+
+The stack expects `models/inkling-2-mini-abliterated/Inkling-2-Mini-Uncensored-NVFP4-MX8-DFlash2.basalt` from [ykarout/Inkling-2-Mini-Uncensored-Basalt](https://huggingface.co/ykarout/Inkling-2-Mini-Uncensored-Basalt) and `data/profiles/inkling2-24x128.prof` in the bundled runtime directory.
+
+## Qwen4 capacity
+
 Capacity check on this RTX 4090: a 785,962-token repetitive prompt completed without OOM in 95.5 seconds, with ~23,007 MiB GPU usage and ~54 GiB total system RAM usage. This verifies one request with short output, not retrieval quality, long output, or concurrent capacity. The elastic KV pool trades GPU expert residency for longer contexts.
